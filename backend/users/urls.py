@@ -1,0 +1,42 @@
+from django.urls import path
+from .views import RegisterView, LoginView
+from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ExpoPushTokenView, ChangePasswordView, DeleteAccountView
+
+urlpatterns = [
+    path('register/', RegisterView.as_view(), name='register'),
+    path('login/', LoginView.as_view(), name='login'),
+    path('dashboard/', DashboardView.as_view(), name='dashboard'),  # ✅ this line is critical
+    path('xp/status/', XPStatusView.as_view(), name='xp_status'),
+    path('xp/spend/', XPSpendView.as_view(), name='xp_spend'),
+    path('xp/earn/', XPEarnView.as_view(), name='xp_earn'),
+    path('xp/unlock/', XPUnlockView.as_view(), name='xp_unlock'),
+    path('payment/reveal/', PaymentRevealView.as_view(), name='payment_reveal'),
+    path('xp/history/', XPHistoryView.as_view(), name='xp_history'),
+    path('intent/', UpdateIntentView.as_view(), name='update_intent'),
+    path('toggle-college-filter/', CollegeFilterToggleView.as_view(), name='college_filter_toggle'),
+    path('refill-swipes/ad/', WatchAdRefillView.as_view(), name='watch_ad_refill'),
+    path('refill-swipes/xp/', XPRefillSwipeView.as_view(), name='xp_refill_swipe'),
+    path('colleges/', CollegeListAPIView.as_view(), name='college-list'),
+    path('api/colleges/search/', college_search, name='college-search'),
+    path('profile/', UserProfileView.as_view(), name='user_profile'),
+    path('choices/', ChoicesAPIView.as_view(), name='choices'),
+    path('request-otp/', RequestOTPView.as_view(), name='request-otp'),
+    path('verify-otp/', VerifyOTPView.as_view(), name='verify-otp'),
+    path('expo-push-token/', ExpoPushTokenView.as_view(), name='expo_push_token'),
+    path('block/', BlockUserView.as_view(), name='block_user'),
+    path('unblock/', UnblockUserView.as_view(), name='unblock_user'),
+    path('report/', ReportUserView.as_view(), name='report_user'),
+    path('blocked-users/', BlockedUsersListView.as_view(), name='blocked_users'),
+    path('change-password/', ChangePasswordView.as_view(), name='change_password'),
+    path('delete-account/', DeleteAccountView.as_view(), name='delete_account'),
+
+    #path('update-intent/', UpdateIntentView.as_view(), name='update_intent_update'),
+]
+
+urlpatterns += [
+    path('colleges/search/', CollegeSearchAPIView.as_view(), name='college-search-api'),
+    path('google-login/', GoogleLoginView.as_view(), name='google-login'),
+    path('profile/<int:user_id>/', public_profile_by_id, name='public_profile_by_id'),
+]
+
+

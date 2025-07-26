@@ -1,0 +1,339 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, Dimensions, TouchableOpacity, Alert, Switch, Animated, PanResponder, DeviceEventEmitter, ScrollView } from 'react-native';
+import SwipeCard from '../components/SwipeCard';
+import ActionButtons from '../components/ActionButtons';
+import LoadingSpinner from '../components/LoadingSpinner';
+import { useTheme } from '../context/ThemeContext';
+import { useNavigation } from '@react-navigation/native';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { swipeAPI, mapSwipeResponseToProfile } from '../utils/swipe-api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from '../utils/api';
+import { useNotifications } from '../context/NotificationsContext';
+import type { SwipeProfile } from '../types/profile';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+
+const { width } = Dimensions.get('window');
+
+const SwipeScreen: React.FC = () => {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { theme } = useTheme();
+  const { unreadCount } = useNotifications();
+
+  const [currentProfile, setCurrentProfile] = useState<SwipeProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [noMoreProfiles, setNoMoreProfiles] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [filterSameCollege, setFilterSameCollege] = useState<boolean | null>(null);
+  const [toggleLoading, setToggleLoading] = useState(false);
+
+  // Animation
+  const pan = useRef(new Animated.ValueXY()).current;
+  const [isAnimating, setIsAnimating] = useState(false);
+
+  useEffect(() => {
+    fetchNextProfile();
+    fetchCollegeFilter();
+    // Listen for filter changes
+    const sub = DeviceEventEmitter.addListener('refreshSwipeFilters', () => {
+      fetchNextProfile();
+    });
+    return () => sub.remove();
+  }, []);
+
+  const fetchNextProfile = async () => {
+    try {
+      setLoading(true);
+      // Read filter preferences
+      const filterGender = await AsyncStorage.getItem('filter_gender');
+      const filterIntent = await AsyncStorage.getItem('filter_intent');
+      let params: any = {};
+      if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
+      if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
+      let response;
+      if (Object.keys(params).length > 0) {
+        response = await swipeAPI.getNextProfile(params);
+      } else {
+        response = await swipeAPI.getNextProfile();
+      }
+      if (response.data && response.data.user_id) {
+        setCurrentProfile(mapSwipeResponseToProfile(response.data));
+        setNoMoreProfiles(false);
+        pan.setValue({ x: 0, y: 0 });
+      } else {
+        setCurrentProfile(null);
+        setNoMoreProfiles(true);
+      }
+    } catch (error) {
+      console.error('Error fetching profile:', error);
+      Alert.alert('Error', 'Failed to load profiles. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchCollegeFilter = async () => {
+    try {
+      const { data } = await api.get('/dashboard/');
+      setFilterSameCollege(data.filter_same_college);
+    } catch (err) {
+      setFilterSameCollege(null);
+    }
+  };
+
+  const handleToggleCollegeFilter = async () => {
+    if (filterSameCollege === null) return;
+    try {
+      setToggleLoading(true);
+      const newValue = !filterSameCollege;
+      await api.patch('/toggle-college-filter/', { filter_same_college: newValue });
+      fetchNextProfile();
+      setFilterSameCollege(newValue);
+    } catch (err) {
+      Alert.alert('Error', 'Failed to update college filter.');
+    } finally {
+      setToggleLoading(false);
+    }
+  };
+
+  const submitSwipeAction = async (action: 'like' | 'pass') => {
+    if (!currentProfile) return;
+    try {
+      await swipeAPI.submitSwipeAction({ profile_id: currentProfile.id, action });
+      fetchNextProfile();
+    } catch (error) {
+      console.error('Error submitting swipe:', error);
+      Alert.alert('Error', 'Failed to submit action. Please try again.');
+      pan.setValue({ x: 0, y: 0 });
+    }
+  };
+
+  // Swipe animation
+  const animateSwipe = (direction: 'left' | 'right', callback: () => void) => {
+    if (isAnimating) return;
+    setIsAnimating(true);
+    const toValue = direction === 'left' ? -width * 1.2 : width * 1.2;
+    Animated.timing(pan.x, { toValue, duration: 120, useNativeDriver: true }).start(() => {
+      callback();
+      pan.setValue({ x: 0, y: 0 });
+      setIsAnimating(false);
+    });
+  };
+
+  const handleLike = () => animateSwipe('right', () => submitSwipeAction('like'));
+  const handlePass = () => animateSwipe('left', () => submitSwipeAction('pass'));
+
+  // PanResponder for drag
+  const panResponder = PanResponder.create({
+    onMoveShouldSetPanResponder: (_, gestureState) => Math.abs(gestureState.dx) > 10,
+    onPanResponderMove: (_, gestureState) => {
+      pan.setValue({ x: gestureState.dx, y: 0 });
+    },
+    onPanResponderRelease: (_, gestureState) => {
+      const threshold = width * 0.22;
+      if (gestureState.dx > threshold) {
+        animateSwipe('right', () => submitSwipeAction('like'));
+      } else if (gestureState.dx < -threshold) {
+        animateSwipe('left', () => submitSwipeAction('pass'));
+      } else {
+        Animated.spring(pan, { toValue: { x: 0, y: 0 }, useNativeDriver: true }).start();
+      }
+    },
+  });
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme === 'dark' ? '#18181b' : '#fff' }]}> 
+      {/* Header */}
+      <View style={[styles.header, { backgroundColor: theme === 'dark' ? '#fff' : '#fff' }]}> 
+        <View style={styles.headerRow}>
+          <Text style={[styles.headerTitle, { color: '#ec4899' }]}>Campus Connect</Text>
+          <TouchableOpacity style={styles.headerIcon} onPress={() => navigation.navigate('Notifications')}>
+            <Ionicons name="notifications-outline" size={26} color={'#a21caf'} />
+            {unreadCount > 0 && <View style={styles.notificationDot} />}
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.headerSubtitleLeft}>Swipe to connect with others</Text>
+      </View>
+      {/* College Filter Toggle */}
+      <View style={styles.toggleRow}>
+        <Text style={styles.toggleLabel}>Show only users from my college</Text>
+        <Switch
+          value={!!filterSameCollege}
+          onValueChange={handleToggleCollegeFilter}
+          disabled={toggleLoading || filterSameCollege === null}
+          thumbColor={filterSameCollege ? '#a21caf' : '#ccc'}
+          trackColor={{ false: '#e5e7eb', true: '#fbcfe8' }}
+        />
+      </View>
+      {/* Main Card Container (Scrollable content + fixed action buttons) */}
+      <View style={{ flex: 1 }}>
+        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
+          <View style={styles.main}>
+            {loading ? (
+              <LoadingSpinner />
+            ) : noMoreProfiles ? (
+              <View style={styles.emptyContainer}>
+                <View style={styles.emptyIconContainer}>
+                  <Ionicons name="heart-outline" size={48} color="#ec4899" />
+                </View>
+                <Text style={styles.emptyTitle}>No More Profiles</Text>
+                <Text style={styles.emptySubtitle}>You've seen all the profiles in your area. Check back later for more!</Text>
+                <TouchableOpacity style={styles.expandBtn} onPress={fetchNextProfile}>
+                  <Text style={styles.expandBtnText}>Refresh</Text>
+                </TouchableOpacity>
+              </View>
+            ) : currentProfile ? (
+              <Animated.View style={[styles.animatedCard, { transform: [{ translateX: pan.x }], zIndex: 10 }]} {...panResponder.panHandlers}>
+                <SwipeCard user={{
+                  id: currentProfile.id.toString(),
+                  name: currentProfile.name,
+                  age: 18, // fallback value, or map if available
+                  college: currentProfile.college_name,
+                  year: (currentProfile as any).year,
+                  branch: (currentProfile as any).branch,
+                  intent: { type: (['Dating','Friend','Study'].includes(currentProfile.intent) ? currentProfile.intent : 'Dating') as 'Dating' | 'Friend' | 'Study', emoji: '' },
+                  bio: currentProfile.bio,
+                  interests: currentProfile.hobbies ? currentProfile.hobbies.split(',').map((s: string) => s.trim()) : [],
+                  photos: [currentProfile.profile_photo, ...(currentProfile.extra_photos || [])].filter(Boolean) as string[],
+                }}
+                isVisible={true}
+                zIndex={10}
+                onSwipe={() => {}}
+                />
+              </Animated.View>
+            ) : null}
+            {/* Action Buttons (now scrollable, not fixed) */}
+            {!loading && !noMoreProfiles && currentProfile && (
+              <ActionButtons onLike={handleLike} onPass={handlePass} />
+            )}
+          </View>
+        </ScrollView>
+      </View>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  safe: { flex: 1 },
+  header: {
+    paddingTop: 36,
+    paddingBottom: 12,
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#fbcfe8',
+    zIndex: 10,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerTitle: {
+    fontSize: 24,
+    fontWeight: 'bold',
+    fontFamily: 'System',
+  },
+  headerIcon: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 18,
+    position: 'relative',
+  },
+  notificationDot: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: '#ef4444',
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginTop: 8,
+    marginBottom: 26, // increased for more space before SwipeCard
+  },
+  toggleLabel: {
+    fontSize: 16,
+    color: '#1a1a2e',
+    fontWeight: '500',
+  },
+  main: { flex: 1, position: 'relative' },
+  animatedCard: {
+    width: '100%',
+    maxWidth: 400,
+    height: '85%',
+    alignSelf: 'center',
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 32,
+  },
+  emptyIconContainer: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: '#fbcfe8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  emptyTitle: {
+    fontSize: 22,
+    fontWeight: 'bold',
+    color: '#a21caf',
+    marginBottom: 6,
+  },
+  emptySubtitle: {
+    fontSize: 16,
+    color: '#a78bfa',
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  expandBtn: {
+    backgroundColor: '#ec4899',
+    borderRadius: 24,
+    paddingHorizontal: 32,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginTop: 8,
+    shadowColor: '#ec4899',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.18,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  expandBtnText: {
+    color: '#fff',
+    fontWeight: 'bold',
+    fontSize: 16,
+    letterSpacing: 1,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingBottom: 120,
+  },
+  headerSubtitleLeft: {
+    fontSize: 16,
+    color: '#6b7280',
+    textAlign: 'left',
+    alignSelf: 'flex-start',
+    marginTop: 2,
+    marginLeft: 4,
+  },
+});
+
+export default SwipeScreen;
+
+

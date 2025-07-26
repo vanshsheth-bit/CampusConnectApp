@@ -1,0 +1,264 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  Switch,
+  Alert,
+  ScrollView,
+} from "react-native";
+import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Feather, Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { BlurView } from "expo-blur";
+import axios from "axios";
+import { RootStackParamList } from "../navigation/AppNavigator";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import api from "../utils/api";
+import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+
+type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Login">;
+
+// Helper to register for push notifications and send token to backend
+async function registerAndSendPushToken(token: string) {
+  let expoPushToken = null;
+  try {
+    console.log('Constants.isDevice:', Constants.isDevice);
+    console.log('Device info:', Constants);
+    if (Constants.isDevice) {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      if (finalStatus !== 'granted') {
+        console.log('Failed to get push token permission!');
+        return;
+      }
+      const pushTokenData = await Notifications.getExpoPushTokenAsync();
+      expoPushToken = pushTokenData.data;
+      console.log('Obtained Expo push token:', expoPushToken);
+      // Send to backend
+      const res = await api.post('expo-push-token/', { expo_push_token: expoPushToken }, {
+        headers: { Authorization: `Token ${token}` }
+      });
+      console.log('Expo push token sent to backend:', expoPushToken, res.data);
+    } else {
+      console.log('Must use physical device for Push Notifications');
+    }
+  } catch (err) {
+    console.log('Error registering/sending push token:', err);
+  }
+}
+
+export default function LoginScreen() {
+  const navigation = useNavigation<LoginScreenNavigationProp>();
+  const [form, setForm] = useState({ username: "", password: "" });
+  const [isDark, setIsDark] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async () => {
+  if (!form.username.trim() || !form.password.trim()) {
+    Alert.alert("Missing Fields", "Please enter both username and password.");
+    return;
+  }
+
+  try {
+    setLoading(true);
+
+    const response = await api.post("login/", {
+      username: form.username,
+      password: form.password,
+    });
+
+    console.log("Login Success:", response.data);
+
+    const { token, username, intent, warnings, user_id } = response.data;
+
+    await AsyncStorage.setItem("token", token);
+    if (user_id) {
+      await AsyncStorage.setItem("user_id", String(user_id));
+    }
+
+    // Register for push notifications and send token to backend
+    await registerAndSendPushToken(token);
+
+    let warningMessage = "";
+    if (warnings && warnings.length > 0) {
+      warningMessage = (warnings as string[]).map((w: string, i: number) => `• ${w}`).join("\n");
+    }
+
+    // ✅ Check if it's the user's first login
+    const hasLaunchedBefore = await AsyncStorage.getItem("hasLaunchedBefore");
+
+    Alert.alert(
+      "Login Successful",
+      warningMessage || `Welcome back, ${username}!`,
+      [
+        {
+          text: "Continue",
+          onPress: async () => {
+            if (!hasLaunchedBefore) {
+              // first time login
+              await AsyncStorage.setItem("hasLaunchedBefore", "true");
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "Profile" }],
+              });
+            } else {
+              // returning user
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "Tabs" }],
+              });
+            }
+          },
+        },
+      ]
+    );
+  } catch (error: any) {
+    console.error("Login error", error?.response?.data);
+    Alert.alert("Login Failed", error.response?.data?.error || "Something went wrong.");
+  } finally {
+    setLoading(false);
+  }
+};
+
+
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: isDark ? "#0f172a" : "#eef2ff" }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <View style={styles.bgShapeBlue} />
+      <View style={styles.bgShapePurple} />
+
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>CampusConnect</Text>
+        <Text style={[styles.subtitle, isDark && { color: "#94a3b8" }]}>
+          Find friends, study partners or love — all on campus
+        </Text>
+
+        <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.formCard}>
+          {/* Email */}
+          <View style={styles.inputWrapper}>
+            <Feather name="mail" size={18} color="#475569" style={styles.icon} />
+            <TextInput
+              placeholder="username"
+              placeholderTextColor="#94a3b8"
+              value={form.username}
+              onChangeText={(text) => setForm({ ...form, username: text })}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={[styles.input, isDark && styles.inputDark]}
+            />
+          </View>
+
+          {/* Password */}
+          <View style={styles.inputWrapper}>
+            <Feather name="lock" size={18} color="#475569" style={styles.icon} />
+            <TextInput
+              placeholder="Enter your password"
+              placeholderTextColor="#94a3b8"
+              secureTextEntry={showPassword}
+              value={form.password}
+              onChangeText={(text) => setForm({ ...form, password: text })}
+              style={[styles.input, isDark && styles.inputDark]}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eye}>
+              <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#475569" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Login Button */}
+          <LinearGradient
+            colors={["#3b82f6", "#8b5cf6"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.submitBtnBox}
+          >
+            <TouchableOpacity style={styles.submitBtn} onPress={handleLogin} disabled={loading}>
+              <Text style={styles.submitText}>{loading ? "Logging in..." : "Login"}</Text>
+            </TouchableOpacity>
+          </LinearGradient>
+
+          {/* Signup Link */}
+          <TouchableOpacity onPress={() => navigation.navigate("Signup")} style={styles.switchLink}>
+            <Text style={{ color: "#6366f1" }}>Don't have an account? Register</Text>
+          </TouchableOpacity>
+        </BlurView>
+
+        {/* Dark Mode Toggle */}
+        <View style={styles.darkToggle}>
+          <Ionicons name="sunny" size={18} color={isDark ? "#94a3b8" : "#facc15"} />
+          <Switch
+            value={isDark}
+            onValueChange={setIsDark}
+            trackColor={{ true: "#8b5cf6", false: "#94a3b8" }}
+            thumbColor={isDark ? "#7c3aed" : "#f1f5f9"}
+          />
+          <Ionicons name="moon" size={18} color={isDark ? "#60a5fa" : "#475569"} />
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flexGrow: 1, padding: 24, justifyContent: "center" },
+  title: { fontSize: 32, fontWeight: "900", textAlign: "center", color: "#1e3a8a", marginBottom: 6 },
+  subtitle: { textAlign: "center", color: "#475569", marginBottom: 24 },
+  bgShapeBlue: {
+    position: "absolute",
+    width: 150,
+    height: 150,
+    backgroundColor: "#93c5fd",
+    borderRadius: 999,
+    top: -50,
+    left: -50,
+    opacity: 0.3,
+  },
+  bgShapePurple: {
+    position: "absolute",
+    width: 200,
+    height: 200,
+    backgroundColor: "#c4b5fd",
+    borderRadius: 999,
+    bottom: -60,
+    right: -60,
+    opacity: 0.3,
+  },
+  formCard: {
+    backgroundColor: "rgba(255,255,255,0.3)",
+    borderRadius: 24,
+    padding: 24,
+    marginBottom: 16,
+  },
+  inputWrapper: { position: "relative", marginBottom: 16 },
+  icon: { position: "absolute", left: 16, top: 16 },
+  input: {
+    height: 52,
+    paddingLeft: 48,
+    paddingRight: 48,
+    borderRadius: 16,
+    backgroundColor: "#ffffff",
+    fontSize: 15,
+    color: "#0f172a",
+  },
+  inputDark: { backgroundColor: "#1e293b", color: "#e2e8f0" },
+  eye: { position: "absolute", right: 16, top: 16 },
+  submitBtnBox: { borderRadius: 20, overflow: "hidden", marginTop: 10 },
+  submitBtn: { paddingVertical: 14, alignItems: "center" },
+  submitText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  switchLink: { marginTop: 16, alignItems: "center" },
+  darkToggle: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 24, gap: 12 },
+});

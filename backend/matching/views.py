@@ -1,0 +1,888 @@
+from django.shortcuts import render
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.permissions import IsAuthenticated, IsAdminUser
+from users.models import CustomUser
+import random
+from users.models import CustomUser, Block  # Import Block from users.models
+from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou
+# SwipeHistory and Match are Django models and have a default manager 'objects'
+from django.core.exceptions import ObjectDoesNotExist
+from django.db import models
+from matching.utils.notifications import send_notification
+from django.utils import timezone
+from matching.utils.suggestions import reset_suggestion_quota_if_needed
+from matching.models import BoostedSuggestion, BoostQuota
+from django.conf import settings
+from .serializers import (
+    MatchSerializer, SwipeHistorySerializer, UnlockHintSerializer, 
+    BoostedSuggestionSerializer, BoostQuotaSerializer, ChatMessageSerializer,
+    WhoLikedYouSerializer, WhoLikedYouListSerializer
+)
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from matching.models import ChatMessage
+
+def build_absolute_url(relative_url):
+    """Convert relative URL to absolute URL"""
+    if not relative_url:
+        return None
+    if relative_url.startswith('http'):
+        return relative_url
+    return f"http://192.168.1.16:8000{relative_url}"
+
+
+
+class SwipeProfileView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        print("🔥 SwipeProfileView hit!")
+        user = request.user
+
+        # 1. Check for BoostedSuggestion first
+        boosted = BoostedSuggestion.objects.filter(user=user).first()
+        if boosted:
+            profile_user = boosted.suggested_user
+            BoostedSuggestion.objects.filter(id=boosted.id).delete()
+
+            # Get extra photos with absolute URLs
+            extra_photos = []
+            for photo in profile_user.extra_photos.all():
+                extra_photos.append(build_absolute_url(photo.image.url))
+            
+            response_data = {
+                "user_id": profile_user.id,
+                "college_name": profile_user.college_name,
+                "gender": profile_user.gender,
+                "intent": profile_user.intent,
+                "name": profile_user.username,
+                "profile_photo": build_absolute_url(profile_user.profile_photo.url if profile_user.profile_photo else (profile_user.college_id_photo.url if profile_user.college_id_photo else None)),
+                "bio": profile_user.bio,
+                "hobbies": profile_user.hobbies,
+                "extra_photos": extra_photos,
+                "boosted": True,
+                "full_reveal": True
+            }
+
+            print("🔗 Boosted profile_photo URL:", response_data["profile_photo"])
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        # 2. Get query parameters
+        params = request.query_params
+        gender = params.get('gender')
+        intent = params.get('intent')
+        same_college = params.get('same_college')
+
+        # 3. Start with all users except self and only verified
+        queryset = CustomUser.objects.exclude(id=user.id).filter(is_verified=True)
+
+        # 4. Default gender filter (show opposite gender if not specified)
+        if not gender:
+            gender = 'F' if user.gender == 'M' else 'M'
+        queryset = queryset.filter(gender=gender)
+
+        # 5. Intent filter
+        query_intent = intent if intent else user.intent
+        queryset = queryset.filter(intent=query_intent)
+
+        # 6. Same college filter
+        if not same_college or same_college.lower() == 'true':
+            queryset = queryset.filter(college_name=user.college_name)
+
+        # 7. Exclude blocked users and blockees
+        blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
+        blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
+        queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
+
+        # 8. Exclude already swiped today
+        today = timezone.now().date()
+        today_swiped_ids = SwipeHistory.objects.filter(
+            swiper=user,
+            timestamp__date=today
+        ).values_list("target_id", flat=True)
+        queryset = queryset.exclude(id__in=today_swiped_ids)
+
+        # 9. Exclude already matched users
+        matched_ids = set()
+        matches = Match.objects.filter(models.Q(user1=user) | models.Q(user2=user))
+        for match in matches:
+            matched_ids.add(match.user1_id)
+            matched_ids.add(match.user2_id)
+        queryset = queryset.exclude(id__in=matched_ids)
+
+        # After all filters, prioritize boosted users
+        now = timezone.now()
+        boosted_users = queryset.filter(profile_boost_until__gt=now)
+        other_users = queryset.exclude(id__in=boosted_users.values_list('id', flat=True))
+        # Combine boosted users first, then others
+        queryset = list(boosted_users) + list(other_users)
+        if not queryset:
+            print("🛑 No profiles found in queryset")
+            return Response({
+                "error": "No profiles available based on the selected filters."
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Pick a profile
+        profile_user = random.choice(queryset)
+
+        # Get extra photos with absolute URLs
+        extra_photos = []
+        for photo in profile_user.extra_photos.all():
+            extra_photos.append(build_absolute_url(photo.image.url))
+        
+        # Build response...
+        response_data = {
+            "user_id": profile_user.id,
+            "college_name": profile_user.college_name,
+            "gender": profile_user.gender,
+            "intent": profile_user.intent,
+            "name": profile_user.username,
+            "profile_photo": build_absolute_url(profile_user.profile_photo.url if profile_user.profile_photo else (profile_user.college_id_photo.url if profile_user.college_id_photo else None)),
+            "bio": profile_user.bio,
+            "hobbies": profile_user.hobbies,
+            "extra_photos": extra_photos,
+            "full_reveal": True
+        }
+
+        print("✅ Returning profile:", profile_user.username)
+        print("📝 Bio:", profile_user.bio)
+        print("🎯 Hobbies:", profile_user.hobbies)
+        print("📸 Profile photo:", profile_user.profile_photo)
+        print("📸 Profile photo URL:", profile_user.profile_photo.url if profile_user.profile_photo else "None")
+        print("📸 College ID photo:", profile_user.college_id_photo)
+        print("📸 College ID photo URL:", profile_user.college_id_photo.url if profile_user.college_id_photo else "None")
+        print("🔗 Final profile_photo URL:", response_data["profile_photo"])
+        print("📸 Extra photos count:", len(response_data["extra_photos"]))
+        print("📸 Extra photos URLs:", response_data["extra_photos"])
+        return Response(response_data, status=200)
+
+
+
+class SwipeActionView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        #print("🔥 Headers:", request.headers)
+        #print("🔥 Auth user:", request.user)
+        #print("🔥 Data:", request.data)
+        user = request.user
+        target_user_id = request.data.get('target_user_id')
+        action = request.data.get('action')
+
+        # Validate action
+        if action not in ['like', 'pass']:
+            return Response({'error': 'Invalid action.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # User must be verified
+        if not user.is_verified:
+            return Response({'error': 'Only verified users can swipe.'}, status=status.HTTP_403_FORBIDDEN)
+
+        # Validate target user
+        try:
+            target_user = CustomUser.objects.get(id=target_user_id)
+        except ObjectDoesNotExist:
+            return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # No self-swipes
+        if user.id == target_user.id:
+            return Response({'error': 'You cannot swipe on yourself.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Enhanced daily swipe limit logic with ad/xp bonuses
+        today = timezone.now().date()
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        ad_bonus = xp_data.get('ad_swipe_bonus') or 0
+        xp_bonus = xp_data.get('xp_swipe_bonus') or 0
+        total_limit = 15 + ad_bonus + xp_bonus
+        
+        # Count swipes from SwipeHistory for today (CRITICAL: source of truth for swipe limit)
+        swipes_today = SwipeHistory.objects.filter(
+            swiper=user,
+            timestamp__date=today
+        ).count()
+        
+        if swipes_today >= total_limit:
+            return Response({
+                'error': 'Swipe limit reached.',
+                'swipes_today': swipes_today,
+                'remaining_swipes': 0
+            }, status=429)
+        
+        # Swipe cooldown logic (keep this after limit check)
+        last_swipe_time_str = xp_data.get('last_swipe_time')
+        if last_swipe_time_str:
+            try:
+                last_swipe_time = timezone.datetime.fromisoformat(last_swipe_time_str)
+                now = timezone.now()
+                if timezone.is_naive(last_swipe_time):
+                    last_swipe_time = timezone.make_aware(last_swipe_time)
+                if (now - last_swipe_time).total_seconds() < 2:
+                    return Response({
+                        'error': 'Please wait before swiping again.'
+                    }, status=429)
+            except Exception:
+                pass
+        
+        # Update XP data for cooldown tracking
+        xp_data['last_swipe_time'] = timezone.now().isoformat()
+        user.set_xp_data(xp_data)
+        user.save()
+        
+        remaining_swipes = total_limit - swipes_today - 1  # -1 because we're about to add this swipe
+
+        # Save swipe history
+        SwipeHistory.objects.create(swiper=user, target=target_user, action=action)
+        # XP for liking a boosted suggestion
+        if action == 'like' and BoostedSuggestion.objects.filter(user=user, suggested_user=target_user).exists():
+            user.xp += 2
+            user.save()
+
+        # Handle mutual like and match creation
+        match_created = False
+        if action == 'like':
+            # Create WhoLikedYou entry to track this like
+            WhoLikedYou.objects.get_or_create(
+                liked_user=target_user,
+                liker=user,
+                defaults={'is_revealed': False}
+            )
+            
+            # Send notification to the target user that they were liked (without revealing identity)
+            from notifications.utils import send_notification
+            send_notification(target_user, f"💝 Someone just liked you!")
+            
+            # Check if target user has already liked this user
+            mutual_like = SwipeHistory.objects.filter(swiper=target_user, target=user, action='like').exists()
+            if mutual_like:
+                # Ensure only one match per user pair (regardless of order)
+                user_ids = sorted([user.id, target_user.id])
+                match, created = Match.objects.get_or_create(
+                    user1_id=user_ids[0], user2_id=user_ids[1],
+                    defaults={'is_unlocked': True}
+                )
+                match_created = created
+                if not created and not match.is_unlocked:
+                    match.is_unlocked = True
+                    match.save()
+                if created or not match.is_unlocked:
+                    # Send match notifications to both users
+                    send_notification(user, f"🎉 You matched with {target_user.username}!")
+                    send_notification(target_user, f"🎉 You matched with {user.username}!")
+        return Response({
+            'success': True,
+            'match_created': match_created,
+            'swipes_today': swipes_today,
+            'remaining_swipes': remaining_swipes
+        }, status=status.HTTP_201_CREATED)
+
+class MatchesListView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        # Find all matches where user is user1 or user2
+        matches = Match.objects.filter(models.Q(user1=user) | models.Q(user2=user))
+        print('DEBUG: Number of matches:', matches.count())
+        matched_users = []
+        for match in matches:
+            # Get the other user in the match
+            matched_user = match.user2 if match.user1 == user else match.user1
+            # Reveal logic
+            full_reveal = user.paid_full_reveal or user.full_profile_unlocked
+            # If user has spent XP to reveal this matched user, check xp_data
+            if not full_reveal:
+                xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+                revealed_users = xp_data.get('revealed_users', [])
+                if matched_user.id in revealed_users:
+                    full_reveal = True
+            if full_reveal:
+                photo_url = None
+                if matched_user.profile_photo:
+                    photo_url = matched_user.profile_photo.url
+                elif matched_user.college_id_photo:
+                    photo_url = matched_user.college_id_photo.url
+                print('DEBUG MATCH:', matched_user.username, '| photo_url:', photo_url)
+                info = {
+                    'user_id': matched_user.id,
+                    'name': matched_user.username,
+                    'photo': photo_url,
+                    'full_reveal': True,
+                    'match_id': match.id,
+                }
+            else:
+                info = {
+                    'user_id': matched_user.id,
+                    'name_hint': f"Name starts with {matched_user.username[0].upper()}",
+                    'photo': None,  # Could add a blurred photo if available
+                    'full_reveal': False,
+                    'match_id': match.id,
+                }
+            # --- Add WhatsApp-like fields ---
+            last_msg = ChatMessage.objects.filter(match_id=match.id).order_by('-timestamp').first()
+            if last_msg:
+                info['last_message'] = last_msg.message
+                info['last_message_time'] = last_msg.timestamp.isoformat()
+                info['last_message_sender_id'] = last_msg.sender_id
+                info['last_message_status'] = last_msg.status
+            else:
+                info['last_message'] = ''
+                info['last_message_time'] = ''
+                info['last_message_sender_id'] = None
+                info['last_message_status'] = None
+            info['unread_count'] = ChatMessage.objects.filter(
+                match_id=match.id,
+                receiver=user,
+                is_read=False
+            ).count()
+            matched_users.append(info)
+        # Exclude blocked users and users who have blocked the current user from matches
+        blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
+        blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
+        matches = matches.exclude(user1__in=blocked_ids).exclude(user2__in=blocked_ids)
+        matches = matches.exclude(user1__in=blocked_by_others).exclude(user2__in=blocked_by_others)
+        print('DEBUG FINAL MATCHES RESPONSE:', matched_users)
+        # Sort by last_message_time descending (most recent first)
+        matched_users.sort(key=lambda x: x['last_message_time'] or '', reverse=True)
+        return Response({'matches': matched_users}, status=status.HTTP_200_OK)
+
+def can_chat(user1, user2):
+    """
+    Returns True if user1 and user2 can chat.
+    Requirements:
+    - There is a match between user1 and user2 (mutual like)
+    - user1 has unlocked user2 (via XP, gamify, or payment)
+    """
+    from .models import Match
+    # Check if a match exists (regardless of order)
+    user_ids = sorted([user1.id, user2.id])
+    match_exists = Match.objects.filter(user1_id=user_ids[0], user2_id=user_ids[1]).exists()
+    if not match_exists:
+        return False
+    # Check if user1 has unlocked user2
+    if hasattr(user1, 'has_unlocked') and user1.has_unlocked(user2):
+        return True
+    return False
+
+class UnlockHintView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        target_user_id = request.data.get('target_user_id')
+        if not target_user_id:
+            return Response({'error': 'target_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            target_user = CustomUser.objects.get(id=target_user_id)
+        except ObjectDoesNotExist:
+            return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
+        if user.id == target_user.id:
+            return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Check if already unlocked
+        # UnlockHint is a Django model and has a default manager 'objects'
+        if UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
+            return Response({'error': 'You have already unlocked this user.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Check XP
+        if user.xp < 50:
+            return Response({'error': 'Insufficient XP to unlock.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Deduct XP and create UnlockHint
+        user.xp -= 50
+        user.save()
+        # UnlockHint is a Django model and has a default manager 'objects'
+        UnlockHint.objects.create(unlocker=user, unlocked=target_user)
+        return Response({
+            'message': f'Unlocked hint for {target_user.username}. 50 XP deducted.',
+            'remaining_xp': user.xp,
+            'year': target_user.year,
+            'branch': target_user.branch,
+        }, status=status.HTTP_200_OK)
+
+class BoostSuggestionsView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        # 1. Reset quota if needed
+        reset_suggestion_quota_if_needed(user)
+        quota, _ = BoostQuota.objects.get_or_create(user=user)
+        # 2. Determine if free or paid boost
+        free_limit = 4
+        boost_count = 4
+        suggestions_added = 0
+        # Exclude already boosted, already swiped, already matched, blocked, and self
+        from users.models import CustomUser
+        from matching.models import SwipeHistory, Match
+        from users.models import Block
+        # Get users already boosted
+        already_boosted_ids = BoostedSuggestion.objects.filter(user=user).values_list('suggested_user_id', flat=True)
+        # Get users already swiped on
+        swiped_ids = SwipeHistory.objects.filter(swiper=user).values_list('target_id', flat=True)
+        # Get users already matched
+        matched_ids = set()
+        matches = Match.objects.filter(models.Q(user1=user) | models.Q(user2=user))
+        for match in matches:
+            matched_ids.add(match.user1_id)
+            matched_ids.add(match.user2_id)
+        # Block logic
+        blocked_ids = Block.objects.filter(blocker=user).values_list('blocked_id', flat=True)
+        blocked_by_others = Block.objects.filter(blocked=user).values_list('blocker_id', flat=True)
+        # Filter candidates
+        candidates = CustomUser.objects.exclude(id=user.id)
+        candidates = candidates.filter(is_verified=True)
+        candidates = candidates.exclude(id__in=already_boosted_ids)
+        candidates = candidates.exclude(id__in=swiped_ids)
+        candidates = candidates.exclude(id__in=matched_ids)
+        candidates = candidates.exclude(id__in=blocked_ids)
+        candidates = candidates.exclude(id__in=blocked_by_others)
+        # Gender and intent filter (optional: use request params or user prefs)
+        gender = request.data.get('gender')
+        intent = request.data.get('intent')
+        if gender:
+            candidates = candidates.filter(gender=gender)
+        if intent:
+            candidates = candidates.filter(intent=intent)
+        # Keyword matching in bio (optional)
+        keywords = request.data.get('keywords')
+        if keywords:
+            keyword_list = [k.strip().lower() for k in keywords.split(',') if k.strip()]
+            if keyword_list:
+                candidates = candidates.filter(
+                    models.Q(bio__icontains=keyword_list[0])
+                )
+                for kw in keyword_list[1:]:
+                    candidates = candidates | CustomUser.objects.filter(bio__icontains=kw)
+        # Get up to 4 candidates
+        candidates = candidates.distinct()[:boost_count]
+        if not candidates:
+            return Response({'error': 'No suitable users to boost.'}, status=404)
+        # 3. Free or paid logic
+        if quota.free_suggestions_used < free_limit:
+            # Free boost
+            for candidate in candidates:
+                BoostedSuggestion.objects.get_or_create(user=user, suggested_user=candidate)
+                suggestions_added += 1
+            quota.free_suggestions_used += suggestions_added
+            quota.save()
+            return Response({'message': f'{suggestions_added} suggestions boosted (free).'}, status=200)
+        else:
+            # Paid boost
+            if user.xp < 20:
+                return Response({'error': 'Not enough XP to boost suggestions.'}, status=400)
+            for candidate in candidates:
+                BoostedSuggestion.objects.get_or_create(user=user, suggested_user=candidate)
+                suggestions_added += 1
+            user.xp -= 20
+            user.save()
+            return Response({'message': f'{suggestions_added} suggestions boosted (paid).'}, status=200)
+
+class SwipeRefreshView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        
+        # User must be verified
+        if not user.is_verified:
+            return Response({'error': 'Only verified users can refresh profiles.'}, status=status.HTTP_403_FORBIDDEN)
+        
+        # Check daily swipe limit to prevent bypassing
+        today = timezone.now().date()
+        swipes_today = SwipeHistory.objects.filter(
+            swiper=user,
+            timestamp__date=today
+        ).count()
+        
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        ad_bonus = xp_data.get('ad_swipe_bonus') or 0
+        xp_bonus = xp_data.get('xp_swipe_bonus') or 0
+        total_limit = 15 + ad_bonus + xp_bonus
+        
+        if swipes_today >= total_limit:
+            return Response({
+                'error': 'Cannot refresh: daily swipe limit reached.',
+                'swipes_today': swipes_today,
+                'remaining_swipes': 0
+            }, status=429)
+        
+        # Clear only boosted suggestions (swipe queue) - NOT swipe history
+        # This allows users to see new suggestions without bypassing the swipe cap
+        BoostedSuggestion.objects.filter(user=user).delete()
+        
+        # Log refresh timestamp for analytics (bonus feature)
+        refresh_log = {
+            'timestamp': timezone.now().isoformat(),
+            'swipes_today': swipes_today,
+            'remaining_swipes': total_limit - swipes_today
+        }
+        
+        # Store refresh log in user's XP data
+        if 'refresh_logs' not in xp_data:
+            xp_data['refresh_logs'] = []
+        xp_data['refresh_logs'].append(refresh_log)
+        
+        # Keep only last 10 refresh logs to prevent data bloat
+        if len(xp_data['refresh_logs']) > 10:
+            xp_data['refresh_logs'] = xp_data['refresh_logs'][-10:]
+        
+        user.set_xp_data(xp_data)
+        user.save()
+        
+        return Response({
+            'success': True,
+            'message': 'Profile queue refreshed successfully.',
+            'swipes_today': swipes_today,
+            'remaining_swipes': total_limit - swipes_today
+        }, status=status.HTTP_200_OK)
+
+class WhoLikedYouListView(APIView):
+    """
+    Get list of who liked the current user (with counts and unlock options)
+    """
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        
+        # Get counts
+        total_likes = WhoLikedYou.objects.filter(liked_user=user).count()
+        revealed_count = WhoLikedYou.objects.filter(liked_user=user, is_revealed=True).count()
+        hidden_count = WhoLikedYou.objects.filter(liked_user=user, is_revealed=False).count()
+        
+        # Get XP cost for revealing (configurable)
+        from users.utils.xp_config import get_xp_value
+        xp_cost = get_xp_value('xp_who_liked_reveal', 50)  # Default 50 XP
+        
+        return Response({
+            'total_likes': total_likes,
+            'revealed_count': revealed_count,
+            'hidden_count': hidden_count,
+            'xp_cost': xp_cost,
+            'payment_cost': 2.99,  # Fixed payment cost
+            'has_hidden_likes': hidden_count > 0
+        }, status=status.HTTP_200_OK)
+
+class WhoLikedYouDetailView(APIView):
+    """
+    Get detailed list of who liked you (with reveal status)
+    """
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        
+        # Get all likes for this user
+        likes = WhoLikedYou.objects.filter(liked_user=user).order_by('-created_at')
+        serializer = WhoLikedYouSerializer(likes, many=True, context={'request': request})
+        
+        return Response({
+            'likes': serializer.data
+        }, status=status.HTTP_200_OK)
+
+class RevealWhoLikedYouView(APIView):
+    """
+    Reveal who liked you using XP or payment
+    """
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        like_id = request.data.get('like_id')
+        unlock_method = request.data.get('unlock_method')  # 'xp' or 'payment'
+        
+        if not like_id or not unlock_method:
+            return Response({
+                'error': 'like_id and unlock_method are required.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        if unlock_method not in ['xp', 'payment']:
+            return Response({
+                'error': 'unlock_method must be either "xp" or "payment".'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            who_liked = WhoLikedYou.objects.get(id=like_id, liked_user=user)
+        except WhoLikedYou.DoesNotExist:
+            return Response({
+                'error': 'Like not found or not yours to reveal.'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        if who_liked.is_revealed:
+            return Response({
+                'error': 'This like has already been revealed.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Handle XP unlock
+        if unlock_method == 'xp':
+            from users.utils.xp_config import get_xp_value
+            xp_cost = get_xp_value('xp_who_liked_reveal', 50)
+            
+            if user.xp < xp_cost:
+                return Response({
+                    'error': f'Insufficient XP. Required: {xp_cost}, Available: {user.xp}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Deduct XP and reveal
+            user.xp -= xp_cost
+            user.save()
+            
+            # Log XP transaction
+            from users.models import XPHistory
+            XPHistory.objects.create(
+                user=user,
+                change_type='spend',
+                amount=xp_cost,
+                reason='Reveal who liked you'
+            )
+            
+            who_liked.is_revealed = True
+            who_liked.revealed_at = timezone.now()
+            who_liked.unlock_method = 'xp'
+            who_liked.save()
+            
+            # Send notification to the liker
+            send_notification(
+                who_liked.liker,
+                f"👀 {user.username} just revealed your like!"
+            )
+            
+            # After who_liked.save(), ensure match is unlocked if it exists
+            user_ids = sorted([user.id, who_liked.liker.id])
+            try:
+                match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+                if not match.is_unlocked:
+                    match.is_unlocked = True
+                    match.save()
+            except Match.DoesNotExist:
+                pass
+            
+            return Response({
+                'message': f'Revealed! {xp_cost} XP deducted.',
+                'remaining_xp': user.xp,
+                'revealed_user': WhoLikedYouSerializer(who_liked, context={'request': request}).data
+            }, status=status.HTTP_200_OK)
+        
+        # Handle payment unlock (simulated)
+        elif unlock_method == 'payment':
+            # In a real implementation, you would verify payment here
+            # For now, we'll simulate successful payment
+            
+            who_liked.is_revealed = True
+            who_liked.revealed_at = timezone.now()
+            who_liked.unlock_method = 'payment'
+            who_liked.save()
+            
+            # Send notification to the liker
+            send_notification(
+                who_liked.liker,
+                f"👀 {user.username} just revealed your like!"
+            )
+            
+            # After who_liked.save(), ensure match is unlocked if it exists
+            user_ids = sorted([user.id, who_liked.liker.id])
+            try:
+                match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+                if not match.is_unlocked:
+                    match.is_unlocked = True
+                    match.save()
+            except Match.DoesNotExist:
+                pass
+            
+            return Response({
+                'message': 'Payment successful! Identity revealed.',
+                'revealed_user': WhoLikedYouSerializer(who_liked, context={'request': request}).data
+            }, status=status.HTTP_200_OK)
+
+class RevealAllWhoLikedYouView(APIView):
+    """
+    Reveal all hidden likes at once (bulk operation)
+    """
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        unlock_method = request.data.get('unlock_method')  # 'xp' or 'payment'
+        
+        if not unlock_method:
+            return Response({
+                'error': 'unlock_method is required.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        if unlock_method not in ['xp', 'payment']:
+            return Response({
+                'error': 'unlock_method must be either "xp" or "payment".'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Get all hidden likes
+        hidden_likes = WhoLikedYou.objects.filter(liked_user=user, is_revealed=False)
+        
+        if not hidden_likes.exists():
+            return Response({
+                'error': 'No hidden likes to reveal.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Handle XP unlock for all
+        if unlock_method == 'xp':
+            from users.utils.xp_config import get_xp_value
+            xp_cost_per_like = get_xp_value('xp_who_liked_reveal', 50)
+            total_xp_cost = xp_cost_per_like * hidden_likes.count()
+            
+            if user.xp < total_xp_cost:
+                return Response({
+                    'error': f'Insufficient XP. Required: {total_xp_cost}, Available: {user.xp}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Deduct XP and reveal all
+            user.xp -= total_xp_cost
+            user.save()
+            
+            # Log XP transaction
+            from users.models import XPHistory
+            XPHistory.objects.create(
+                user=user,
+                change_type='spend',
+                amount=total_xp_cost,
+                reason=f'Reveal {hidden_likes.count()} hidden likes'
+            )
+            
+            # Reveal all likes
+            now = timezone.now()
+            for like in hidden_likes:
+                like.is_revealed = True
+                like.revealed_at = now
+                like.unlock_method = 'xp'
+                like.save()
+                
+                # Send notification to each liker
+                send_notification(
+                    like.liker,
+                    f"👀 {user.username} just revealed your like!"
+                )
+            
+            return Response({
+                'message': f'Revealed {hidden_likes.count()} likes! {total_xp_cost} XP deducted.',
+                'remaining_xp': user.xp,
+                'revealed_count': hidden_likes.count()
+            }, status=status.HTTP_200_OK)
+        
+        # Handle payment unlock for all (simulated)
+        elif unlock_method == 'payment':
+            # In a real implementation, you would verify payment here
+            # For now, we'll simulate successful payment
+            
+            # Reveal all likes
+            now = timezone.now()
+            for like in hidden_likes:
+                like.is_revealed = True
+                like.revealed_at = now
+                like.unlock_method = 'payment'
+                like.save()
+                
+                # Send notification to each liker
+                send_notification(
+                    like.liker,
+                    f"👀 {user.username} just revealed your like!"
+                )
+            
+            return Response({
+                'message': f'Payment successful! Revealed {hidden_likes.count()} likes.',
+                'revealed_count': hidden_likes.count()
+            }, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def accept_like(request):
+    user = request.user
+    liker_id = request.data.get('user_id')
+    if not liker_id:
+        return Response({'error': 'user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        liker = CustomUser.objects.get(id=liker_id)
+    except CustomUser.DoesNotExist:
+        return Response({'error': 'User not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Ensure WhoLikedYou entry exists and is revealed
+    who_liked, created = WhoLikedYou.objects.get_or_create(liked_user=user, liker=liker)
+    if not who_liked.is_revealed:
+        return Response({'error': 'This user has not been revealed yet. Please reveal before accepting.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    # Create or update Match (mutual connection)
+    user_ids = sorted([user.id, liker.id])
+    match, match_created = Match.objects.get_or_create(user1_id=user_ids[0], user2_id=user_ids[1])
+
+    # Always unlock the match on accept
+    if not match.is_unlocked:
+        match.is_unlocked = True
+        match.save()
+
+    # Optionally, update revealed_users XP data for both users (for full reveal logic)
+    for u, other in [(user, liker), (liker, user)]:
+        xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+        revealed_users = xp_data.get('revealed_users', [])
+        if other.id not in revealed_users:
+            revealed_users.append(other.id)
+            xp_data['revealed_users'] = revealed_users
+            u.set_xp_data(xp_data)
+            u.save()
+
+    print(f'[accept_like] Match id={match.id} is_unlocked={match.is_unlocked} user1_id={match.user1_id} user2_id={match.user2_id}')
+    return Response({'success': True, 'match_created': match_created}, status=status.HTTP_200_OK)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def decline_like(request):
+    user = request.user
+    like_id = request.data.get('like_id')
+    user_id = request.data.get('user_id')
+    try:
+        if like_id:
+            like = WhoLikedYou.objects.get(id=like_id, liked_user=user)
+        elif user_id:
+            like = WhoLikedYou.objects.get(liked_user=user, liker_id=user_id)
+        else:
+            return Response({'error': 'like_id or user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        like.delete()
+        return Response({'success': True, 'message': 'Like declined and removed.'}, status=status.HTTP_200_OK)
+    except WhoLikedYou.DoesNotExist:
+        return Response({'error': 'Like not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+
+class HalfRevealHintView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        target_user_id = request.data.get('target_user_id')
+        if not target_user_id:
+            return Response({'error': 'target_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            target_user = CustomUser.objects.get(id=target_user_id)
+        except ObjectDoesNotExist:
+            return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
+        if user.id == target_user.id:
+            return Response({'error': 'You cannot half-reveal yourself.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Check if hint is unlocked
+        if not UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
+            return Response({'error': 'You must unlock a hint first.'}, status=status.HTTP_403_FORBIDDEN)
+        # Prepare half reveal data
+        initial = target_user.username[0].upper() if target_user.username else ''
+        blurred_photo_url = target_user.blurred_profile_photo.url if target_user.blurred_profile_photo else None
+        return Response({
+            'initial': initial,
+            'blurred_profile_photo': blurred_photo_url,
+        }, status=status.HTTP_200_OK)
+
+

@@ -1,0 +1,655 @@
+import React, { useEffect, useState } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  SafeAreaView,
+  StatusBar,
+  Alert,
+  ActivityIndicator,
+  Share,
+} from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import api from '../utils/api';
+import { useTheme } from '../context/ThemeContext';
+
+type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+const XPScreen = () => {
+  const navigation = useNavigation<XPScreenNavigationProp>();
+  const [currentXP, setCurrentXP] = useState<number | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [earnActions, setEarnActions] = useState<any[]>([]);
+  const [spendActions, setSpendActions] = useState<any[]>([]);
+  const [transactionHistory, setTransactionHistory] = useState<any[]>([]);
+  const [actionLoading, setActionLoading] = useState<{[key:string]: boolean}>({});
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [referralEarnXP, setReferralEarnXP] = useState<number | null>(null);
+  const [referralFriendXP, setReferralFriendXP] = useState<number | null>(null);
+  const { theme } = useTheme();
+  const themedStyles = theme === 'dark' ? stylesDark : styles;
+
+  // Fetch XP status and history on mount
+  useEffect(() => {
+    fetchXPData();
+    fetchReferralCode();
+  }, []);
+
+  const fetchXPData = async () => {
+    setLoading(true);
+    try {
+      // XP balance
+      const xpRes = await api.get('/xp/status/');
+      console.log('XP STATUS RESPONSE:', xpRes.data); // <-- Debug log
+      setCurrentXP(xpRes.data.xp);
+      setReferralEarnXP(xpRes.data.referral_earn_xp ?? 5); // fallback to 5 if not present
+      setReferralFriendXP(xpRes.data.referral_friend_xp ?? 3); // fallback to 3 if not present
+      // XP history
+      const histRes = await api.get('/xp/history/');
+      console.log('XP HISTORY RESPONSE:', histRes.data); // <-- Debug log
+      setTransactionHistory(
+        (histRes.data.history || []).map((entry: any, idx: number) => ({
+          id: idx + 1,
+          action: entry.reason,
+          amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
+          date: entry.timestamp.split(' ')[0],
+          type: entry.change_type === 'spend' ? 'spent' : 'earned',
+        }))
+      );
+      // Define earn actions (could be dynamic in future)
+      setEarnActions([
+        {
+          id: 1,
+          title: 'Daily Login',
+          description: 'Login every day to earn XP',
+          xpAmount: 1,
+          icon: '🎯',
+          available: true,
+          backendAction: 'login',
+        },
+        {
+          id: 2,
+          title: 'Watch Ad',
+          description: 'Watch a short video ad',
+          xpAmount: 1,
+          icon: '📺',
+          available: true,
+          backendAction: 'watch_ad',
+        },
+        {
+          id: 3,
+          title: 'Refer a Friend',
+          description: 'Invite friends to join CampusConnect',
+          xpAmount: 0, // No XP for sharing, XP is earned when code is used
+          icon: '👥',
+          available: true,
+          backendAction: 'refer',
+        },
+        {
+          id: 4,
+          title: 'Buy XP with UPI',
+          description: 'Purchase XP points using UPI payment',
+          xpAmount: 0, // Will be determined by payment amount
+          icon: '💳',
+          available: true,
+          backendAction: 'buy_xp_upi',
+          paymentAmount: 50, // ₹50 for XP purchase
+        },
+      ]);
+      setSpendActions([
+        {
+          id: 2,
+          title: 'Boost Profile',
+          description: 'Make your profile more visible for 1 hour',
+          xpCost: 20,
+          icon: '🚀',
+          available: true,
+          backendAction: 'boost_profile', // Correct action for boosting profile
+        },
+        {
+          id: 3,
+          title: 'Refill Swipes',
+          description: 'Get 12 additional swipes',
+          xpCost: 10,
+          icon: '💫',
+          available: true,
+          backendAction: 'swipe_boost', // Only this uses swipe_boost
+        },
+      ]);
+    } catch (err: any) {
+      console.log('XP FETCH ERROR:', err); // <-- Debug log
+      Alert.alert('Error', 'Failed to load XP data.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchReferralCode = async () => {
+    try {
+      const { data } = await api.get('/dashboard/');
+      setReferralCode(data.referral_code ?? null);
+    } catch (err) {
+      // fallback: do nothing
+    }
+  };
+
+  const handleEarnAction = async (action: any) => {
+    if (!action.available) {
+      Alert.alert('Not Available', 'This action is not currently available.');
+      return;
+    }
+    
+    // Special case for buy XP with UPI: navigate to payment screen
+    if (action.backendAction === 'buy_xp_upi') {
+      navigation.navigate('CashfreePayment', {
+        amount: action.paymentAmount || 50,
+        purpose: 'buy_xp',
+      });
+      return;
+    }
+    
+    // Special case for referral: open share dialog
+    if (action.backendAction === 'refer') {
+      if (!referralCode) {
+        Alert.alert('Referral code not available', 'Please try again later.');
+        return;
+      }
+      Share.share({
+        message: `Join me on CampusConnect! Use my referral code: ${referralCode}`
+      });
+      return;
+    }
+    
+    setActionLoading((prev) => ({ ...prev, [action.id]: true }));
+    try {
+      let payload: any = { action: action.backendAction };
+      await earnXPRequest(payload, action);
+    } catch (err: any) {
+      Alert.alert('Error', 'Failed to perform action.');
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+    }
+  };
+
+  const earnXPRequest = async (payload: any, action: any) => {
+    try {
+      const res = await api.post('/xp/earn/', payload);
+      setCurrentXP(res.data.new_xp);
+      fetchXPData();
+      Alert.alert('XP Earned!', res.data.message || `You earned XP from ${action.title}`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || 'Failed to earn XP.');
+    }
+  };
+
+  const handleSpendAction = async (action: any) => {
+    if (!action.available) {
+      Alert.alert('Not Available', 'This action is not currently available.');
+      return;
+    }
+    if (currentXP !== null && currentXP < action.xpCost) {
+      Alert.alert('Insufficient XP', 'You don\'t have enough XP for this action.');
+      return;
+    }
+    setActionLoading((prev) => ({ ...prev, [action.id]: true }));
+    try {
+      let payload: any = { action: action.backendAction };
+      // For hint_reveal, etc., you may need to prompt for a target user id
+      if (['hint_reveal', 'half_reveal', 'full_reveal'].includes(action.backendAction)) {
+        Alert.prompt('Target User ID', 'Enter the user ID to reveal hint for:', async (targetUserId) => {
+          if (!targetUserId) return;
+          payload.target_user_id = targetUserId;
+          await spendXPRequest(payload, action);
+        });
+        setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+        return;
+      }
+      await spendXPRequest(payload, action);
+    } catch (err: any) {
+      Alert.alert('Error', 'Failed to perform action.');
+    } finally {
+      setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+    }
+  };
+
+  const spendXPRequest = async (payload: any, action: any) => {
+    try {
+      const res = await api.post('/xp/spend/', payload);
+      fetchXPData();
+      Alert.alert('XP Spent!', res.data.message || `You spent XP on ${action.title}`);
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || 'Failed to spend XP.');
+    }
+  };
+
+  const renderActionCard = (action: any, isSpend: boolean = false) => {
+    // For spend actions that require a user (reveal hint/half/full), show a guide instead of a button
+    const isRevealAction = isSpend && ['hint_reveal', 'half_reveal', 'full_reveal'].includes(action.backendAction);
+    if (action.backendAction === 'refer') {
+      return (
+        <View key={action.id} style={themedStyles.actionCard}>
+          <View style={themedStyles.actionIcon}>
+            <Text style={themedStyles.iconText}>{action.icon}</Text>
+          </View>
+          <View style={themedStyles.actionContent}>
+            <Text style={themedStyles.actionTitle}>{action.title}</Text>
+            <Text style={{ color: '#6b7280', fontSize: 13, marginTop: 4, marginBottom: 2 }}>
+              {referralEarnXP ?? 5} XP will be credited to your account and {referralFriendXP ?? 3} XP will be credited in your friend's account.
+            </Text>
+          </View>
+          <View style={themedStyles.actionRight}>
+            <TouchableOpacity
+              style={themedStyles.actionButton}
+              onPress={() => handleEarnAction(action)}
+            >
+              {actionLoading[action.id] ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Text style={themedStyles.actionButtonText}>Earn</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      );
+    }
+    return (
+      <View key={action.id} style={themedStyles.actionCard}>
+        <View style={themedStyles.actionIcon}>
+          <Text style={themedStyles.iconText}>{action.icon}</Text>
+        </View>
+        <View style={themedStyles.actionContent}>
+          <Text style={themedStyles.actionTitle}>{action.title}</Text>
+          <Text style={themedStyles.actionDescription}>{action.description}</Text>
+          {/* Show note for reveal actions */}
+          {isRevealAction && (
+            <Text style={{ color: '#6b7280', fontSize: 13, marginTop: 4 }}>
+              To use this, go to the Liked By tab and reveal users directly from their card.
+            </Text>
+          )}
+        </View>
+        <View style={themedStyles.actionRight}>
+          {/* Only show XP badge and button if not a reveal action */}
+          {!isRevealAction && (
+            <>
+              <Text style={[themedStyles.xpAmount, isSpend ? themedStyles.xpCost : themedStyles.xpEarn]}>
+                {isSpend ? `-${action.xpCost}` : `+${action.xpAmount}`} XP
+              </Text>
+              <TouchableOpacity
+                style={[
+                  themedStyles.actionButton,
+                  !action.available && themedStyles.actionButtonDisabled,
+                  isSpend && currentXP !== null && currentXP < action.xpCost && themedStyles.actionButtonDisabled,
+                ]}
+                onPress={() => isSpend ? handleSpendAction(action) : handleEarnAction(action)}
+                disabled={actionLoading[action.id] || !action.available || (isSpend && currentXP !== null && currentXP < action.xpCost)}
+              >
+                {actionLoading[action.id] ? (
+                  <ActivityIndicator color="#fff" size="small" />
+                ) : (
+                  <Text style={[
+                    themedStyles.actionButtonText,
+                    (!action.available || (isSpend && currentXP !== null && currentXP < action.xpCost)) && themedStyles.actionButtonTextDisabled,
+                  ]}>
+                    {isSpend ? 'Spend' : 'Earn'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
+      </View>
+    );
+  };
+
+  const renderTransactionItem = (transaction: any) => (
+    <View key={transaction.id} style={themedStyles.transactionItem}>
+      <View style={themedStyles.transactionLeft}>
+        <Text style={themedStyles.transactionAction}>{transaction.action}</Text>
+        <Text style={themedStyles.transactionDate}>{transaction.date}</Text>
+      </View>
+      <Text style={[
+        themedStyles.transactionAmount,
+        transaction.type === 'earned' ? themedStyles.transactionEarned : themedStyles.transactionSpent,
+      ]}>
+        {transaction.amount > 0 ? '+' : ''}{transaction.amount} XP
+      </Text>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={themedStyles.container}>
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={theme === 'dark' ? '#18181b' : '#f8f9ff'} />
+      <View style={themedStyles.header}>
+        <Text style={themedStyles.headerTitle}>XP & Rewards</Text>
+      </View>
+      {loading ? (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color="#4f46e5" />
+        </View>
+      ) : (
+        <ScrollView style={themedStyles.scrollView} showsVerticalScrollIndicator={false}>
+          {/* XP Balance Card */}
+          <TouchableOpacity
+            style={themedStyles.balanceCard}
+            onPress={() => setShowDetails(!showDetails)}
+            activeOpacity={0.8}
+          >
+            <View style={themedStyles.balanceContent}>
+              <Text style={themedStyles.balanceLabel}>Current XP</Text>
+              <Text style={themedStyles.balanceAmount}>{currentXP !== null ? currentXP.toLocaleString() : '-'}</Text>
+              <Text style={themedStyles.balanceTap}>Tap to {showDetails ? 'hide' : 'view'} XP options</Text>
+            </View>
+            <View style={themedStyles.balanceIcon}>
+              <Text style={themedStyles.balanceIconText}>⭐</Text>
+            </View>
+          </TouchableOpacity>
+
+          {showDetails && (
+            <>
+              {/* Earn XP Section */}
+              <View style={themedStyles.sectionBlock}>
+                <Text style={themedStyles.sectionHeading}>Earn XP</Text>
+                <Text style={themedStyles.sectionSubheading}>Complete actions below to earn more XP</Text>
+                <View style={themedStyles.sectionDivider} />
+                {earnActions.map(action => renderActionCard(action, false))}
+              </View>
+
+              {/* Spend XP Section */}
+              <View style={themedStyles.sectionBlock}>
+                <Text style={themedStyles.sectionHeading}>Spend XP</Text>
+                <Text style={themedStyles.sectionSubheading}>Use your XP to unlock features</Text>
+                <View style={themedStyles.sectionDivider} />
+                {spendActions.map(action => renderActionCard(action, true))}
+              </View>
+
+              {/* Transaction History */}
+              <View style={themedStyles.sectionBlock}>
+                <Text style={themedStyles.sectionHeading}>Recent Activity</Text>
+                <Text style={themedStyles.sectionSubheading}>Your latest XP transactions</Text>
+                <View style={themedStyles.sectionDivider} />
+                <View style={themedStyles.historyContainer}>
+                  {transactionHistory.length === 0 ? (
+                    <Text style={themedStyles.emptyHistory}>No XP activity yet.</Text>
+                  ) : (
+                    transactionHistory.map(renderTransactionItem)
+                  )}
+                </View>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9ff',
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    top: 20,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e8eaed',
+  },
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#1a1a2e',
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
+  scrollView: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  balanceCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 24,
+    marginVertical: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  balanceContent: {
+    flex: 1,
+  },
+  balanceLabel: {
+    fontSize: 16,
+    color: '#6b7280',
+    marginBottom: 4,
+  },
+  balanceAmount: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#4f46e5',
+    marginBottom: 4,
+  },
+  balanceTap: {
+    fontSize: 14,
+    color: '#9ca3af',
+  },
+  balanceIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fef3c7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  balanceIconText: {
+    fontSize: 28,
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a2e',
+    marginBottom: 16,
+  },
+  actionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f3f4f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  iconText: {
+    fontSize: 20,
+  },
+  actionContent: {
+    flex: 1,
+  },
+  actionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a2e',
+    marginBottom: 2,
+  },
+  actionDescription: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  actionRight: {
+    alignItems: 'flex-end',
+  },
+  xpAmount: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  xpEarn: {
+    color: '#10b981',
+  },
+  xpCost: {
+    color: '#ef4444',
+  },
+  actionButton: {
+    backgroundColor: '#4f46e5',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  actionButtonDisabled: {
+    backgroundColor: '#d1d5db',
+  },
+  actionButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  actionButtonTextDisabled: {
+    color: '#9ca3af',
+  },
+  historyContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  transactionLeft: {
+    flex: 1,
+  },
+  transactionAction: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#1a1a2e',
+    marginBottom: 2,
+  },
+  transactionDate: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionAmount: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  transactionEarned: {
+    color: '#10b981',
+  },
+  transactionSpent: {
+    color: '#ef4444',
+  },
+  sectionBlock: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  sectionHeading: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#4f46e5',
+    marginBottom: 2,
+    letterSpacing: 0.2,
+  },
+  sectionSubheading: {
+    fontSize: 14,
+    color: '#6b7280',
+    marginBottom: 10,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: '#f3f4f6',
+    marginBottom: 12,
+    marginTop: 2,
+  },
+  emptyHistory: {
+    color: '#9ca3af',
+    fontSize: 15,
+    textAlign: 'center',
+    paddingVertical: 16,
+  },
+});
+
+const stylesDark = StyleSheet.create({
+  ...styles,
+  container: { ...styles.container, backgroundColor: '#18181b' },
+  header: { ...styles.header, backgroundColor: '#23232b', borderBottomColor: '#23232b' },
+  headerTitle: { ...styles.headerTitle, color: '#f3f4f6' },
+  scrollView: { ...styles.scrollView, backgroundColor: '#18181b' },
+  balanceCard: { ...styles.balanceCard, backgroundColor: '#23232b' },
+  balanceLabel: { ...styles.balanceLabel, color: '#a1a1aa' },
+  balanceAmount: { ...styles.balanceAmount, color: '#a5b4fc' },
+  balanceTap: { ...styles.balanceTap, color: '#6b7280' },
+  balanceIcon: { ...styles.balanceIcon, backgroundColor: '#3730a3' },
+  sectionBlock: { ...styles.sectionBlock, backgroundColor: '#23232b' },
+  sectionHeading: { ...styles.sectionHeading, color: '#a5b4fc' },
+  sectionSubheading: { ...styles.sectionSubheading, color: '#a1a1aa' },
+  sectionDivider: { ...styles.sectionDivider, backgroundColor: '#23232b' },
+  actionCard: { ...styles.actionCard, backgroundColor: '#23232b' },
+  actionIcon: { ...styles.actionIcon, backgroundColor: '#3730a3' },
+  actionTitle: { ...styles.actionTitle, color: '#f3f4f6' },
+  actionDescription: { ...styles.actionDescription, color: '#a1a1aa' },
+  actionButton: { ...styles.actionButton, backgroundColor: '#6366f1' },
+  actionButtonDisabled: { ...styles.actionButtonDisabled, backgroundColor: '#444' },
+  actionButtonText: { ...styles.actionButtonText, color: '#fff' },
+  actionButtonTextDisabled: { ...styles.actionButtonTextDisabled, color: '#6b7280' },
+  historyContainer: { ...styles.historyContainer, backgroundColor: '#23232b' },
+  transactionItem: { ...styles.transactionItem, borderBottomColor: '#23232b' },
+  transactionAction: { ...styles.transactionAction, color: '#f3f4f6' },
+  transactionDate: { ...styles.transactionDate, color: '#a1a1aa' },
+  transactionAmount: { ...styles.transactionAmount },
+  transactionEarned: { ...styles.transactionEarned, color: '#10b981' },
+  transactionSpent: { ...styles.transactionSpent, color: '#ef4444' },
+  emptyHistory: { ...styles.emptyHistory, color: '#a1a1aa' },
+});
+
+export default XPScreen; 

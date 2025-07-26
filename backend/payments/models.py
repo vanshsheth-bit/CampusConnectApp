@@ -1,0 +1,39 @@
+# payments/models.py
+
+from django.db import models
+from django.contrib.auth import get_user_model
+
+User = get_user_model()
+
+class Payment(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='payments')
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    payment_gateway = models.CharField(max_length=20, choices=[
+        ('razorpay', 'Razorpay'),
+        ('cashfree', 'Cashfree'),
+    ], default='razorpay')
+    razorpay_order_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, null=True)
+    cashfree_order_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
+    cashfree_payment_id = models.CharField(max_length=100, blank=True, null=True)
+    status = models.CharField(max_length=20, choices=[
+        ('pending', 'Pending'),
+        ('completed', 'Completed'),
+        ('failed', 'Failed'),
+    ], default='pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - Rs.{self.amount} - {self.status}"
+
+class PaymentUnlock(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='paid_unlocks')
+    target_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='unlockers')
+    unlocked_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'target_user')  # Prevent duplicate unlocks
+
+    def __str__(self):
+        return f"{self.user.username} unlocked {self.target_user.username}"

@@ -1,0 +1,724 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, DeviceEventEmitter, BackHandler } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useRoute, useNavigation } from '@react-navigation/native';
+import { getProfileImageSource } from '../utils/imageUtils';
+import type { RouteProp } from '@react-navigation/native';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import api from '../utils/api';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+// @ts-ignore
+import { KeyboardAwareFlatList } from 'react-native-keyboard-aware-scroll-view';
+import type { KeyboardAwareFlatList as KeyboardAwareFlatListType } from 'react-native-keyboard-aware-scroll-view';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import Ionicons from 'react-native-vector-icons/Ionicons';
+import { useTheme } from '../context/ThemeContext';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import * as ImagePicker from 'expo-image-picker';
+import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
+import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
+import * as ImageManipulator from 'expo-image-manipulator';
+import { API_BASE_URL } from '../utils/api';
+import { FlatList } from 'react-native';
+
+const WS_BASE_URL = 'ws://192.168.1.16:8000'; // <-- Change to your backend host
+
+// Add tick icons
+const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
+  let color = '#6b7280'; // gray for sent/delivered
+  let double = false;
+  if (status === 'delivered') { color = '#6b7280'; double = true; }
+  if (status === 'read') { color = '#2563eb'; double = true; } // blue for read
+  return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? '✓✓' : '✓'}</Text>;
+};
+
+const ChatRoomScreen: React.FC = () => {
+  // Debug: Track mount/unmount
+  useEffect(() => {
+    console.log('ChatRoomScreen mounted');
+    return () => {
+      console.log('ChatRoomScreen unmounted');
+    };
+  }, []);
+  const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
+  const { matchId, userId, username, photo } = route.params;
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+  const [messages, setMessages] = useState<any[]>([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [wsConnected, setWsConnected] = useState(false);
+  const [isTyping, setIsTyping] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<'connecting'|'connected'|'disconnected'>('connecting');
+  const [readStatus, setReadStatus] = useState<'unread'|'read'>('unread');
+  const ws = useRef<WebSocket | null>(null);
+  // Change flatListRef type to React.RefObject<FlatList<any>>
+  const flatListRef = useRef<FlatList<any>>(null);
+  const insets = useSafeAreaInsets();
+  const typingTimeout = useRef<NodeJS.Timeout | null>(null);
+  const [typingUserId, setTypingUserId] = useState<number | null>(null);
+  const [sending, setSending] = useState(false);
+  const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
+  const [lastSeen, setLastSeen] = useState<string | null>(null); // Placeholder for future
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [isBlockedByMe, setIsBlockedByMe] = useState(false);
+  const [hasBlockedMe, setHasBlockedMe] = useState(false);
+  const { theme } = useTheme();
+  const themedStyles = theme === 'dark' ? stylesDark : styles;
+  const isUnmounting = useRef(false);
+  // Add state for preview modal
+  const [mediaPreview, setMediaPreview] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
+  const [attachmentSheetVisible, setAttachmentSheetVisible] = useState(false);
+  const [photoReview, setPhotoReview] = useState<{ uri: string } | null>(null);
+  const [mediaReview, setMediaReview] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [searchMode, setSearchMode] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchIndex, setSearchIndex] = useState<number | null>(null);
+  const [searchMatches, setSearchMatches] = useState<number[]>([]);
+  const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+
+  // Get current user ID from AsyncStorage
+  useEffect(() => {
+    const fetchUserId = async () => {
+      const id = await AsyncStorage.getItem('user_id');
+      if (id) setCurrentUserId(Number(id));
+    };
+    fetchUserId();
+  }, []);
+
+  // Fetch chat history on mount
+  useEffect(() => {
+    const fetchHistory = async () => {
+      setLoading(true);
+      try {
+        const res = await api.get(`/chat/history/${userId}/`);
+        setMessages(res.data || []);
+        console.log('Fetched messages:', res.data); // Debug log
+      } catch (err: any) {
+        if (err.response && err.response.status === 403) {
+          setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
+          setHasBlockedMe(err.response.data.has_blocked_me || false);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHistory();
+  }, [userId]);
+
+  // Fetch online status of chat partner
+  useEffect(() => {
+    let interval: NodeJS.Timeout;
+    const fetchOnlineStatus = async () => {
+      try {
+        const token = await AsyncStorage.getItem('token');
+        const res = await api.get(`/notifications/online-status/${userId}/`, {
+          headers: { Authorization: `Token ${token}` }
+        });
+        setIsUserOnline(res.data.online);
+        // Optionally, setLastSeen(res.data.last_seen) if backend provides it
+      } catch (err) {
+        setIsUserOnline(null);
+      }
+    };
+    fetchOnlineStatus();
+    interval = setInterval(fetchOnlineStatus, 10000); // Poll every 10s
+    return () => clearInterval(interval);
+  }, [userId]);
+
+  // Fetch block status from profile API
+  useEffect(() => {
+    const fetchBlockStatus = async () => {
+      try {
+        const res = await api.get(`/profile/${userId}/`);
+        setIsBlockedByMe(res.data.is_blocked_by_me || false);
+        setHasBlockedMe(res.data.has_blocked_me || false);
+      } catch (err: any) {
+        if (err.response && err.response.status === 403) {
+          setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
+          setHasBlockedMe(err.response.data.has_blocked_me || false);
+        }
+      }
+    };
+    fetchBlockStatus();
+  }, [userId]);
+
+  // WebSocket connection
+  useEffect(() => {
+    let isActive = true; // Guard to prevent double connection
+    isUnmounting.current = false;
+    const connectWebSocket = async () => {
+      if (!isActive) return;
+      const token = await AsyncStorage.getItem('token');
+      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?token=${token}`;
+      ws.current = new WebSocket(wsUrl);
+      setConnectionStatus('connecting');
+      console.log('[WebSocket] Connecting to', wsUrl);
+
+      ws.current.onopen = () => {
+        if (!isActive) return;
+        if (isBlockedByMe || hasBlockedMe) {
+          ws.current?.close();
+          return;
+        }
+        setWsConnected(true);
+        setConnectionStatus('connected');
+        console.log('[WebSocket] Connected');
+        ws.current?.send(JSON.stringify({ type: 'read' }));
+      };
+      ws.current.onclose = () => {
+        setWsConnected(false);
+        setConnectionStatus('disconnected');
+        console.log('[WebSocket] Disconnected');
+        if (!isUnmounting.current && !isBlockedByMe && !hasBlockedMe) {
+          Alert.alert('WebSocket', 'Connection to chat server lost.');
+        }
+      };
+      ws.current.onerror = (e) => {
+        setWsConnected(false);
+        setConnectionStatus('disconnected');
+        console.log('[WebSocket] Error', e);
+        if (!isUnmounting.current && !isBlockedByMe && !hasBlockedMe) {
+          Alert.alert('WebSocket', 'Failed to connect to chat server.');
+        }
+      };
+      ws.current.onmessage = (e) => {
+        if (!isActive) return;
+        try {
+          const data = JSON.parse(e.data);
+          if (data.detail && data.detail.includes('cannot chat')) {
+            setIsBlockedByMe(true);
+            ws.current?.close();
+            return;
+          }
+          console.log('WS message:', data);
+          if (data.type === 'typing') {
+            setTypingUserId(data.user);
+            setIsTyping(true);
+            if (typingTimeout.current) clearTimeout(typingTimeout.current);
+            typingTimeout.current = setTimeout(() => setIsTyping(false), 2000);
+          } else if (data.type === 'read') {
+            setReadStatus('read');
+          } else if (data.type === 'status_update') {
+            // Update the status of the correct message
+            setMessages((prev) => prev.map((msg) =>
+              msg.id === data.message_id ? { ...msg, status: data.status } : msg
+            ));
+          } else if (data.message) {
+            setMessages((prev) => [...prev, data.message]);
+            if (currentUserId && data.message.sender !== currentUserId) {
+              ws.current?.send(JSON.stringify({ type: 'read' }));
+            }
+          }
+        } catch (err) {
+          console.log('[WebSocket] Message parse error', err);
+        }
+      };
+    };
+    connectWebSocket();
+    return () => {
+      isActive = false;
+      isUnmounting.current = true;
+      ws.current?.close();
+      if (typingTimeout.current) clearTimeout(typingTimeout.current);
+    };
+  }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe]);
+
+  // Handle Android back button to close sheet
+  useEffect(() => {
+    if (!attachmentSheetVisible) return;
+    const onBack = () => {
+      setAttachmentSheetVisible(false);
+      return true;
+    };
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBack);
+    return () => subscription.remove();
+  }, [attachmentSheetVisible]);
+
+  // Auto-scroll to bottom on new message
+  useEffect(() => {
+    if (messages.length > 0) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToEnd({ animated: true });
+      }, 100);
+    }
+  }, [messages]);
+
+  // Send typing event
+  const handleTyping = (text: string) => {
+    setInput(text);
+    if (ws.current && ws.current.readyState === 1) {
+      ws.current.send(JSON.stringify({ type: 'typing' }));
+    }
+  };
+
+  // Send message
+  const handleSend = () => {
+    if (!input.trim() || !ws.current || ws.current.readyState !== 1 || sending) return;
+    setSending(true);
+    ws.current.send(JSON.stringify({ message: input }));
+    setInput('');
+    setReadStatus('unread');
+    // Emit event to refresh chat list after sending
+    DeviceEventEmitter.emit('refreshAfterSend');
+    setTimeout(() => setSending(false), 500); // Prevent rapid double sends
+  };
+
+  // Handler for attachment button
+  const handleAttachment = () => {
+    setAttachmentSheetVisible(true);
+  };
+
+  // Update sendMediaMessage to upload to backend
+  const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
+    try {
+      const form = new FormData();
+      form.append('receiver_id', String(userId));
+      form.append('media_type', type);
+      // @ts-ignore
+      form.append('media', { uri, name: `media.${type === 'image' ? 'jpg' : 'mp4'}`, type: type === 'image' ? 'image/jpeg' : 'video/mp4' });
+      const res = await api.post('/chat/send/', form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      console.log('Send image response:', res.data); // Debug log
+      if (res.data) {
+        setMessages((prev) => [...prev, res.data]);
+      }
+    } catch (err) {
+      Alert.alert('Error', 'Failed to send media.');
+    }
+  };
+
+  const handleAttachmentOption = async (option: 'photo' | 'image' | 'video' | 'cancel') => {
+    setAttachmentSheetVisible(false);
+    if (option === 'photo') {
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        setMediaReview({ uri: result.assets[0].uri, type: 'image' });
+        return;
+      }
+    } else if (option === 'image') {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.8 });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        setMediaReview({ uri: result.assets[0].uri, type: 'image' });
+        return;
+      }
+    } else if (option === 'video') {
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Videos, quality: 0.8 });
+      if (!result.canceled && result.assets && result.assets[0]) {
+        setMediaReview({ uri: result.assets[0].uri, type: 'video' });
+        return;
+      }
+    }
+  };
+
+  const handleUnblock = async () => {
+    try {
+      await api.post('/unblock/', { blocked_user_id: userId });
+      setIsBlockedByMe(false);
+      Alert.alert('Unblocked', 'User has been unblocked. You can now chat.');
+    } catch (err) {
+      Alert.alert('Error', 'Failed to unblock user.');
+    }
+  };
+
+  // Handler for Block User
+  const handleBlockUser = async () => {
+    setMenuVisible(false);
+    // Use your existing block logic (assuming you have an API endpoint)
+    try {
+      await api.post('/block/', { blocked_user_id: userId });
+      setIsBlockedByMe(true); // Instantly block chat UI
+      Alert.alert('Blocked', 'User has been blocked.');
+    } catch (err) {
+      Alert.alert('Error', 'Failed to block user.');
+    }
+  };
+  // Handler for Clear Chat
+  const handleClearChat = async () => {
+    setMenuVisible(false);
+    try {
+      await api.post('/chat/clear/', { match_id: matchId });
+      setMessages([]);
+      Alert.alert('Chat Cleared', 'All messages have been deleted.');
+    } catch (err) {
+      Alert.alert('Error', 'Failed to clear chat.');
+    }
+  };
+  // Handler for Search
+  const handleSearch = () => {
+    setMenuVisible(false);
+    setSearchMode(true);
+    setSearchQuery('');
+    setSearchIndex(null);
+  };
+  // Search logic
+  useEffect(() => {
+    if (searchMode && searchQuery) {
+      const matches: number[] = [];
+      messages.forEach((msg, idx) => {
+        if ((msg.message || '').toLowerCase().includes(searchQuery.toLowerCase())) {
+          matches.push(idx);
+        }
+      });
+      setSearchMatches(matches);
+      setSearchMatchIndex(matches.length > 0 ? 0 : -1);
+      if (matches.length > 0 && flatListRef.current) {
+        flatListRef.current.scrollToIndex({ index: matches[0], animated: true });
+      }
+    } else {
+      setSearchMatches([]);
+      setSearchMatchIndex(-1);
+    }
+  }, [searchQuery, searchMode, messages]);
+
+  // Update renderItem to show image/video preview
+  const renderItem = ({ item, index }: { item: any, index: number }) => {
+    const isMe = currentUserId && item.sender === currentUserId;
+    const imageUrl = item.media && item.media_type === 'image'
+      ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
+      : null;
+    const isMediaOnly = (imageUrl && !item.message) || (item.media && item.media_type === 'video' && !item.message);
+    const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
+    return (
+      <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+        <View style={[
+          !isMediaOnly && {
+            backgroundColor: isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6'),
+            borderRadius: 18,
+            borderBottomRightRadius: isMe ? 6 : 18,
+            borderBottomLeftRadius: isMe ? 18 : 6,
+            paddingVertical: 12,
+            paddingHorizontal: 16,
+            maxWidth: '80%',
+            minWidth: 60,
+            shadowColor: '#000',
+            shadowOpacity: 0.04,
+            shadowRadius: 2,
+            elevation: 1,
+          },
+        ]}>
+          {imageUrl ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: imageUrl, type: 'image' })}>
+              <Image 
+                source={{ uri: imageUrl }} 
+                style={{ 
+                  width: 180, 
+                  height: 180, 
+                  borderRadius: 12, 
+                  marginBottom: item.message ? 6 : 0
+                }} 
+                resizeMode="cover"
+                onError={(error) => {
+                  console.log('Image load error:', error);
+                  console.log('Failed URL:', imageUrl);
+                }}
+                onLoad={() => {
+                  console.log('Image loaded successfully:', imageUrl);
+                }}
+              />
+            </TouchableOpacity>
+          ) : null}
+          {item.message ? (
+            <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
+              {item.message}
+            </Text>
+          ) : null}
+          </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+          <Text style={{ fontSize: 11, color: '#A1A1AA', marginRight: 2 }}>
+            {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+          </Text>
+          {isMe && <Tick status={item.status} />}
+        </View>
+      </View>
+    );
+  };
+
+  // --- UI rendering with Ready.AI structure ---
+  const themeClasses = {
+    bg: theme === 'dark' ? { backgroundColor: '#18181b' } : { backgroundColor: '#f8fafc' },
+    header: theme === 'dark' ? { backgroundColor: '#23232b' } : { backgroundColor: '#fff' },
+    text: theme === 'dark' ? { color: '#f3f4f6' } : { color: '#1f2937' },
+    inputBg: theme === 'dark' ? { backgroundColor: '#23232b' } : { backgroundColor: '#fff' },
+  };
+
+  if (isBlockedByMe) {
+    return (
+      <SafeAreaView style={[{ flex: 1 }, themeClasses.bg]}>
+        <View style={themedStyles.header}>
+          <Image
+            source={require('../assets/placeholder-profile.png')}
+            style={themedStyles.avatar}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={themedStyles.username}>Unknown Person</Text>
+          </View>
+        </View>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <Ionicons name="lock-closed-outline" size={48} color="#ef4444" style={{ marginBottom: 16 }} />
+          <Text style={{ color: '#ef4444', fontSize: 18, fontWeight: 'bold', marginBottom: 8 }}>
+            You blocked this user.
+          </Text>
+          <Text style={{ color: theme === 'dark' ? '#a1a1aa' : '#6b7280', fontSize: 15, textAlign: 'center', maxWidth: 280, marginBottom: 24 }}>
+            You cannot chat with this user because you blocked them. Unblock from Settings to resume chatting.
+          </Text>
+          <TouchableOpacity style={{ backgroundColor: '#fbbf24', borderRadius: 20, paddingHorizontal: 24, paddingVertical: 12 }} onPress={handleUnblock}>
+            <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>Unblock</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <PaperProvider>
+      <SafeAreaView style={[{ flex: 1, backgroundColor: '#F8F8FC' }]}>
+      {/* Header */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#ECECEC', elevation: 1 }}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }}>
+            <Ionicons name="arrow-back" size={26} color={'#6C63FF'} />
+        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('UserProfileDetail', { userId, username })}
+            style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
+          >
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center', marginRight: 12 }}>
+              {photo ? (
+                <Image source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')} style={{ width: 44, height: 44, borderRadius: 22 }} />
+              ) : (
+                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 20 }}>{username?.[0]?.toUpperCase() || '?'}</Text>
+              )}
+            </View>
+        <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#23232b' }}>{username}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isUserOnline ? '#10b981' : '#A1A1AA', marginRight: 6 }} />
+                <Text style={{ color: isUserOnline ? '#10b981' : '#A1A1AA', fontSize: 13, fontWeight: '500' }}>{isUserOnline ? 'Online' : 'Offline'}</Text>
+        </View>
+            </View>
+          </TouchableOpacity>
+          <Menu
+            visible={menuVisible}
+            onDismiss={() => setMenuVisible(false)}
+            anchor={
+              <TouchableOpacity style={{ padding: 4 }} onPress={() => setMenuVisible(true)}>
+                <MaterialCommunityIcons name="dots-vertical" size={24} color="#A1A1AA" />
+              </TouchableOpacity>
+            }
+          >
+            <Menu.Item onPress={handleBlockUser} title="Block User" leadingIcon="block-helper" />
+            <Menu.Item onPress={handleClearChat} title="Clear Chat" leadingIcon="delete-outline" />
+            <Menu.Item onPress={handleSearch} title="Search" leadingIcon="magnify" />
+          </Menu>
+      </View>
+
+      {/* Messages */}
+        <View style={{ flex: 1, paddingHorizontal: 12, paddingTop: 0, paddingBottom: 8 }}>
+        {loading ? (
+          <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+              <ActivityIndicator size="large" color="#6C63FF" />
+          </View>
+        ) : (
+            <>
+              {searchMode && (
+                <View style={{ padding: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#ECECEC', flexDirection: 'row', alignItems: 'center' }}>
+                  <PaperTextInput
+                    value={searchQuery}
+                    onChangeText={setSearchQuery}
+                    placeholder="Search messages..."
+                    mode="outlined"
+                    style={{ backgroundColor: '#f3f4f6', flex: 1 }}
+                    right={<PaperTextInput.Icon icon="close" onPress={() => setSearchMode(false)} />}
+                    autoFocus
+                  />
+                  {searchMatches.length > 1 && (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 8 }}>
+                      <TouchableOpacity onPress={() => {
+                        if (searchMatches.length > 0) {
+                          const prev = (searchMatchIndex - 1 + searchMatches.length) % searchMatches.length;
+                          setSearchMatchIndex(prev);
+                          flatListRef.current?.scrollToIndex({ index: searchMatches[prev], animated: true });
+                        }
+                      }}>
+                        <MaterialCommunityIcons name="chevron-up" size={28} color="#6C63FF" />
+                      </TouchableOpacity>
+                      <Text style={{ marginHorizontal: 4, color: '#6C63FF', fontWeight: 'bold' }}>{searchMatchIndex + 1}/{searchMatches.length}</Text>
+                      <TouchableOpacity onPress={() => {
+                        if (searchMatches.length > 0) {
+                          const next = (searchMatchIndex + 1) % searchMatches.length;
+                          setSearchMatchIndex(next);
+                          flatListRef.current?.scrollToIndex({ index: searchMatches[next], animated: true });
+                        }
+                      }}>
+                        <MaterialCommunityIcons name="chevron-down" size={28} color="#6C63FF" />
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                  {searchQuery && searchMatches.length === 0 && (
+                    <Text style={{ color: '#ef4444', marginLeft: 8 }}>No results</Text>
+                  )}
+                </View>
+              )}
+              <FlatList
+            ref={flatListRef}
+            data={messages}
+            renderItem={renderItem}
+            keyExtractor={(item: any, idx: number) => idx.toString()}
+                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+            style={{ flex: 1 }}
+            keyboardShouldPersistTaps="always"
+                extraData={searchIndex}
+          />
+            </>
+        )}
+        {isTyping && typingUserId && typingUserId !== currentUserId && (
+          <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
+              <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
+          </View>
+        )}
+      </View>
+
+      {/* Message Input */}
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 28, margin: 10, paddingHorizontal: 12, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 2, elevation: 2 }}>
+            <TouchableOpacity style={{ padding: 6 }} onPress={handleAttachment}>
+              <MaterialCommunityIcons name="paperclip" size={24} color="#A1A1AA" />
+            </TouchableOpacity>
+        <TextInput
+              style={{ flex: 1, fontSize: 16, backgroundColor: '#F3F4F6', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 8, color: '#23232b' }}
+          value={input}
+          onChangeText={handleTyping}
+              placeholder="Message..."
+          editable={!isBlockedByMe && !hasBlockedMe}
+              placeholderTextColor={'#A1A1AA'}
+              returnKeyType="send"
+              onSubmitEditing={handleSend}
+        />
+            <TouchableOpacity style={{ backgroundColor: '#6C63FF', borderRadius: 20, padding: 10, marginLeft: 4 }} onPress={handleSend} disabled={!input.trim() || !wsConnected || sending || isBlockedByMe || hasBlockedMe}>
+              <MaterialCommunityIcons name="send" size={22} color="#fff" />
+        </TouchableOpacity>
+      </View>
+        </KeyboardAvoidingView>
+        {mediaPreview && (
+          <Modal visible transparent animationType="fade">
+            <TouchableWithoutFeedback onPress={() => setMediaPreview(null)}>
+              <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' }}>
+                {mediaPreview.type === 'image' ? (
+                  <Image source={{ uri: mediaPreview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+                ) : (
+                  <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }}>
+                    <MaterialCommunityIcons name="play-circle" size={80} color="#fff" />
+                    <Text style={{ color: '#fff', marginTop: 12 }}>Video preview (tap to close)</Text>
+                  </View>
+                )}
+              </View>
+            </TouchableWithoutFeedback>
+          </Modal>
+        )}
+        {photoReview && (
+          <Modal visible transparent animationType="slide">
+            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+              <Image source={{ uri: photoReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+              <View style={{ flexDirection: 'row', marginTop: 24 }}>
+                <Button mode="outlined" onPress={async () => {
+                  // Crop: open crop UI
+                  const cropped = await ImageManipulator.manipulateAsync(photoReview.uri, [{ crop: { originX: 0, originY: 0, width: 300, height: 300 } }], { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG });
+                  setPhotoReview({ uri: cropped.uri });
+                }} style={{ marginRight: 12 }} labelStyle={{ color: '#6C63FF' }}>Crop</Button>
+                <Button mode="outlined" onPress={() => setPhotoReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Retake</Button>
+                <Button mode="contained" onPress={() => { sendMediaMessage(photoReview.uri, 'image'); setPhotoReview(null); }} labelStyle={{ color: '#fff' }}>Send</Button>
+              </View>
+            </View>
+          </Modal>
+        )}
+        {mediaReview && (
+          <Modal visible transparent animationType="slide">
+            <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
+              {mediaReview.type === 'image' ? (
+                <Image source={{ uri: mediaReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+              ) : (
+                <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }}>
+                  <MaterialCommunityIcons name="play-circle" size={80} color="#fff" />
+                  <Text style={{ color: '#fff', marginTop: 12 }}>Video preview</Text>
+                </View>
+              )}
+              <View style={{ flexDirection: 'row', marginTop: 24 }}>
+                {mediaReview.type === 'image' && (
+                  <Button mode="outlined" onPress={async () => {
+                    const cropped = await ImageManipulator.manipulateAsync(mediaReview.uri, [{ crop: { originX: 0, originY: 0, width: 300, height: 300 } }], { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG });
+                    setMediaReview({ uri: cropped.uri, type: 'image' });
+                  }} style={{ marginRight: 12 }} labelStyle={{ color: '#6C63FF' }}>Crop</Button>
+                )}
+                <Button mode="outlined" onPress={() => setMediaReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Retake</Button>
+                <Button mode="contained" onPress={() => { sendMediaMessage(mediaReview.uri, mediaReview.type); setMediaReview(null); }} labelStyle={{ color: '#fff' }}>Send</Button>
+              </View>
+            </View>
+          </Modal>
+        )}
+        <Portal>
+          <PaperModal visible={attachmentSheetVisible} onDismiss={() => setAttachmentSheetVisible(false)} contentContainerStyle={{ backgroundColor: '#fff', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 24, position: 'absolute', bottom: 0, left: 0, right: 0 }}>
+            <Button icon="camera" mode="text" onPress={() => handleAttachmentOption('photo')} style={{ marginBottom: 8 }} labelStyle={{ color: '#6C63FF', fontSize: 17 }}>Take Photo</Button>
+            <Button icon="image" mode="text" onPress={() => handleAttachmentOption('image')} style={{ marginBottom: 8 }} labelStyle={{ color: '#6C63FF', fontSize: 17 }}>Choose Image</Button>
+            <Button icon="video" mode="text" onPress={() => handleAttachmentOption('video')} style={{ marginBottom: 8 }} labelStyle={{ color: '#6C63FF', fontSize: 17 }}>Choose Video</Button>
+            <Button mode="text" onPress={() => setAttachmentSheetVisible(false)} labelStyle={{ color: '#A1A1AA', fontSize: 17 }}>Cancel</Button>
+          </PaperModal>
+        </Portal>
+    </SafeAreaView>
+    </PaperProvider>
+  );
+};
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#eee', backgroundColor: '#fff', elevation: 2, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 4 },
+  avatar: { width: 44, height: 44, borderRadius: 22, marginRight: 12, borderWidth: 1, borderColor: '#e5e7eb' },
+  username: { fontSize: 18, fontWeight: 'bold', color: '#1f2937' },
+  statusDot: { width: 12, height: 12, borderRadius: 6, marginLeft: 8 },
+  connectionStatus: { marginLeft: 12, color: '#f59e42', fontSize: 13, fontWeight: '600' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  messagesList: { padding: 16, paddingBottom: 32 },
+  bubble: { flexDirection: 'row', maxWidth: '90%', marginBottom: 12, padding: 16, borderRadius: 24, shadowColor: '#000', shadowOpacity: 0.06, shadowRadius: 4, elevation: 1, alignItems: 'flex-end' },
+  bubbleMe: { alignSelf: 'flex-end', backgroundColor: '#e0e7ff', borderTopRightRadius: 8 },
+  bubbleOther: { alignSelf: 'flex-start', backgroundColor: '#f3f4f6', borderTopLeftRadius: 8 },
+  bubbleAvatar: { width: 28, height: 28, borderRadius: 14, marginRight: 8, borderWidth: 1, borderColor: '#e5e7eb' },
+  bubbleText: { fontSize: 16, color: '#1f2937' },
+  bubbleMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, justifyContent: 'flex-end' },
+  bubbleTime: { fontSize: 11, color: '#6b7280', marginRight: 2 },
+  readReceipt: { fontSize: 13, color: '#10b981', fontWeight: 'bold' },
+  typingIndicatorRow: { paddingLeft: 24, paddingBottom: 2 },
+  typingIndicator: { color: '#6366f1', fontSize: 14, fontStyle: 'italic' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#eee', backgroundColor: '#f8fafc' },
+  input: { flex: 1, fontSize: 16, backgroundColor: '#fff', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, borderWidth: 1, borderColor: '#e5e7eb', elevation: 1 },
+  sendBtn: { backgroundColor: '#ec4899', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 12, elevation: 1 },
+  sendBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  statusDotOnline: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#10b981', marginRight: 6 },
+  onlineText: { color: '#10b981', fontSize: 13, fontWeight: '600' },
+  lastSeenText: { color: '#6b7280', fontSize: 13, fontStyle: 'italic' },
+});
+
+const stylesDark = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#27272a', backgroundColor: '#23232b', elevation: 2, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4 },
+  avatar: { width: 44, height: 44, borderRadius: 22, marginRight: 12, borderWidth: 1, borderColor: '#444' },
+  username: { fontSize: 18, fontWeight: 'bold', color: '#f3f4f6' },
+  statusDot: { width: 12, height: 12, borderRadius: 6, marginLeft: 8 },
+  connectionStatus: { marginLeft: 12, color: '#f59e42', fontSize: 13, fontWeight: '600' },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  messagesList: { padding: 16, paddingBottom: 32 },
+  bubble: { flexDirection: 'row', maxWidth: '90%', marginBottom: 12, padding: 16, borderRadius: 24, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 4, elevation: 1, alignItems: 'flex-end' },
+  bubbleMe: { alignSelf: 'flex-end', backgroundColor: '#3730a3', borderTopRightRadius: 8 },
+  bubbleOther: { alignSelf: 'flex-start', backgroundColor: '#27272a', borderTopLeftRadius: 8 },
+  bubbleAvatar: { width: 28, height: 28, borderRadius: 14, marginRight: 8, borderWidth: 1, borderColor: '#444' },
+  bubbleText: { fontSize: 16, color: '#f3f4f6' },
+  bubbleMetaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, justifyContent: 'flex-end' },
+  bubbleTime: { fontSize: 11, color: '#a1a1aa', marginRight: 2 },
+  readReceipt: { fontSize: 13, color: '#10b981', fontWeight: 'bold' },
+  typingIndicatorRow: { paddingLeft: 24, paddingBottom: 2 },
+  typingIndicator: { color: '#6366f1', fontSize: 14, fontStyle: 'italic' },
+  inputRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#27272a', backgroundColor: '#23232b' },
+  input: { flex: 1, fontSize: 16, backgroundColor: '#18181b', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 12, marginRight: 8, borderWidth: 1, borderColor: '#444', elevation: 1, color: '#f3f4f6' },
+  sendBtn: { backgroundColor: '#ec4899', borderRadius: 20, paddingHorizontal: 20, paddingVertical: 12, elevation: 1 },
+  sendBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  statusDotOnline: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#10b981', marginRight: 6 },
+  onlineText: { color: '#10b981', fontSize: 13, fontWeight: '600' },
+  lastSeenText: { color: '#a1a1aa', fontSize: 13, fontStyle: 'italic' },
+});
+
+export default ChatRoomScreen; 

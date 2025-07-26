@@ -1,0 +1,998 @@
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from .serializers import UserRegisterSerializer
+from rest_framework.authtoken.models import Token
+from django.contrib.auth import authenticate
+from .models import CustomUser, XPHistory, Block, Report, College, EmailOTP
+from django.conf import settings
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.authentication import TokenAuthentication
+from django.utils import timezone
+from datetime import datetime, timedelta
+import json
+from matching.utils.notifications import send_notification
+import logging
+from matching.models import Match
+from users.utils.xp_config import get_xp_value
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.generics import ListAPIView
+from .serializers import CollegeSerializer, UserProfileSerializer
+from .utils.google_auth import verify_google_token, is_college_email
+from .models import Photo
+from rest_framework.parsers import MultiPartParser, FormParser
+from django.db import models
+import random
+from django.core.mail import send_mail
+from django.contrib.auth.password_validation import validate_password
+
+
+
+class RegisterView(APIView):
+    def post(self, request):
+        print("🟡 request.data =>", request.data)
+        print("🟡 request.FILES =>", request.FILES)
+        email = request.data.get("email")
+        gender = request.data.get("gender")
+        referral_code = request.data.get("referral_code")  # Accept optional referral_code
+
+        email_otp = EmailOTP.objects.filter(email=email).first()
+        if not email_otp:
+            return Response({"error": "OTP not requested or expired. Please verify your email first."}, status=400)
+
+        if not email_otp.is_verified:
+            return Response({"error": "Email not verified. Please complete OTP verification."}, status=400)
+
+
+        # 🟡 Init flags
+        gender_conflict = False
+        domain_unverified = False
+        id_missing = False
+
+        # ✅ 1. Check gender conflict
+        existing_users = CustomUser.objects.filter(email=email)
+        if existing_users.exists():
+            existing_gender = existing_users.first().gender
+            if existing_gender != gender:
+                gender_conflict = True
+
+        # ✅ 2. Check email domain
+        if '@' not in email:
+            domain_unverified = True
+        else:
+            domain = email.split('@')[1]
+            if domain not in settings.ALLOWED_COLLEGE_DOMAINS:
+                domain_unverified = True
+
+        # ✅ 3. Check ID photo
+        if 'college_id_photo' not in request.FILES:
+            id_missing = True
+
+        # ✅ 4. Proceed with registration
+        serializer = UserRegisterSerializer(data=request.data)
+        if serializer.is_valid():
+            user = serializer.save()
+            user.gender_conflict_flag = gender_conflict
+            user.domain_not_verified = domain_unverified
+            user.id_missing = id_missing
+
+            # ✅ 5. Auto-verify clean users
+            trusted_domain = domain in settings.TRUSTED_EMAIL_DOMAINS if '@' in email else False
+            if not gender_conflict and not domain_unverified and not id_missing and trusted_domain:
+                user.is_verified = True
+            else:
+                user.is_verified = False
+
+            # --- Referral logic ---
+            if referral_code:
+                try:
+                    referrer = CustomUser.objects.get(referral_code=referral_code)
+                    # Set referred_by
+                    user.referred_by = referrer
+                    # Add XP
+                    referrer.xp += 5
+                    user.xp += 3
+                    # Track referral in referrer's xp_data
+                    xp_data = referrer.get_xp_data()
+                    referred_users = xp_data.get('referred_users', [])
+                    if user.username not in referred_users:
+                        referred_users.append(user.username)
+                    xp_data['referred_users'] = referred_users
+                    referrer.set_xp_data(xp_data)
+                    referrer.save()
+                except CustomUser.DoesNotExist:
+                    pass  # Ignore invalid code
+            user.save()
+
+            return Response({
+                "message": "Registered successfully.",
+                "flags": {
+                    "gender_conflict": gender_conflict,
+                    "domain_unverified": domain_unverified,
+                    "id_missing": id_missing,
+                    "is_verified": user.is_verified
+                }
+            }, status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+def generate_otp():
+    return f"{random.randint(100000, 999999)}"
+
+class RequestOTPView(APIView):
+    def post(self, request):
+        email = request.data.get("email")
+        if not email:
+            return Response({"error": "Email required"}, status=400)
+        otp = generate_otp()
+        print(f"Sending OTP {otp} to {email}")  # 🔍 DEBUG
+        EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now()})
+        send_mail("Your OTP", f"Your code is {otp}", "noreply@yourapp.com", [email])
+        return Response({"message": "OTP sent"}, status=200)
+
+class VerifyOTPView(APIView):
+    def post(self, request):
+        email = request.data.get("email")
+        code = request.data.get("otp")
+        if not email or not code:
+            return Response({"error": "Email and OTP required"}, status=400)
+        try:
+            otp_obj = EmailOTP.objects.get(email=email)
+        except EmailOTP.DoesNotExist:
+            return Response({"error": "OTP not found"}, status=404)
+        if otp_obj.is_expired():
+            return Response({"error": "OTP expired"}, status=400)
+        if otp_obj.code != code:
+            return Response({"error": "Invalid OTP"}, status=400)
+
+        # ✅ Mark email as verified
+        otp_obj.is_verified = True
+        otp_obj.save()
+
+        return Response({"message": "Email verified"}, status=200)
+
+
+class LoginView(APIView):
+    def post(self, request):
+        username = request.data.get("username")
+        password = request.data.get("password")
+
+        user = authenticate(username=username, password=password)
+
+        if user is not None:
+            token, created = Token.objects.get_or_create(user=user)
+
+            # Warnings
+            warnings = []
+            if user.gender_conflict_flag:
+                warnings.append("Gender mismatch detected with your email.")
+            if user.domain_not_verified:
+                warnings.append("Your college email domain is not verified.")
+            if user.id_missing:
+                warnings.append("College ID photo not uploaded.")
+            if not user.is_verified:
+                warnings.append("Admin has not verified your profile yet.")
+
+            return Response({
+                "token": token.key,
+                "username": user.username,
+                "intent": user.intent,
+                "user_id": user.id,
+                "warnings": warnings
+            })
+
+        return Response({"error": "Invalid credentials"}, status=401)
+
+class DashboardView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+
+        if not user.is_verified:
+            return Response({
+                "message": "Your profile is not verified yet.",
+                "verified": False
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        # Referral info
+        referral_code = user.referral_code
+        referred_by = user.referred_by.username if user.referred_by else None
+        referred_users = [u.username for u in user.referrals.all()]
+
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        ad_bonus = xp_data.get('ad_swipe_bonus') or 0
+        xp_bonus = xp_data.get('xp_swipe_bonus') or 0
+        total_limit = 15 + ad_bonus + xp_bonus
+        swipes_today = xp_data.get('daily_swipes', 0)
+        remaining_swipes = total_limit - swipes_today
+        watched_ad_today = xp_data.get('watched_ad_today', False)
+        refilled_with_xp_today = xp_data.get('refilled_with_xp_today', False)
+        return Response({
+            "message": f"Welcome, {user.username}!",
+            "intent": user.intent,
+            "verified": True,
+            "referral_code": referral_code,
+            "referred_by": referred_by,
+            "referred_users": referred_users,
+            "filter_same_college": user.filter_same_college,
+            "swipes_today": swipes_today,
+            "remaining_swipes": remaining_swipes,
+            "watched_ad_today": watched_ad_today,
+            "refilled_with_xp_today": refilled_with_xp_today
+        }, status=status.HTTP_200_OK)
+
+class XPStatusView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        
+        return Response({
+            "xp": user.xp,
+            "hint_1_unlocked": user.hint_1_unlocked,
+            "hint_2_unlocked": user.hint_2_unlocked,
+            "hint_3_unlocked": user.hint_3_unlocked,
+            "hint_4_unlocked": user.hint_4_unlocked,
+            "full_profile_unlocked": user.full_profile_unlocked,
+            "paid_full_reveal": user.paid_full_reveal
+        }, status=status.HTTP_200_OK)
+
+class XPEarnView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        action = request.data.get('action')
+        
+        if not action:
+            return Response({
+                "error": "Action is required"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Get user's XP tracking data
+        xp_data = user.get_xp_data()
+        
+        today = timezone.now().date()
+        xp_earned = 0
+        message = ""
+        
+        if action == "login":
+            # Check if already earned XP for login today
+            if xp_data.get('last_login_date') == str(today):
+                return Response({
+                    "error": "Already earned XP for login today",
+                    "xp": user.xp
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            xp_earned = 1
+            xp_data['last_login_date'] = str(today)
+            message = "Earned 1 XP for daily login"
+            
+        elif action == "watch_ad":
+            # Check if already watched max ads today
+            if xp_data.get('watch_ad_date') == str(today):
+                if xp_data.get('watch_ad_count', 0) >= 3:
+                    return Response({
+                        "error": "Already watched maximum ads for today (3/3)",
+                        "xp": user.xp
+                    }, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                # Reset count for new day
+                xp_data['watch_ad_count'] = 0
+                xp_data['watch_ad_date'] = str(today)
+            
+            xp_earned = 1
+            xp_data['watch_ad_count'] = xp_data.get('watch_ad_count', 0) + 1
+            message = f"Earned 1 XP for watching ad ({xp_data['watch_ad_count']}/3 today)"
+            
+        elif action == "refer":
+            # For refer action, we need a referral code
+            referral_code = request.data.get('referral_code')
+            if not referral_code:
+                return Response({
+                    "error": "Referral code is required for refer action"
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Check if this referral code was already used
+            if referral_code in xp_data.get('refer_codes_used', []):
+                return Response({
+                    "error": "This referral code has already been used",
+                    "xp": user.xp
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            xp_earned = 3
+            if 'refer_codes_used' not in xp_data:
+                xp_data['refer_codes_used'] = []
+            xp_data['refer_codes_used'].append(referral_code)
+            message = f"Earned 3 XP for using referral code: {referral_code}"
+            
+        else:
+            return Response({
+                "error": "Invalid action. Valid actions: login, watch_ad, refer"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Update user's XP and tracking data
+        user.xp += xp_earned
+        user.set_xp_data(xp_data)
+        user.save()
+        send_notification(user, message)
+        # Log XP history
+        XPHistory.objects.create(
+            user=user,
+            change_type='earn',
+            amount=xp_earned,
+            reason=message
+        )
+
+        # Notify matched partner if partner_id is provided and valid
+        notified_partner = False
+        partner_id = request.data.get('partner_id')
+        if partner_id:
+            try:
+                from matching.models import Match
+                from users.models import CustomUser
+                # Check if a match exists (regardless of order)
+                user_ids = sorted([user.id, int(partner_id)])
+                match_exists = Match.objects.filter(user1_id=user_ids[0], user2_id=user_ids[1]).exists()
+                if match_exists:
+                    partner = CustomUser.objects.get(id=partner_id)
+                    send_notification(partner, f"{user.username} just earned XP with you!")
+                    notified_partner = True
+            except Exception as e:
+                logging.error(f"Error sending XP notification to partner {partner_id}: {e}")
+
+        return Response({
+            "message": message,
+            "xp_earned": xp_earned,
+            "new_xp": user.xp,
+            "xp_data": xp_data,
+            "notified_partner": notified_partner
+        }, status=status.HTTP_200_OK)
+
+class XPSpendView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        action = request.data.get('action')
+        target_user_id = request.data.get('target_user_id')
+
+        if not action:
+            return Response({"error": "Action is required"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Supported actions and XP config keys
+        action_map = {
+            "hint_reveal": "xp_hint_reveal",
+            "half_reveal": "xp_half_reveal",
+            "full_reveal": "xp_full_reveal",
+            "swipe_boost": "xp_swipe_boost",
+            "boost_profile": "xp_boost_profile",
+        }
+        if action not in action_map:
+            return Response({"error": "Invalid action."}, status=status.HTTP_400_BAD_REQUEST)
+
+        xp_cost = get_xp_value(action_map[action])
+        if xp_cost is None:
+            return Response({"error": f"XP config for {action_map[action]} not found."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        if user.xp < xp_cost:
+            return Response({"error": f"Insufficient XP. Required: {xp_cost}, Available: {user.xp}"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # For match-related actions, validate target user and match
+        if action in ["hint_reveal", "half_reveal", "full_reveal"]:
+            if not target_user_id:
+                return Response({"error": "target_user_id is required for this action."}, status=status.HTTP_400_BAD_REQUEST)
+            try:
+                target_user = CustomUser.objects.get(id=target_user_id)
+            except CustomUser.DoesNotExist:
+                return Response({"error": "Target user does not exist."}, status=status.HTTP_400_BAD_REQUEST)
+            # Ensure unique pair order
+            user1, user2 = (user, target_user) if user.id < target_user.id else (target_user, user)
+            try:
+                match = Match.objects.get(user1=user1, user2=user2)
+            except Match.DoesNotExist:
+                return Response({"error": "You are not matched with this user."}, status=status.HTTP_400_BAD_REQUEST)
+            # Check and update the correct field
+            if action == "hint_reveal":
+                if match.hint_revealed:
+                    return Response({"error": "Hint already revealed for this match."}, status=status.HTTP_400_BAD_REQUEST)
+                match.hint_revealed = True
+                match.save()
+                user.xp -= xp_cost
+                user.save()
+                XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Hint revealed')
+                return Response({"message": "Hint revealed."}, status=status.HTTP_200_OK)
+            elif action == "half_reveal":
+                if match.half_revealed:
+                    return Response({"error": "Half already revealed for this match."}, status=status.HTTP_400_BAD_REQUEST)
+                match.half_revealed = True
+                match.save()
+                user.xp -= xp_cost
+                user.save()
+                XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half revealed')
+                return Response({"message": "Half revealed."}, status=status.HTTP_200_OK)
+            elif action == "full_reveal":
+                if match.full_reveal:
+                    return Response({"error": "Full already revealed for this match."}, status=status.HTTP_400_BAD_REQUEST)
+                match.full_reveal = True
+                match.save()
+                user.xp -= xp_cost
+                user.save()
+                XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Full reveal')
+                return Response({"message": "Unlocked."}, status=status.HTTP_200_OK)
+        elif action == "swipe_boost":
+            # Add +12 to available_swipes (assume this field exists on user)
+            if not hasattr(user, 'available_swipes'):
+                return Response({"error": "User does not have available_swipes field."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            user.available_swipes += 12
+            user.xp -= xp_cost
+            user.save()
+            XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Swipe boost')
+            return Response({"message": "Swipe boost successful. +12 swipes added."}, status=status.HTTP_200_OK)
+        elif action == "boost_profile":
+            from datetime import timedelta
+            from django.utils import timezone
+            boost_duration = timedelta(hours=1)
+            user.profile_boost_until = timezone.now() + boost_duration
+            user.xp -= xp_cost
+            user.save()
+            XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Profile boost')
+            return Response({"message": f"Profile boosted for 1 hour! {xp_cost} XP deducted."}, status=status.HTTP_200_OK)
+
+class XPUnlockView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        target_user_id = request.data.get('target_user_id')
+        xp_cost = 100  # Cost to unlock chat with XP
+
+        if not target_user_id:
+            return Response({'error': 'target_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            target_user = CustomUser.objects.get(id=target_user_id)
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
+
+        if user.id == target_user.id:
+            return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check if already unlocked
+        from xp.models import XPUnlock
+        if XPUnlock.objects.filter(user=user, target_user=target_user).exists():
+            return Response({'error': 'You have already unlocked this user with XP.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check if there's a match
+        from matching.models import Match
+        user_ids = sorted([user.id, target_user.id])
+        try:
+            match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+        except Match.DoesNotExist:
+            return Response({'error': 'You are not matched with this user.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Check XP
+        if user.xp < xp_cost:
+            return Response({'error': f'Insufficient XP. Required: {xp_cost}, Available: {user.xp}'}, status=status.HTTP_400_BAD_REQUEST)
+
+        # Deduct XP and create XPUnlock
+        user.xp -= xp_cost
+        user.save()
+        XPUnlock.objects.create(user=user, target_user=target_user)
+
+        # Send real-time notification to target user
+        from notifications.utils import send_realtime_notification
+        send_realtime_notification(target_user, f"💫 {user.username} unlocked your chat with XP!")
+
+        # Log XP history
+        XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Chat unlock with XP')
+
+        return Response({
+            'message': f'Unlocked chat with {target_user.username}. {xp_cost} XP deducted.',
+            'remaining_xp': user.xp
+        }, status=status.HTTP_200_OK)
+
+class PaymentRevealView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        
+        # Check if full reveal is already purchased
+        if user.paid_full_reveal:
+            return Response({
+                "error": "Full reveal has already been purchased"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Simulate payment processing
+        # In a real implementation, you would integrate with a payment gateway here
+        # For now, we'll simulate a successful payment
+        
+        # Update user flags
+        user.paid_full_reveal = True
+        user.full_profile_unlocked = True
+        user.save()
+        # Notify the matched partner whose profile was revealed
+        target_user_id = request.data.get("target_user_id")
+        if target_user_id:
+            try:
+                target_user = CustomUser.objects.get(id=target_user_id)
+                send_notification(
+                    target_user,
+                    f"🔓 {request.user.username} just unlocked your full profile!"
+                )
+            except CustomUser.DoesNotExist:
+                pass  # Invalid target, silently ignore
+        
+        return Response({
+            "message": "Payment successful! Full profile reveal unlocked.",
+            "paid_full_reveal": user.paid_full_reveal,
+            "full_profile_unlocked": user.full_profile_unlocked,
+            "xp": user.xp
+        }, status=status.HTTP_200_OK)
+
+class XPHistoryView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        history = XPHistory.objects.filter(user=user).order_by('-timestamp')
+        data = [
+            {
+                'change_type': entry.change_type,
+                'amount': entry.amount,
+                'reason': entry.reason,
+                'timestamp': entry.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+            }
+            for entry in history
+        ]
+        return Response({'history': data}, status=status.HTTP_200_OK)
+
+class UpdateIntentView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        user = request.user
+        intent = request.data.get('intent')
+        allowed_intents = [choice[0] for choice in CustomUser.INTENT_CHOICES]
+        if intent not in allowed_intents:
+            return Response({
+                'error': f'Invalid intent. Allowed values: {allowed_intents}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        user.intent = intent
+        user.save()
+        return Response({
+            'message': 'Intent updated successfully.',
+            'new_intent': user.intent
+        }, status=status.HTTP_200_OK)
+
+class CollegeFilterToggleView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request):
+        user = request.user
+        value = request.data.get('filter_same_college')
+        if not isinstance(value, bool):
+            return Response({
+                'error': 'filter_same_college must be a boolean.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        user.filter_same_college = value
+        user.save()
+        return Response({
+            'message': 'Preference updated.',
+            'filter_same_college': user.filter_same_college
+        }, status=status.HTTP_200_OK)
+
+class WatchAdRefillView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        today_str = str(timezone.now().date())
+        if xp_data.get('swipe_date') != today_str:
+            xp_data['daily_swipes'] = 0
+            xp_data['watched_ad_today'] = False
+            xp_data['refilled_with_xp_today'] = False
+            xp_data['swipe_date'] = today_str
+            xp_data['ad_bonus'] = 0
+            xp_data['xp_bonus'] = 0
+        if xp_data.get('watched_ad_today', False):
+            return Response({
+                'error': 'Already used ad refill today'
+            }, status=400)
+        xp_data['ad_bonus'] = xp_data.get('ad_bonus', 0) + 5
+        xp_data['watched_ad_today'] = True
+        user.set_xp_data(xp_data)
+        user.save()
+        return Response({
+            'message': 'You earned 5 extra swipes by watching an ad.'
+        }, status=200)
+
+class XPRefillSwipeView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        today_str = str(timezone.now().date())
+        if xp_data.get('swipe_date') != today_str:
+            xp_data['daily_swipes'] = 0
+            xp_data['watched_ad_today'] = False
+            xp_data['refilled_with_xp_today'] = False
+            xp_data['swipe_date'] = today_str
+            xp_data['ad_bonus'] = 0
+            xp_data['xp_bonus'] = 0
+        if xp_data.get('refilled_with_xp_today', False):
+            return Response({
+                'error': 'Already used XP refill today'
+            }, status=400)
+        if user.xp < 10:
+            return Response({
+                'error': 'Not enough XP to refill'
+            }, status=400)
+        user.xp -= 10
+        xp_data['xp_bonus'] = xp_data.get('xp_bonus', 0) + 12
+        xp_data['refilled_with_xp_today'] = True
+        user.set_xp_data(xp_data)
+        user.save()
+        return Response({
+            'message': 'Refilled 12 swipes for 10 XP',
+            'xp': user.xp
+        }, status=200)
+
+class DummyXPPurchaseView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        xp_amount = request.data.get('xp_amount')
+        reason = request.data.get('reason')
+        if not xp_amount or not reason:
+            return Response({'error': 'xp_amount and reason are required.'}, status=400)
+        try:
+            xp_amount = int(xp_amount)
+        except ValueError:
+            return Response({'error': 'xp_amount must be an integer.'}, status=400)
+        # Only allow certain XP purchase plans
+        allowed_plans = [10, 50, 100, 200]
+        if xp_amount not in allowed_plans:
+            return Response({'error': 'Invalid XP purchase plan.'}, status=400)
+        # Optional: If full_reveal and already revealed
+        if reason.lower() == 'full_reveal' and user.full_profile_unlocked:
+            return Response({'message': 'Already revealed.'}, status=200)
+        user.xp += xp_amount
+        if reason.lower() == 'full_reveal':
+            user.full_profile_unlocked = True
+        user.save()
+        from .models import XPTransaction
+        XPTransaction.objects.create(user=user, xp_amount=xp_amount, reason=reason)
+        # Send notification
+        try:
+            send_notification(user, f"You purchased {xp_amount} XP for: {reason}")
+        except Exception as e:
+            logging.error(f"Failed to send XP purchase notification: {e}")
+        return Response({
+            'message': f'✅ {xp_amount} XP added for {reason}.'
+        }, status=200)
+
+@api_view(['GET'])
+def college_search(request):
+    q = request.GET.get('q', '').strip()
+    if not q:
+        return Response({'results': []})
+    colleges = College.objects.filter(name__icontains=q)[:20]
+    results = [
+        {'id': c.id, 'name': c.name, 'city': c.city} for c in colleges
+    ]
+    return Response({'results': results})
+
+class CollegeSearchAPIView(APIView):
+    permission_classes = [AllowAny]
+    # Test with: /api/users/colleges/search/?q=shah
+    # Should return up to 10 colleges containing "shah" in the name (case-insensitive)
+    def get(self, request):
+        q = request.GET.get('q', '').strip()
+        if not q:
+            return Response([])
+        colleges = College.objects.filter(name__icontains=q)[:10]
+        return Response([
+            {"id": c.id, "name": c.name} for c in colleges
+        ])
+
+class CollegeListAPIView(ListAPIView):
+    queryset = College.objects.all().order_by('name')
+    serializer_class = CollegeSerializer
+
+class UserProfileView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get(self, request):
+        try:
+            user = request.user
+            target_user_id = request.query_params.get('user_id') or request.data.get('user_id')
+            if not target_user_id:
+                # fallback: get own profile
+                serializer = UserProfileSerializer(user)
+                return Response(serializer.data, status=status.HTTP_200_OK)
+            target_user = CustomUser.objects.get(id=target_user_id)
+            is_blocked_by_me = Block.objects.filter(blocker=user, blocked=target_user).exists()
+            has_blocked_me = Block.objects.filter(blocker=target_user, blocked=user).exists()
+            if is_blocked_by_me or has_blocked_me:
+                return Response({'detail': 'You cannot view this profile.', 'is_blocked_by_me': is_blocked_by_me, 'has_blocked_me': has_blocked_me}, status=403)
+            serializer = UserProfileSerializer(target_user)
+            data = serializer.data
+            data['is_blocked_by_me'] = is_blocked_by_me
+            data['has_blocked_me'] = has_blocked_me
+            return Response(data, status=status.HTTP_200_OK)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return Response({"detail": "Error fetching profile", "error": str(e)}, status=500)
+
+
+    def put(self, request):
+        """Update user profile information"""
+        user = request.user
+
+        # Handle extra photos upload
+        extra_photos = request.FILES.getlist('extra_photos')
+        if extra_photos:
+            max_order = Photo.objects.filter(user=user).aggregate(
+                models.Max('order')
+            )['order__max'] or 0
+
+            for i, photo_file in enumerate(extra_photos):
+                Photo.objects.create(
+                    user=user,
+                    image=photo_file,
+                    order=max_order + i + 1
+                )
+
+        # Handle photo deletion
+        delete_photo_ids = request.data.getlist('delete_photo_ids')
+        if delete_photo_ids:
+            Photo.objects.filter(user=user, id__in=delete_photo_ids).delete()
+
+        serializer = UserProfileSerializer(user, data=request.data, partial=True)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+class GoogleLoginView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        id_token = request.data.get('idToken')
+        
+        if not id_token:
+            return Response({
+                "error": "ID token is required"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Verify Google token
+        success, result = verify_google_token(id_token)
+        if not success:
+            return Response({
+                "error": result
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        user_info = result
+        email = user_info['email']
+        
+        # Check if email is from college domain
+        if not is_college_email(email):
+            return Response({
+                "error": "College email domain not recognized or not allowed."
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Get or create user
+        try:
+            user = CustomUser.objects.get(email=email)
+            # Update user info if needed
+            if user_info.get('name') and not user.first_name:
+                user.first_name = user_info['given_name'] or ''
+                user.last_name = user_info['family_name'] or ''
+                user.save()
+        except CustomUser.DoesNotExist:
+            # Create new user
+            username = email.split('@')[0]  # Use email prefix as username
+            # Ensure unique username
+            base_username = username
+            counter = 1
+            while CustomUser.objects.filter(username=username).exists():
+                username = f"{base_username}{counter}"
+                counter += 1
+            
+            user = CustomUser.objects.create(
+                username=username,
+                email=email,
+                first_name=user_info.get('given_name', ''),
+                last_name=user_info.get('family_name', ''),
+                is_verified=False  # Require profile completion
+            )
+        
+        # Generate or get DRF token
+        token, created = Token.objects.get_or_create(user=user)
+        
+        return Response({
+            "token": token.key,
+            "user": {
+                "id": user.id,
+                "username": user.username,
+                "email": user.email,
+                "first_name": user.first_name,
+                "last_name": user.last_name,
+                "is_verified": user.is_verified,
+                "profile_complete": bool(user.college_name and user.gender and user.intent)
+            }
+        }, status=status.HTTP_200_OK)
+    
+class ChoicesAPIView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        gender_choices = [
+            {"label": label, "value": value}
+            for value, label in CustomUser.GENDER_CHOICES
+        ]
+        intent_choices = [
+            {"label": label, "value": value}
+            for value, label in CustomUser.INTENT_CHOICES
+        ]
+        return Response({
+            "gender_choices": gender_choices,
+            "intent_choices": intent_choices,
+        })
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def public_profile_by_id(request, user_id):
+    try:
+        user = CustomUser.objects.get(id=user_id)
+        serializer = UserProfileSerializer(user)
+        return Response(serializer.data, status=200)
+    except CustomUser.DoesNotExist:
+        return Response({'error': 'User not found'}, status=404)
+
+class ExpoPushTokenView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        token = request.data.get('expo_push_token')
+        if not token:
+            return Response({'error': 'expo_push_token is required.'}, status=400)
+        user = request.user
+        user.expo_push_token = token
+        user.save()
+        return Response({'success': True, 'expo_push_token': token}, status=200)
+
+class BlockUserView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        blocked_user_id = request.data.get('blocked_user_id')
+        if not blocked_user_id:
+            return Response({'error': 'blocked_user_id is required.'}, status=400)
+        if int(blocked_user_id) == user.id:
+            return Response({'error': 'You cannot block yourself.'}, status=400)
+        try:
+            blocked_user = CustomUser.objects.get(id=blocked_user_id)
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'User to block does not exist.'}, status=404)
+        if Block.objects.filter(blocker=user, blocked=blocked_user).exists():
+            return Response({'message': 'User already blocked.'}, status=200)
+        Block.objects.create(blocker=user, blocked=blocked_user)
+        return Response({'message': 'User blocked successfully.'}, status=200)
+
+class UnblockUserView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        blocked_user_id = request.data.get('blocked_user_id')
+        if not blocked_user_id:
+            return Response({'error': 'blocked_user_id is required.'}, status=400)
+        try:
+            blocked_user = CustomUser.objects.get(id=blocked_user_id)
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'User to unblock does not exist.'}, status=404)
+        deleted, _ = Block.objects.filter(blocker=user, blocked=blocked_user).delete()
+        if deleted:
+            return Response({'message': 'User unblocked successfully.'}, status=200)
+        else:
+            return Response({'message': 'No block existed.'}, status=200)
+
+class ReportUserView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        reported_user_id = request.data.get('reported_user_id')
+        reason = request.data.get('reason')
+        message = request.data.get('message', '')
+        if not reported_user_id or not reason:
+            return Response({'error': 'reported_user_id and reason are required.'}, status=400)
+        if int(reported_user_id) == user.id:
+            return Response({'error': 'You cannot report yourself.'}, status=400)
+        try:
+            reported_user = CustomUser.objects.get(id=reported_user_id)
+        except CustomUser.DoesNotExist:
+            return Response({'error': 'User to report does not exist.'}, status=404)
+        report, created = Report.objects.get_or_create(
+            reporter=user,
+            reported=reported_user,
+            defaults={'reason': reason, 'message': message}
+        )
+        if not created:
+            return Response({'message': 'You have already reported this user.'}, status=200)
+        return Response({'message': 'Report submitted'}, status=200)
+
+class BlockedUsersListView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        blocked_relations = Block.objects.filter(blocker=user).select_related('blocked')
+        blocked_users = [
+            {
+                'id': rel.blocked.id,
+                'username': rel.blocked.username,
+                'profile_photo': rel.blocked.profile_photo.url if rel.blocked.profile_photo else None
+            }
+            for rel in blocked_relations
+        ]
+        return Response({'blocked_users': blocked_users}, status=200)
+
+class ChangePasswordView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        old_password = request.data.get('old_password')
+        new_password = request.data.get('new_password')
+        if not old_password or not new_password:
+            return Response({'error': 'Both old and new passwords are required.'}, status=400)
+        if not user.check_password(old_password):
+            return Response({'error': 'Old password is incorrect.'}, status=400)
+        try:
+            validate_password(new_password, user)
+        except Exception as e:
+            return Response({'error': str(e)}, status=400)
+        user.set_password(new_password)
+        user.save()
+        return Response({'message': 'Password changed successfully.'}, status=200)
+
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request):
+        user = request.user
+        username = user.username
+        user.delete()
+        return Response({"message": f"Account '{username}' and all related data deleted."}, status=status.HTTP_200_OK)

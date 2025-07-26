@@ -1,0 +1,130 @@
+from rest_framework import serializers
+from .models import CustomUser, College, Photo, EmailOTP
+from django.contrib.auth.password_validation import validate_password
+import re
+
+
+def normalize_college_name(name):
+    """Simplify college name to lowercase and remove non-alphanumerics"""
+    return re.sub(r'[^a-z0-9]', '', name.lower().strip())
+
+class UserRegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, validators=[validate_password])
+    referral_code = serializers.CharField(write_only=True, required=False)
+    college = serializers.PrimaryKeyRelatedField(
+        queryset=College.objects.all(), required=False, allow_null=True
+    )
+    college_name = serializers.CharField(required=False, allow_blank=True)
+    intent = serializers.CharField()
+    year = serializers.CharField(required=False, allow_blank=True)
+    branch = serializers.CharField(required=False, allow_blank=True)
+
+    class Meta:
+        model = CustomUser
+        fields = [
+            'username',
+            'email',
+            'phone',
+            'password',
+            'gender',
+            'intent',
+            'college',
+            'college_name',
+            'college_id_photo',
+            'referral_code',
+            'year',
+            'branch',
+        ]
+        extra_kwargs = {
+            'password': {'write_only': True},
+        }
+
+    def validate(self, data):
+        email = data.get("email")
+
+        try:
+            otp_entry = EmailOTP.objects.get(email=email)
+            if not otp_entry.is_verified:
+                raise serializers.ValidationError("OTP not verified. Please verify your email first.")
+        except EmailOTP.DoesNotExist:
+            raise serializers.ValidationError("OTP not requested or expired. Please request and verify your email first.")
+
+        college = data.get('college')
+        college_name = data.get('college_name', '').strip()
+        if not college and not college_name:
+            raise serializers.ValidationError('Please select a college or enter a new one.')
+        
+        return data
+
+    def create(self, validated_data):
+        college = validated_data.pop('college', None)
+        college_name = validated_data.pop('college_name', '').strip()
+        year = validated_data.pop('year', None)
+        branch = validated_data.pop('branch', None)
+
+        # Try to match normalized college name
+        if not college and college_name:
+            normalized_input = normalize_college_name(college_name)
+            matched = None
+            for existing_college in College.objects.all():
+                if normalize_college_name(existing_college.name) == normalized_input:
+                    matched = existing_college
+                    break
+            if matched:
+                college = matched
+
+        user = CustomUser(
+            username=validated_data['username'],
+            email=validated_data['email'],
+            gender=validated_data['gender'],
+            intent=validated_data['intent'],
+            college=college,
+            college_name=college.name if college else college_name,
+            college_id_photo=validated_data.get('college_id_photo'),
+            year=year,
+            branch=branch,
+            is_verified=False
+        )
+        user.set_password(validated_data['password'])
+        user.save()
+        return user
+
+class PhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Photo
+        fields = ['id', 'image', 'uploaded_at', 'order']
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    extra_photos = PhotoSerializer(many=True, read_only=True)
+    college_name = serializers.CharField(source='college.name', read_only=True)
+    year = serializers.CharField(required=False, allow_blank=True)
+    branch = serializers.CharField(required=False, allow_blank=True)
+    
+    class Meta:
+        model = CustomUser
+        fields = [
+            'id', 'username', 'email', 'phone', 'bio', 'hobbies', 'gender', 'intent',
+            'profile_photo', 'extra_photos', 'college_name', 'college',
+            'referral_code', 'is_verified', 'college_id_photo',
+            'expo_push_token', 'year', 'branch',
+        ]
+        read_only_fields = ['id', 'username', 'email', 'referral_code', 'is_verified', 'college_id_photo']
+        extra_kwargs = {
+            'profile_photo': {'required': False},
+            'hobbies': {'required': False},
+        }
+
+    def update(self, instance, validated_data):
+        if 'profile_photo' in validated_data:
+            instance.profile_photo = validated_data['profile_photo']
+        for field in ['bio', 'hobbies', 'gender', 'intent', 'year', 'branch']:
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        instance.save()
+        return instance
+
+# ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND
+class CollegeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = College
+        fields = ['id', 'name', 'city', 'state', 'tier', 'email_domain']

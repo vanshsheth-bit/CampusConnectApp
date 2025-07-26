@@ -1,0 +1,8 @@
+from django.urls import path
+from .views import MessageHistoryView, SendMessageView, clear_chat
+
+urlpatterns = [
+    path('send/', SendMessageView.as_view(), name='send_message'),
+    path('history/<int:partner_id>/', MessageHistoryView.as_view(), name='message_history'),
+    path('clear/', clear_chat, name='clear_chat'),
+]

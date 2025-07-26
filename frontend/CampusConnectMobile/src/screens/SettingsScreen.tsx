@@ -1,0 +1,485 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, Switch, DeviceEventEmitter } from 'react-native';
+import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from '../utils/api';
+import { useTheme } from '../context/ThemeContext';
+import * as Clipboard from 'expo-clipboard';
+import { Share } from 'react-native';
+
+type SectionProps = {
+  title: string;
+  children: React.ReactNode;
+};
+
+const Section: React.FC<SectionProps> = ({ title, children }) => {
+  const { theme } = useTheme();
+  const themedStyles = theme === 'dark' ? stylesDark : styles;
+  return (
+    <View style={themedStyles.section}>
+      <Text style={themedStyles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+};
+
+const SettingsScreen = ({ navigation }: { navigation: any }) => {
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [oldPw, setOldPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [changing, setChanging] = useState(false);
+  const [userGender, setUserGender] = useState<'M'|'F'|'O'|null>(null);
+
+  // Theme and language state
+  const { theme, toggleTheme, setTheme } = useTheme();
+  console.log('SettingsScreen render, theme:', theme);
+  // Filter Preferences state
+  const [showFilter, setShowFilter] = useState(false);
+  const [filterGender, setFilterGender] = useState<'M' | 'F' | 'O' | 'ALL'>('ALL');
+  const [filterIntent, setFilterIntent] = useState<'DATING' | 'FRIEND' | 'STUDY' | 'ALL'>('ALL');
+
+  const [showReferralModal, setShowReferralModal] = useState(false);
+  const [referralCode, setReferralCode] = useState<string | null>(null);
+  const [referredUsers, setReferredUsers] = useState<string[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      // Fetch user gender for default filter
+      try {
+        const token = await AsyncStorage.getItem('token');
+        if (token) {
+          const res = await api.get('/profile/');
+          if (res.data && res.data.gender) {
+            setUserGender(res.data.gender);
+          }
+        }
+      } catch {}
+      const storedTheme = await AsyncStorage.getItem('app_theme');
+      if (storedTheme === 'dark' || storedTheme === 'light') {
+        // Optionally: set initial theme here if needed
+      }
+      const storedGender = await AsyncStorage.getItem('filter_gender');
+      const storedIntent = await AsyncStorage.getItem('filter_intent');
+      // Set default: F for male, M for female, else ALL
+      if (!storedGender) {
+        if (userGender === 'M') setFilterGender('F');
+        else if (userGender === 'F') setFilterGender('M');
+        else setFilterGender('ALL');
+      } else {
+        setFilterGender(storedGender as any);
+      }
+      if (storedIntent) setFilterIntent(storedIntent as any);
+
+      // Fetch referral info
+      try {
+        const { data } = await api.get('/dashboard/');
+        setReferralCode(data.referral_code ?? null);
+        setReferredUsers(data.referred_users ?? []);
+      } catch {}
+    })();
+  }, [userGender]);
+
+  const handleLogout = async () => {
+    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('user_id');
+    navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+  };
+
+  const [deleting, setDeleting] = useState(false);
+  const handleDeleteAccount = async () => {
+    if (deleting) return;
+    setDeleting(true);
+    try {
+      await api.delete('/users/delete-account/');
+      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('user_id');
+      Alert.alert('Account Deleted', 'Your account has been deleted.');
+      navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
+    } catch (err) {
+      Alert.alert('Error', 'Failed to delete account. Please try again.');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleChangePassword = async () => {
+    if (!oldPw || !newPw) {
+      Alert.alert('Error', 'Please enter both old and new passwords.');
+      return;
+    }
+    setChanging(true);
+    try {
+      await api.post('/change-password/', { old_password: oldPw, new_password: newPw });
+      Alert.alert('Success', 'Password changed successfully.');
+      setShowChangePw(false);
+      setOldPw('');
+      setNewPw('');
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || 'Failed to change password.');
+    } finally {
+      setChanging(false);
+    }
+  };
+
+  const saveFilterPrefs = async (gender?: string, intent?: string) => {
+    const g = gender || filterGender;
+    const i = intent || filterIntent;
+    await AsyncStorage.setItem('filter_gender', g);
+    await AsyncStorage.setItem('filter_intent', i);
+    setShowFilter(false);
+    DeviceEventEmitter.emit('refreshSwipeFilters');
+    Alert.alert('Saved', 'Filter preferences updated.');
+  };
+
+  // Theme-based styles
+  const themedStyles = theme === 'dark' ? stylesDark : styles;
+
+  return (
+    <ScrollView style={themedStyles.container} contentContainerStyle={{ paddingBottom: 32 }}>
+      {/* Account */}
+      <Section title="Account">
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('Profile')}>
+          <Ionicons name="person-circle-outline" size={22} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Edit Profile</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => setShowChangePw(true)}>
+          <Feather name="lock" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Change Password</Text>
+        </TouchableOpacity>
+      </Section>
+      {/* Change Password Modal */}
+      <Modal visible={showChangePw} animationType="slide" transparent>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 24, width: '85%' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 16 }}>Change Password</Text>
+            <TextInput
+              placeholder="Old Password"
+              value={oldPw}
+              onChangeText={setOldPw}
+              secureTextEntry
+              style={themedStyles.input}
+            />
+            <TextInput
+              placeholder="New Password"
+              value={newPw}
+              onChangeText={setNewPw}
+              secureTextEntry
+              style={themedStyles.input}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+              <TouchableOpacity onPress={() => setShowChangePw(false)} style={{ marginRight: 16 }}>
+                <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleChangePassword} disabled={changing}>
+                {changing ? <ActivityIndicator color="#4f46e5" /> : <Text style={{ color: '#4f46e5', fontWeight: 'bold' }}>Change</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Privacy & Security */}
+      <Section title="Privacy & Security">
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('BlockedUsers')}>
+          <Feather name="user-x" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Blocked Users</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* Notifications */}
+      <Section title="Notifications">
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Ionicons name="notifications-outline" size={22} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Push Notification Preferences</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="mail" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Email Notification Preferences</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* App Preferences */}
+      <Section title="App Preferences">
+        <TouchableOpacity
+          style={themedStyles.row}
+          onPress={toggleTheme}
+        >
+          <Feather name="moon" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Theme: {theme === 'dark' ? 'Dark' : 'Light'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => setShowFilter(true)}>
+          <Feather name="filter" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Filter Preferences: {filterGender}, {filterIntent}</Text>
+        </TouchableOpacity>
+      </Section>
+      {/* Filter Preferences Modal */}
+      <Modal visible={showFilter} animationType="slide" transparent>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: theme === 'dark' ? '#18181b' : '#fff', borderRadius: 16, padding: 24, width: '85%' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 16, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Filter Preferences</Text>
+            <Text style={{ fontWeight: '600', marginBottom: 8, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Gender</Text>
+            <View style={{ flexDirection: 'row', marginBottom: 12 }}>
+              {['ALL', 'M', 'F', 'O'].map((g) => {
+                const isActive = filterGender === g;
+                return (
+                  <TouchableOpacity
+                    key={g}
+                    onPress={async () => {
+                      setFilterGender(g as any);
+                      await saveFilterPrefs(g, undefined);
+                    }}
+                    style={{
+                      backgroundColor: isActive ? (theme === 'dark' ? '#4f46e5' : '#e0e7ff') : 'transparent',
+                      borderRadius: 16,
+                      paddingVertical: 8,
+                      paddingHorizontal: 16,
+                      marginRight: 8,
+                      borderWidth: isActive ? 0 : 1,
+                      borderColor: theme === 'dark' ? '#444' : '#e5e7eb',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ color: isActive ? (theme === 'dark' ? '#fff' : '#3730a3') : (theme === 'dark' ? '#f3f4f6' : '#1a1a2e'), fontWeight: isActive ? 'bold' : 'normal' }}>
+                      {g === 'ALL' ? 'All' : g === 'M' ? 'Male' : g === 'F' ? 'Female' : 'Other'}
+                    </Text>
+                    {isActive && <Feather name="check" size={16} color={theme === 'dark' ? '#fff' : '#3730a3'} style={{ marginLeft: 4 }} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Intent</Text>
+            <View style={{ flexDirection: 'row', marginBottom: 12 }}>
+              {['ALL', 'DATING', 'FRIEND', 'STUDY'].map((i) => {
+                const isActive = filterIntent === i;
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    onPress={async () => {
+                      setFilterIntent(i as any);
+                      await saveFilterPrefs(undefined, i);
+                    }}
+                    style={{
+                      backgroundColor: isActive ? (theme === 'dark' ? '#4f46e5' : '#e0e7ff') : 'transparent',
+                      borderRadius: 16,
+                      paddingVertical: 8,
+                      paddingHorizontal: 16,
+                      marginRight: 8,
+                      borderWidth: isActive ? 0 : 1,
+                      borderColor: theme === 'dark' ? '#444' : '#e5e7eb',
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Text style={{ color: isActive ? (theme === 'dark' ? '#fff' : '#3730a3') : (theme === 'dark' ? '#f3f4f6' : '#1a1a2e'), fontWeight: isActive ? 'bold' : 'normal' }}>
+                      {i === 'ALL' ? 'All' : i.charAt(0) + i.slice(1).toLowerCase()}
+                    </Text>
+                    {isActive && <Feather name="check" size={16} color={theme === 'dark' ? '#fff' : '#3730a3'} style={{ marginLeft: 4 }} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+              <TouchableOpacity onPress={() => setShowFilter(false)} style={{ marginRight: 16 }}>
+                <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => saveFilterPrefs()}>
+                <Text style={{ color: '#4f46e5', fontWeight: 'bold' }}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Referral Program */}
+      <Section title="Referral Program">
+        <TouchableOpacity style={themedStyles.row} onPress={() => setShowReferralModal(true)}>
+          <Feather name="gift" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Show Referral Code</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('ReferredUsers', { referredUsers })}>
+          <Feather name="users" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>You Referred...</Text>
+        </TouchableOpacity>
+      </Section>
+      {/* Referral Code Modal */}
+      <Modal visible={showReferralModal} animationType="slide" transparent>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: theme === 'dark' ? '#18181b' : '#fff', borderRadius: 16, padding: 24, width: '85%' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 16, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Your Referral Code</Text>
+            {referralCode ? (
+              <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                <Text style={{ fontSize: 22, fontWeight: 'bold', color: theme === 'dark' ? '#a5b4fc' : '#4f46e5', letterSpacing: 2 }}>{referralCode}</Text>
+                <View style={{ flexDirection: 'row', marginTop: 12 }}>
+                  <TouchableOpacity onPress={() => { Clipboard.setString(referralCode); }} style={{ marginRight: 24 }}>
+                    <Text style={{ color: theme === 'dark' ? '#a5b4fc' : '#3B82F6', fontWeight: 'bold' }}>Copy</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on CampusConnect! Use my referral code: ${referralCode}` }); }}>
+                    <Text style={{ color: theme === 'dark' ? '#10B981' : '#10B981', fontWeight: 'bold' }}>Share</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <Text style={{ color: theme === 'dark' ? '#a1a1aa' : '#6b7280' }}>No referral code found.</Text>
+            )}
+            <TouchableOpacity onPress={() => setShowReferralModal(false)} style={{ alignSelf: 'flex-end', marginTop: 8 }}>
+              <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* History */}
+      <Section title="History">
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('PaymentHistory')}>
+          <Feather name="credit-card" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Payment History</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('XpHistory')}>
+          <Feather name="activity" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>XP History</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* Support */}
+      <Section title="Support">
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="help-circle" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Help Center / FAQ</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="message-square" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Contact Support</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="alert-triangle" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Report a Bug</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="star" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>App Feedback</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* Legal */}
+      <Section title="Legal">
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Terms of Service</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="shield" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Privacy Policy</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="users" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Community Guidelines</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* About */}
+      <Section title="About">
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="info" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>App Version</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+          <Feather name="award" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Credits</Text>
+        </TouchableOpacity>
+      </Section>
+
+      {/* Logout button at the end */}
+      <TouchableOpacity
+        style={[themedStyles.row, {
+          backgroundColor: theme === 'dark' ? '#18181b' : '#fff',
+          marginTop: 40, marginBottom: 8
+        }]}
+        onPress={handleLogout}
+      >
+        <MaterialIcons name="logout" size={22} color="#ef4444" style={themedStyles.icon} />
+        <Text style={[themedStyles.rowText, { color: '#ef4444' }]}>Logout</Text>
+      </TouchableOpacity>
+
+      {/* Delete Account */}
+      <Section title="Delete Account">
+        <TouchableOpacity
+          style={[themedStyles.row, { backgroundColor: '#fee2e2' }]}
+          onPress={() => {
+            Alert.alert(
+              'Delete Account',
+              'Are you sure you want to delete your account? This action cannot be undone.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                { text: deleting ? 'Deleting...' : 'Delete', style: 'destructive', onPress: handleDeleteAccount },
+              ]
+            );
+          }}
+        >
+          <MaterialIcons name="delete" size={22} color="#ef4444" style={themedStyles.icon} />
+          <Text style={[themedStyles.rowText, { color: '#ef4444' }]}>{deleting ? 'Deleting...' : 'Delete Account'}</Text>
+        </TouchableOpacity>
+      </Section>
+    </ScrollView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#fff',
+    paddingHorizontal: 0,
+  },
+  section: {
+    marginTop: 28,
+    paddingHorizontal: 20,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1a1a2e',
+    marginBottom: 12,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  rowText: {
+    fontSize: 16,
+    color: '#1a1a2e',
+    marginLeft: 16,
+    fontWeight: '500',
+  },
+  icon: {
+    width: 28,
+    textAlign: 'center',
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 16,
+    fontSize: 16,
+  },
+});
+
+const stylesDark = StyleSheet.create({
+  ...styles,
+  container: {
+    ...styles.container,
+    backgroundColor: '#18181b',
+  },
+  rowText: {
+    ...styles.rowText,
+    color: '#f3f4f6',
+  },
+  section: { ...styles.section },
+  sectionTitle: { ...styles.sectionTitle, color: '#f3f4f6' },
+});
+
+export default SettingsScreen;
