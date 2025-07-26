@@ -10,11 +10,13 @@ https://docs.djangoproject.com/en/5.2/howto/deployment/asgi/
 import os
 import django
 from channels.routing import ProtocolTypeRouter, URLRouter
-#from channels.auth import AuthMiddlewareStack
 from django.core.asgi import get_asgi_application
+from dotenv import load_dotenv
 
+# Load environment variables
+load_dotenv()
 
-# Set the Django settings module
+# Set the Django settings module - use base settings for ASGI
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings')
 
 # Initialize Django BEFORE importing other modules

@@ -53,7 +53,14 @@ const NotificationsScreen = () => {
               activeOpacity={0.7}
             >
               <Text style={themedStyles.notificationText}>{item.message}</Text>
-              <Text style={themedStyles.notificationTime}>{item.created_at}</Text>
+              <Text style={themedStyles.notificationTime}>
+                {new Date(item.created_at).toLocaleDateString('en-US', {
+                  month: 'short',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                })}
+              </Text>
               {!item.is_read && <View style={themedStyles.unreadDot} />}
             </TouchableOpacity>
           )}

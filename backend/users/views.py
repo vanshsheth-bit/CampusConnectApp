@@ -127,11 +127,24 @@ class RequestOTPView(APIView):
         email = request.data.get("email")
         if not email:
             return Response({"error": "Email required"}, status=400)
-        otp = generate_otp()
-        print(f"Sending OTP {otp} to {email}")  # 🔍 DEBUG
-        EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now()})
-        send_mail("Your OTP", f"Your code is {otp}", "noreply@yourapp.com", [email])
-        return Response({"message": "OTP sent"}, status=200)
+        
+        try:
+            otp = generate_otp()
+            EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now()})
+            
+            # Send email
+            send_mail(
+                "Your CampusConnect OTP", 
+                f"Your verification code is: {otp}\n\nThis code will expire in 10 minutes.",
+                settings.DEFAULT_FROM_EMAIL,  # Use the Gmail address from settings
+                [email],
+                fail_silently=False
+            )
+            
+            return Response({"message": "OTP sent successfully"}, status=200)
+        except Exception as e:
+            print(f"Error sending OTP: {e}")
+            return Response({"error": "Failed to send OTP. Please try again."}, status=500)
 
 class VerifyOTPView(APIView):
     def post(self, request):
@@ -157,13 +170,22 @@ class VerifyOTPView(APIView):
 
 class LoginView(APIView):
     def post(self, request):
+        print("🟡 Login attempt - request.data:", request.data)
         username = request.data.get("username")
         password = request.data.get("password")
+        
+        print(f"🟡 Login attempt for username: {username}")
+
+        if not username or not password:
+            print("🟡 Login failed: Missing username or password")
+            return Response({"error": "Username and password are required"}, status=400)
 
         user = authenticate(username=username, password=password)
+        print(f"🟡 Authentication result: {user}")
 
         if user is not None:
             token, created = Token.objects.get_or_create(user=user)
+            print(f"🟡 Login successful for user: {user.username}")
 
             # Warnings
             warnings = []
@@ -184,6 +206,7 @@ class LoginView(APIView):
                 "warnings": warnings
             })
 
+        print(f"🟡 Login failed: Invalid credentials for username: {username}")
         return Response({"error": "Invalid credentials"}, status=401)
 
 class DashboardView(APIView):
@@ -239,7 +262,9 @@ class XPStatusView(APIView):
             "hint_3_unlocked": user.hint_3_unlocked,
             "hint_4_unlocked": user.hint_4_unlocked,
             "full_profile_unlocked": user.full_profile_unlocked,
-            "paid_full_reveal": user.paid_full_reveal
+            "paid_full_reveal": user.paid_full_reveal,
+            "referral_earn_xp": 5,  # XP earned when someone uses your referral code
+            "referral_friend_xp": 3,  # XP earned when you use someone's referral code
         }, status=status.HTTP_200_OK)
 
 class XPEarnView(APIView):
@@ -718,6 +743,7 @@ class CollegeSearchAPIView(APIView):
 class CollegeListAPIView(ListAPIView):
     queryset = College.objects.all().order_by('name')
     serializer_class = CollegeSerializer
+    permission_classes = [AllowAny]  # Allow access without authentication
 
 class UserProfileView(APIView):
     authentication_classes = [TokenAuthentication]
@@ -996,3 +1022,26 @@ class DeleteAccountView(APIView):
         username = user.username
         user.delete()
         return Response({"message": f"Account '{username}' and all related data deleted."}, status=status.HTTP_200_OK)
+
+class AppConfigView(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        """Return runtime app configuration"""
+        return Response({
+            'API_URL': 'https://api.campusconnect.com/api',
+            'API_BASE_URL': 'https://api.campusconnect.com',
+            'WS_URL': 'wss://api.campusconnect.com',
+            'APP_VERSION': '1.0.0',
+            'BUILD_NUMBER': '1',
+            'FEATURES': {
+                'chat_enabled': True,
+                'xp_system_enabled': True,
+                'push_notifications_enabled': True,
+                'payment_enabled': True
+            },
+            'MAINTENANCE': {
+                'is_maintenance_mode': False,
+                'maintenance_message': None
+            }
+        })

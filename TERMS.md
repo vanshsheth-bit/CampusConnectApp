@@ -2,6 +2,12 @@
 
 **Last Updated:** 2025-07-26
 
+**Effective Date:** 2025-07-26
+
+**App Name:** CampusConnect  
+**Developer:** CampusConnect Team  
+**Contact Email:** campusconnect200528@gmail.com
+
 ## 1. Acceptance of Terms
 By downloading, installing, or using CampusConnect, you agree to be bound by these Terms and Conditions.
 
@@ -25,7 +31,7 @@ You agree not to:
 - You can request deletion of your data at any time
 
 ## 5. Payments and XP
-- All UPI payments are processed securely via Cashfree
+- All payments are processed securely via Razorpay
 - XP credits are non-refundable once used
 - Unused XP can be refunded within 24 hours of purchase
 - Payment disputes should be reported within 7 days
@@ -48,8 +54,20 @@ CampusConnect is not liable for:
 - Interruptions in service
 - Actions of other users
 
-## 9. Changes to Terms
+## 9. Dispute Resolution
+Any disputes arising from these terms will be resolved through:
+1. Direct communication with our support team
+2. Mediation if necessary
+3. Legal proceedings in the jurisdiction of the app's operation
+
+## 10. Severability
+If any part of these terms is found to be invalid, the remaining terms will continue to be effective.
+
+## 11. Changes to Terms
 We may update these terms from time to time. Continued use of the app constitutes acceptance of updated terms.
 
+## 12. Governing Law
+These terms are governed by the laws of the jurisdiction where the app operates.
+
 ## Contact
-For questions about these terms: vanshsheth8@gmail.com 
+For questions about these terms: campusconnect200528@gmail.com 

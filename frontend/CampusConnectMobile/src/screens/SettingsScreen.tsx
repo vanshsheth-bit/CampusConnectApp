@@ -6,6 +6,7 @@ import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
+import { Linking } from 'react-native';
 
 type SectionProps = {
   title: string;
@@ -48,7 +49,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       try {
         const token = await AsyncStorage.getItem('token');
         if (token) {
-          const res = await api.get('/profile/');
+          const res = await api.get('/users/profile/');
           if (res.data && res.data.gender) {
             setUserGender(res.data.gender);
           }
@@ -72,7 +73,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
 
       // Fetch referral info
       try {
-        const { data } = await api.get('/dashboard/');
+        const { data } = await api.get('/users/dashboard/');
         setReferralCode(data.referral_code ?? null);
         setReferredUsers(data.referred_users ?? []);
       } catch {}
@@ -343,49 +344,35 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
 
       {/* Support */}
       <Section title="Support">
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('Faq')}>
           <Feather name="help-circle" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Help Center / FAQ</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => {
+          const email = 'campusconnect200528@gmail.com';
+          const subject = encodeURIComponent('CampusConnect App Support');
+          const body = encodeURIComponent('Please describe your issue or question below.\n\n');
+          const mailto = `mailto:${email}?subject=${subject}&body=${body}`;
+          Linking.openURL(mailto);
+        }}>
           <Feather name="message-square" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Contact Support</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Feather name="alert-triangle" size={20} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>Report a Bug</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Feather name="star" size={20} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>App Feedback</Text>
         </TouchableOpacity>
       </Section>
 
       {/* Legal */}
       <Section title="Legal">
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
           <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Terms of Service</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'privacy' })}>
           <Feather name="shield" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Privacy Policy</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'guidelines' })}>
           <Feather name="users" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Community Guidelines</Text>
-        </TouchableOpacity>
-      </Section>
-
-      {/* About */}
-      <Section title="About">
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Feather name="info" size={20} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>App Version</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Feather name="award" size={20} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>Credits</Text>
         </TouchableOpacity>
       </Section>
 

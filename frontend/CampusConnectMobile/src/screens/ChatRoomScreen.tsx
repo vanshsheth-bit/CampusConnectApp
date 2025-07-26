@@ -21,7 +21,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
 import { FlatList } from 'react-native';
 
-const WS_BASE_URL = 'ws://192.168.1.16:8000'; // <-- Change to your backend host
+const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'ws://192.168.1.16:8000'; // <-- Local WebSocket URL for development
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
@@ -130,7 +130,7 @@ const ChatRoomScreen: React.FC = () => {
   useEffect(() => {
     const fetchBlockStatus = async () => {
       try {
-        const res = await api.get(`/profile/${userId}/`);
+        const res = await api.get(`/users/profile/${userId}/`);
         setIsBlockedByMe(res.data.is_blocked_by_me || false);
         setHasBlockedMe(res.data.has_blocked_me || false);
       } catch (err: any) {
@@ -145,84 +145,134 @@ const ChatRoomScreen: React.FC = () => {
 
   // WebSocket connection
   useEffect(() => {
-    let isActive = true; // Guard to prevent double connection
-    isUnmounting.current = false;
-    const connectWebSocket = async () => {
-      if (!isActive) return;
-      const token = await AsyncStorage.getItem('token');
-      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?token=${token}`;
-      ws.current = new WebSocket(wsUrl);
-      setConnectionStatus('connecting');
-      console.log('[WebSocket] Connecting to', wsUrl);
+    if (!matchId || !currentUserId) return;
 
+    const connectWebSocket = async () => {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        console.log('[WebSocket] No token available');
+        setConnectionStatus('disconnected');
+        return;
+      }
+      
+      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?token=${token}`;
+      console.log('[WebSocket] Attempting to connect to:', wsUrl);
+      
+      ws.current = new WebSocket(wsUrl);
+      
       ws.current.onopen = () => {
-        if (!isActive) return;
-        if (isBlockedByMe || hasBlockedMe) {
-          ws.current?.close();
-          return;
-        }
+        console.log('[WebSocket] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
-        console.log('[WebSocket] Connected');
-        ws.current?.send(JSON.stringify({ type: 'read' }));
       };
-      ws.current.onclose = () => {
+      
+      ws.current.onclose = (event) => {
+        console.log('[WebSocket] Disconnected:', event.code, event.reason);
         setWsConnected(false);
         setConnectionStatus('disconnected');
-        console.log('[WebSocket] Disconnected');
-        if (!isUnmounting.current && !isBlockedByMe && !hasBlockedMe) {
-          Alert.alert('WebSocket', 'Connection to chat server lost.');
-        }
-      };
-      ws.current.onerror = (e) => {
-        setWsConnected(false);
-        setConnectionStatus('disconnected');
-        console.log('[WebSocket] Error', e);
-        if (!isUnmounting.current && !isBlockedByMe && !hasBlockedMe) {
-          Alert.alert('WebSocket', 'Failed to connect to chat server.');
-        }
-      };
-      ws.current.onmessage = (e) => {
-        if (!isActive) return;
-        try {
-          const data = JSON.parse(e.data);
-          if (data.detail && data.detail.includes('cannot chat')) {
-            setIsBlockedByMe(true);
-            ws.current?.close();
-            return;
-          }
-          console.log('WS message:', data);
-          if (data.type === 'typing') {
-            setTypingUserId(data.user);
-            setIsTyping(true);
-            if (typingTimeout.current) clearTimeout(typingTimeout.current);
-            typingTimeout.current = setTimeout(() => setIsTyping(false), 2000);
-          } else if (data.type === 'read') {
-            setReadStatus('read');
-          } else if (data.type === 'status_update') {
-            // Update the status of the correct message
-            setMessages((prev) => prev.map((msg) =>
-              msg.id === data.message_id ? { ...msg, status: data.status } : msg
-            ));
-          } else if (data.message) {
-            setMessages((prev) => [...prev, data.message]);
-            if (currentUserId && data.message.sender !== currentUserId) {
-              ws.current?.send(JSON.stringify({ type: 'read' }));
+        
+        if (!isUnmounting.current && event.code !== 1000) {
+          // Attempt to reconnect after 3 seconds
+          setTimeout(() => {
+            if (!isUnmounting.current) {
+              console.log('[WebSocket] Attempting to reconnect...');
+              setConnectionStatus('connecting');
+              connectWebSocket();
             }
+          }, 3000);
+        }
+      };
+      
+      ws.current.onerror = (e) => {
+        console.log('[WebSocket] Error:', e);
+        setConnectionStatus('disconnected');
+      };
+      
+      ws.current.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          console.log('[WebSocket] Received:', data);
+          
+          switch (data.type) {
+            case 'chat_message':
+              console.log('[WebSocket] Adding new message to chat');
+              setMessages(prev => [...prev, data.message]);
+              // Mark message as delivered if we're the receiver
+              if (data.message.receiver === currentUserId) {
+                markMessageAsDelivered(data.message.id);
+              }
+              break;
+              
+            case 'typing':
+              if (data.user_id !== currentUserId) {
+                setIsTyping(data.is_typing);
+                setTypingUserId(data.user_id);
+                // Clear typing indicator after 3 seconds
+                if (typingTimeout.current) {
+                  clearTimeout(typingTimeout.current);
+                }
+                if (data.is_typing) {
+                  typingTimeout.current = setTimeout(() => {
+                    setIsTyping(false);
+                    setTypingUserId(null);
+                  }, 3000);
+                }
+              }
+              break;
+              
+            case 'status_update':
+              setMessages(prev => prev.map(msg => 
+                msg.id === data.message_id 
+                  ? { ...msg, status: data.status }
+                  : msg
+              ));
+              break;
+              
+            case 'user_status':
+              if (data.user_id === userId) {
+                setIsUserOnline(data.status === 'online');
+              }
+              break;
+              
+            case 'error':
+              console.error('[WebSocket] Server error:', data.message);
+              Alert.alert('Chat Error', data.message);
+              break;
+              
+            default:
+              console.log('[WebSocket] Unknown message type:', data.type);
           }
         } catch (err) {
           console.log('[WebSocket] Message parse error', err);
         }
       };
     };
+    
     connectWebSocket();
+    
     return () => {
-      isActive = false;
       isUnmounting.current = true;
-      ws.current?.close();
-      if (typingTimeout.current) clearTimeout(typingTimeout.current);
+      if (ws.current) {
+        ws.current.close(1000, 'Component unmounting');
+      }
+      if (typingTimeout.current) {
+        clearTimeout(typingTimeout.current);
+      }
     };
   }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe]);
+
+  // Mark messages as read when user is active
+  useEffect(() => {
+    if (messages.length > 0 && ws.current && ws.current.readyState === 1) {
+      const unreadMessages = messages.filter(msg => 
+        msg.sender !== currentUserId && !msg.is_read
+      );
+      
+      if (unreadMessages.length > 0) {
+        ws.current.send(JSON.stringify({ type: 'read' }));
+      }
+    }
+  }, [messages, currentUserId, wsConnected]);
 
   // Handle Android back button to close sheet
   useEffect(() => {
@@ -244,24 +294,97 @@ const ChatRoomScreen: React.FC = () => {
     }
   }, [messages]);
 
-  // Send typing event
+  // Mark message as delivered
+  const markMessageAsDelivered = async (messageId: number) => {
+    try {
+      await api.post('/chat/mark-delivered/', { message_id: messageId });
+    } catch (err) {
+      console.log('Error marking message as delivered:', err);
+    }
+  };
+
+  // Send typing event with debouncing
   const handleTyping = (text: string) => {
     setInput(text);
+    
     if (ws.current && ws.current.readyState === 1) {
-      ws.current.send(JSON.stringify({ type: 'typing' }));
+      // Send typing event
+      ws.current.send(JSON.stringify({ 
+        type: 'typing', 
+        is_typing: text.length > 0 
+      }));
     }
   };
 
   // Send message
-  const handleSend = () => {
-    if (!input.trim() || !ws.current || ws.current.readyState !== 1 || sending) return;
-    setSending(true);
-    ws.current.send(JSON.stringify({ message: input }));
+  const handleSend = async () => {
+    if (!input.trim() || sending) return;
+    
+    const messageText = input.trim();
     setInput('');
-    setReadStatus('unread');
-    // Emit event to refresh chat list after sending
-    DeviceEventEmitter.emit('refreshAfterSend');
-    setTimeout(() => setSending(false), 500); // Prevent rapid double sends
+    setSending(true);
+    
+    try {
+      // Check if WebSocket is connected and working
+      if (ws.current && ws.current.readyState === 1) {
+        console.log('[WebSocket] Sending message via WebSocket');
+        // Send via WebSocket for real-time delivery
+        ws.current.send(JSON.stringify({ message: messageText }));
+        
+        // Optimistically add message to UI (will be replaced by server response)
+        const optimisticMessage = {
+          id: Date.now(), // Temporary ID
+          sender: currentUserId,
+          receiver: userId,
+          message: messageText,
+          timestamp: new Date().toISOString(),
+          status: 'sent',
+          match_id: matchId,
+          is_read: false
+        };
+        setMessages(prev => [...prev, optimisticMessage]);
+        
+      } else {
+        console.log('[WebSocket] WebSocket not available, using REST API fallback');
+        // Fallback to REST API if WebSocket is not available
+        const response = await api.post('/chat/send/', {
+          receiver_id: userId,
+          message: messageText
+        });
+        
+        if (response.data) {
+          console.log('[REST] Message sent successfully via REST API');
+          setMessages(prev => [...prev, response.data]);
+        }
+      }
+      
+      // Emit event to refresh chat list after sending
+      DeviceEventEmitter.emit('refreshAfterSend');
+      
+    } catch (error: any) {
+      console.error('Error sending message:', error);
+      
+      // More specific error handling
+      let errorMessage = 'Failed to send message. Please try again.';
+      
+      if (error.response) {
+        if (error.response.status === 403) {
+          errorMessage = 'You cannot send messages to this user.';
+        } else if (error.response.status === 400) {
+          errorMessage = 'Invalid message. Please check your input.';
+        } else if (error.response.data && error.response.data.error) {
+          errorMessage = error.response.data.error;
+        }
+      } else if (error.message) {
+        errorMessage = error.message;
+      }
+      
+      Alert.alert('Error', errorMessage);
+      // Restore the message text if sending failed
+      setInput(messageText);
+    } finally {
+      setSending(false);
+    }
   };
 
   // Handler for attachment button
@@ -493,6 +616,23 @@ const ChatRoomScreen: React.FC = () => {
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isUserOnline ? '#10b981' : '#A1A1AA', marginRight: 6 }} />
                 <Text style={{ color: isUserOnline ? '#10b981' : '#A1A1AA', fontSize: 13, fontWeight: '500' }}>{isUserOnline ? 'Online' : 'Offline'}</Text>
+                {/* WebSocket connection status */}
+                <View style={{ marginLeft: 8, flexDirection: 'row', alignItems: 'center' }}>
+                  <View style={{ 
+                    width: 6, 
+                    height: 6, 
+                    borderRadius: 3, 
+                    backgroundColor: connectionStatus === 'connected' ? '#10b981' : connectionStatus === 'connecting' ? '#f59e0b' : '#ef4444',
+                    marginRight: 4
+                  }} />
+                  <Text style={{ 
+                    color: connectionStatus === 'connected' ? '#10b981' : connectionStatus === 'connecting' ? '#f59e0b' : '#ef4444', 
+                    fontSize: 11, 
+                    fontWeight: '500' 
+                  }}>
+                    {connectionStatus === 'connected' ? 'Live' : connectionStatus === 'connecting' ? 'Connecting' : 'Offline'}
+                  </Text>
+                </View>
         </View>
             </View>
           </TouchableOpacity>

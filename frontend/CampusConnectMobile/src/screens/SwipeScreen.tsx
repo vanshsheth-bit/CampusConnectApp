@@ -75,7 +75,7 @@ const SwipeScreen: React.FC = () => {
 
   const fetchCollegeFilter = async () => {
     try {
-      const { data } = await api.get('/dashboard/');
+      const { data } = await api.get('/users/dashboard/');
       setFilterSameCollege(data.filter_same_college);
     } catch (err) {
       setFilterSameCollege(null);

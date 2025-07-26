@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -20,6 +20,7 @@ import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "../utils/api";
+import { API_BASE_URL } from "../utils/api";
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
 
@@ -65,6 +66,41 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  // Test API connection on component mount
+  useEffect(() => {
+    testApiConnection();
+  }, []);
+
+  const testApiConnection = async () => {
+    try {
+      console.log("🔍 Testing API connection...");
+      console.log("  Environment variables:");
+      console.log("    EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
+      console.log("    EXPO_PUBLIC_API_BASE_URL:", process.env.EXPO_PUBLIC_API_BASE_URL);
+      
+      // Test basic connection to Django admin
+      const response = await fetch(`${API_BASE_URL}/admin/`);
+      console.log("✅ Basic connection test:", response.status);
+      
+      // Test a simple API endpoint that doesn't require authentication
+      try {
+        const apiResponse = await api.get("/users/colleges/");
+        console.log("✅ API connection test successful:", apiResponse.status);
+      } catch (apiError: any) {
+        console.log("⚠️ API test failed, trying without auth...");
+        // Try without authentication
+        const noAuthResponse = await fetch(`${API_BASE_URL}/api/users/colleges/`);
+        console.log("✅ No-auth API test:", noAuthResponse.status);
+        if (noAuthResponse.ok) {
+          const data = await noAuthResponse.text();
+          console.log("✅ API response:", data.substring(0, 100) + "...");
+        }
+      }
+    } catch (error) {
+      console.error("❌ API connection test failed:", error);
+    }
+  };
+
   const handleLogin = async () => {
   if (!form.username.trim() || !form.password.trim()) {
     Alert.alert("Missing Fields", "Please enter both username and password.");
@@ -73,13 +109,21 @@ export default function LoginScreen() {
 
   try {
     setLoading(true);
+    
+    console.log("🔍 Login attempt starting...");
+    console.log("  Username:", form.username);
+    console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
+    
+    // Clear any existing token for fresh login
+    await AsyncStorage.removeItem("token");
+    await AsyncStorage.removeItem("user_id");
 
-    const response = await api.post("login/", {
+    const response = await api.post("/users/login/", {
       username: form.username,
       password: form.password,
     });
 
-    console.log("Login Success:", response.data);
+    console.log("✅ Login Success:", response.data);
 
     const { token, username, intent, warnings, user_id } = response.data;
 
@@ -125,8 +169,22 @@ export default function LoginScreen() {
       ]
     );
   } catch (error: any) {
-    console.error("Login error", error?.response?.data);
-    Alert.alert("Login Failed", error.response?.data?.error || "Something went wrong.");
+    console.error("❌ Login error details:", {
+      message: error.message,
+      response: error.response?.data,
+      status: error.response?.status,
+      url: error.config?.url,
+      fullError: error
+    });
+    
+    let errorMessage = "Something went wrong.";
+    if (error.response?.data?.error) {
+      errorMessage = error.response.data.error;
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
+    
+    Alert.alert("Login Failed", errorMessage);
   } finally {
     setLoading(false);
   }

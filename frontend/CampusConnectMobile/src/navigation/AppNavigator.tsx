@@ -14,7 +14,9 @@ import ReferredUsersScreen from '../screens/ReferredUsersScreen';
 import PaymentHistoryScreen from '../screens/PaymentHistoryScreen';
 import XpHistoryScreen from '../screens/XpHistoryScreen';
 import NotificationsScreen from '../screens/NotificationsScreen';
-import CashfreePaymentScreen from '../screens/CashfreePaymentScreen';
+import LegalDocScreen from '../screens/LegalDocScreen';
+import FaqScreen from '../screens/FaqScreen';
+
 import { useTheme } from '../context/ThemeContext';
 // import WhoLikedYouScreen from '../screens/WhoLikedYouScreen'; // Uncomment if using stack navigation
 
@@ -37,12 +39,8 @@ export type RootStackParamList = {
   XpHistory: undefined;
   Notifications: undefined;
   WhoLikedYou: { highlightUserId?: number };
-  CashfreePayment: {
-    amount: number;
-    target_user_id?: number;
-    purpose: 'unlock_chat' | 'buy_xp' | 'reveal_profile';
-    target_username?: string;
-  };
+  LegalDoc: { documentType: 'terms' | 'privacy' | 'guidelines' };
+  Faq: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -74,7 +72,9 @@ export default function AppNavigator() {
       <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Notifications', ...headerCommon }} />
       <Stack.Screen name="Chat" component={require('../screens/ChatScreen').default} options={{ title: 'Chat', ...headerCommon }} />
       <Stack.Screen name="ChatRoom" component={require('../screens/ChatRoomScreen').default} options={{ headerShown: false, title: '' }} />
-      <Stack.Screen name="CashfreePayment" component={CashfreePaymentScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="LegalDoc" component={LegalDocScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="Faq" component={FaqScreen} options={{ headerShown: false }} />
+      
       {/* <Stack.Screen name="WhoLikedYou" component={WhoLikedYouScreen} options={{ title: "Who Liked You", ...headerCommon }} /> */}
        {/* ✅ Only show AdminTools in dev */}
       {__DEV__ && (

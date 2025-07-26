@@ -21,7 +21,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import api, { fetchBlockedUsers, unlockHint, halfRevealHint } from '../utils/api';
+import api, { fetchBlockedUsers, unlockHint, halfRevealHint, API_BASE_URL } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { useRef } from 'react';
 
@@ -156,7 +156,7 @@ const WhoLikedYouScreen: React.FC = () => {
   const handleSpendXP = async (action: 'hint_reveal' | 'half_reveal' | 'full_reveal', targetUserId: number, username: string) => {
     setSpending(true);
     try {
-      const res = await api.post('/xp/spend/', {
+      const res = await api.post('/users/xp/spend/', {
         action,
         target_user_id: targetUserId,
       });
@@ -194,9 +194,18 @@ const WhoLikedYouScreen: React.FC = () => {
     try {
       setSpending(true);
       const res = await halfRevealHint(targetUserId);
-      setHalfInfo({ initial: res.data.initial, blurred_profile_photo: res.data.blurred_profile_photo });
+      console.log('DEBUG half reveal response:', res.data);
+      
+      // Handle both possible property names from backend
+      const blurredPhoto = res.data.blurred_profile_photo || res.data.blurred_photo_url;
+      
+      setHalfInfo({ 
+        initial: res.data.initial, 
+        blurred_profile_photo: blurredPhoto 
+      });
       setModalType('half');
     } catch (err: any) {
+      console.error('DEBUG half reveal error:', err);
       Alert.alert('Error', err?.response?.data?.error || 'Failed to half reveal.');
     } finally {
       setSpending(false);
@@ -204,13 +213,8 @@ const WhoLikedYouScreen: React.FC = () => {
   };
 
   const handlePaymentReveal = (likeId: number, liker: number, username?: string) => {
-    // Navigate to Cashfree payment screen
-    navigation.navigate('CashfreePayment', {
-      amount: summary?.payment_cost || 2.99,
-      target_user_id: liker,
-      purpose: 'unlock_chat',
-      target_username: username,
-    });
+    // Payment functionality removed - Cashfree integration removed
+    Alert.alert('Payment Unavailable', 'Payment functionality is currently unavailable.');
   };
 
   // Add handlers for stats card clicks
@@ -280,12 +284,12 @@ const WhoLikedYouScreen: React.FC = () => {
         
         <TouchableOpacity
           style={[themedStyles.unlockButton, themedStyles.paymentUnlockButton]}
-          onPress={() => handlePaymentReveal(item.id, item.liker, item.username)}
+          onPress={() => Alert.alert('Payment option currently unavailable', 'Revealing via payment is not available at the moment.')}
           disabled={revealing}
         >
           <Ionicons name="card" size={16} color="#ffffff" />
           <Text style={themedStyles.unlockButtonText}>
-            ${summary?.payment_cost}
+            ₹499
           </Text>
         </TouchableOpacity>
       </View>
@@ -316,11 +320,14 @@ const WhoLikedYouScreen: React.FC = () => {
     </View>
   );
 
-  const API_BASE_URL = 'http://192.168.1.16:8000';
   function getAbsoluteUrl(url: string | null | undefined): string | undefined {
     if (!url) return undefined;
     if (url.startsWith('http')) return url;
-    if (url.startsWith('/media/')) return API_BASE_URL + url;
+    if (url.startsWith('/media/')) {
+      const fullUrl = API_BASE_URL + url;
+      console.log('DEBUG getAbsoluteUrl:', { original: url, full: fullUrl, apiBase: API_BASE_URL });
+      return fullUrl;
+    }
     return url;
   }
 
@@ -530,17 +537,32 @@ const WhoLikedYouScreen: React.FC = () => {
             {halfInfo.blurred_profile_photo ? (
               (() => {
                 const url = getAbsoluteUrl(halfInfo.blurred_profile_photo);
+                console.log('DEBUG loading blurred photo:', {
+                  original: halfInfo.blurred_profile_photo,
+                  absolute: url
+                });
                 return (
                   <Image
-                    source={url ? { uri: url } : undefined}
+                    source={url ? { uri: url } : require('../assets/placeholder-profile.png')}
                     style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12 }}
-                    onError={() => console.log('Failed to load blurred photo:', url)}
+                    onError={(error) => {
+                      console.log('Failed to load blurred photo:', {
+                        url,
+                        error: error.nativeEvent
+                      });
+                    }}
+                    onLoad={() => {
+                      console.log('Successfully loaded blurred photo:', url);
+                    }}
                     defaultSource={require('../assets/placeholder-profile.png')}
+                    resizeMode="cover"
                   />
                 );
               })()
             ) : (
-              <Ionicons name="person" size={80} color={theme === 'dark' ? '#444' : '#9ca3af'} style={{ marginVertical: 12 }} />
+              <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
+                <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
+              </View>
             )}
             <TouchableOpacity onPress={() => setModalType(null)} style={{ marginTop: 16 }}>
               <Text style={{ color: '#ec4899', fontWeight: 'bold', fontSize: 16 }}>Close</Text>

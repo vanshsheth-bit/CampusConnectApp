@@ -3,7 +3,7 @@
 ## Support Channels
 
 ### Primary Contact
-- **Email:** vanshsheth8@gmail.com
+- **Email:** campusconnect200528@gmail.com
 - **Response Time:** Within 24 hours
 - **Support Hours:** Monday to Friday, 9 AM to 6 PM IST
 
@@ -47,6 +47,6 @@ We welcome feedback to improve CampusConnect:
 
 ## Emergency Contact
 For urgent security or legal matters:
-- **Email:** vanshsheth8@gmail.com
+- **Email:** campusconnect200528@gmail.com
 - **Subject:** URGENT - [Issue Type]
 - **Response:** Within 2 hours 

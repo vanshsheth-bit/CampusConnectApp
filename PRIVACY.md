@@ -2,13 +2,19 @@
 
 **Last Updated:** 2025-07-26
 
+**Effective Date:** 2025-07-26
+
+**App Name:** CampusConnect  
+**Developer:** CampusConnect Team  
+**Contact Email:** campusconnect200528@gmail.com
+
 ## Information We Collect
 
 ### Personal Information
 - Name, email address, phone number
 - College/university details
 - Profile information (bio, interests, photos)
-- Payment information (processed securely via Cashfree)
+- Payment information (processed securely via Razorpay)
 
 ### Usage Information
 - App usage patterns and preferences
@@ -42,7 +48,7 @@
 ### We Do Not Share
 - Your personal information with third parties
 - Your chat messages or private content
-- Your payment details (handled by Cashfree)
+- Your payment details (handled by Razorpay)
 - Your location data without consent
 
 ### We May Share
@@ -59,7 +65,7 @@
 - Limited access to personal information
 
 ### Payment Security
-- Payment processing handled by Cashfree
+- Payment processing handled by Razorpay
 - We do not store payment card details
 - All transactions are encrypted and secure
 
@@ -76,10 +82,43 @@
 - Deleted accounts are permanently removed within 30 days
 - Payment records are retained for legal compliance
 
+## Data Retention and Deletion
+
+### How Long We Keep Your Data
+- **Account Data:** Retained while your account is active
+- **Chat Messages:** Stored for 2 years or until account deletion
+- **Profile Information:** Retained until account deletion
+- **Payment Records:** Retained for 7 years (legal requirement)
+
+### Your Right to Delete
+You can delete your account and all associated data at any time:
+1. Go to Settings in the app
+2. Select "Delete Account"
+3. Confirm deletion
+4. All data will be permanently removed within 30 days
+
+## Children's Privacy
+This app is not intended for users under 18 years of age. We do not knowingly collect personal information from children under 18.
+
+## International Data Transfers
+Your data may be processed in countries other than your own. We ensure appropriate safeguards are in place to protect your data.
+
 ## Contact Us
-- **Email:** vanshsheth8@gmail.com
-- **Data Protection Officer:** Same email
-- **Response Time:** Within 48 hours
+- **Email:** campusconnect200528@gmail.com
+- **Business:** CampusConnect
+- **Support:** Available through in-app chat
+- **Data Protection Officer:** campusconnect200528@gmail.com
 
 ## Changes to Privacy Policy
-We may update this policy from time to time. You will be notified of significant changes via email or in-app notification. 
+We may update this policy from time to time. You will be notified of significant changes via email or in-app notification.
+
+## Your Rights Under GDPR (EU Users)
+If you are in the European Union, you have the following rights:
+- **Right to Access:** Request a copy of your personal data
+- **Right to Rectification:** Correct inaccurate data
+- **Right to Erasure:** Request deletion of your data
+- **Right to Portability:** Receive your data in a portable format
+- **Right to Object:** Object to processing of your data
+- **Right to Restrict Processing:** Limit how we use your data
+
+To exercise these rights, contact us at campusconnect200528@gmail.com 

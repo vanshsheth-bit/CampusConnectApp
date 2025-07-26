@@ -3,10 +3,17 @@
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const BASE_URL = "http://192.168.1.16:8000/api";
+// Use environment variable or fallback to your computer's IP address
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "http://192.168.1.16:8000/api";
 
 // Export the API base URL (without /api suffix for media files)
-export const API_BASE_URL = "http://192.168.1.16:8000";
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://192.168.1.16:8000";
+
+// Debug logging
+console.log("🔍 API Configuration:");
+console.log("  BASE_URL:", BASE_URL);
+console.log("  API_BASE_URL:", API_BASE_URL);
+console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -15,13 +22,53 @@ const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   const token = await AsyncStorage.getItem("token");
-  //console.log("📦 Swipe API - Token found:", token); 
-  //console.log("DEBUG - Token:", token);
+  
+  // Ensure proper URL construction
+  if (config.url && !config.url.startsWith('/')) {
+    config.url = '/' + config.url;
+  }
+  
+  console.log("🔍 API Request:", {
+    method: config.method,
+    url: config.url,
+    baseURL: config.baseURL,
+    fullURL: `${config.baseURL}${config.url}`,
+    hasToken: !!token,
+    headers: config.headers
+  });
+  
   if (token) {
     config.headers.Authorization = `Token ${token}`;
   }
+  
+  // Add content type for POST requests
+  if (config.method === 'post' && !config.headers['Content-Type']) {
+    config.headers['Content-Type'] = 'application/json';
+  }
+  
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => {
+    console.log("✅ API Response Success:", {
+      status: response.status,
+      url: response.config.url,
+      data: response.data
+    });
+    return response;
+  },
+  (error) => {
+    console.error("❌ API Response Error:", {
+      message: error.message,
+      status: error.response?.status,
+      url: error.config?.url,
+      data: error.response?.data,
+      fullError: error
+    });
+    return Promise.reject(error);
+  }
+);
 
 // Payment API functions
 export const paymentAPI = {
@@ -29,28 +76,9 @@ export const paymentAPI = {
   createRazorpayOrder: (amount: number) =>
     api.post("/payments/razorpay/order/", { amount }),
 
-  // Cashfree
-  createCashfreeOrder: (amount: number) =>
-    api.post("/payments/cashfree/order/", { amount }),
-
-  // Get Cashfree redirect URL
-  getCashfreeRedirect: (order_id: string) =>
-    api.get(`/payments/cashfree/redirect/?order_id=${order_id}`),
-
-  // Get proper Cashfree payment URL
-  getCashfreePaymentRedirect: (order_id: string) =>
-    api.get(`/payments/cashfree/payment-redirect/?order_id=${order_id}`),
-
   // Payment callbacks
   confirmPayment: (target_user_id: number) =>
     api.post("/payments/confirm-payment/", { target_user_id }),
-
-  cashfreeCallback: (order_id: string, payment_status: string, payment_id?: string) =>
-    api.post("/payments/cashfree/callback/", { 
-      order_id, 
-      payment_status, 
-      payment_id 
-    }),
 
   // Buy XP
   buyXP: (amount: number) =>
@@ -60,7 +88,7 @@ export const paymentAPI = {
 export default api;
 
 export async function fetchBlockedUsers() {
-  const res = await api.get('/blocked-users/');
+  const res = await api.get('/users/blocked-users/');
   return res.data.blocked_users;
 }
 

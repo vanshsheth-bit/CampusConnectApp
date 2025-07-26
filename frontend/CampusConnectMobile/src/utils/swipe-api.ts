@@ -1,6 +1,7 @@
 // src/utils/swipe-api.ts
 
 import api from "./api";
+import { API_BASE_URL } from "./api";
 import type { SwipeResponse, SwipeProfile } from "../types/profile";
 
 export interface SwipeAction {
@@ -33,17 +34,26 @@ export interface WhoLikedYouDetailResponse {
   }>
 }
 
-export const mapSwipeResponseToProfile = (data: SwipeResponse): SwipeProfile => ({
-  id: data.user_id,
-  name: data.name,
-  profile_photo: data.profile_photo ?? null,
-  gender: data.gender,
-  college_name: data.college_name,
-  intent: data.intent,
-  bio: data.bio ?? "",
-  hobbies: data.hobbies ?? "",
-  extra_photos: data.extra_photos ?? [],
-})
+export const mapSwipeResponseToProfile = (data: SwipeResponse): SwipeProfile => {
+  // Convert relative URLs to absolute URLs
+  const getAbsoluteUrl = (url: string | null): string | null => {
+    if (!url) return null;
+    if (url.startsWith('http')) return url;
+    return `${API_BASE_URL}${url}`;
+  };
+
+  return {
+    id: data.user_id,
+    name: data.name,
+    profile_photo: getAbsoluteUrl(data.profile_photo),
+    gender: data.gender,
+    college_name: data.college_name,
+    intent: data.intent,
+    bio: data.bio ?? "",
+    hobbies: data.hobbies ?? "",
+    extra_photos: (data.extra_photos ?? []).map(photo => getAbsoluteUrl(photo)).filter((url): url is string => url !== null),
+  };
+};
 
 export const swipeAPI = {
   // Get next profile to swipe

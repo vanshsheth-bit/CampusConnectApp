@@ -1,18 +1,28 @@
 {
   "cli": {
-    "version": ">= 16.17.0",
-    "appVersionSource": "remote"
+    "version": ">= 5.9.1"
   },
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "http://192.168.1.16:8000/api",
+        "EXPO_PUBLIC_API_BASE_URL": "http://192.168.1.16:8000"
+      }
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.campusconnect.com/api",
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.campusconnect.com"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.campusconnect.com/api",
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.campusconnect.com"
+      }
     }
   },
   "submit": {

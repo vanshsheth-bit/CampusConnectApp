@@ -5,7 +5,7 @@
 ## UPI Payments
 
 ### Payment Processing
-- All UPI payments are processed securely via Cashfree
+- All payments are processed securely via Razorpay
 - Payments are typically instant and confirmed within minutes
 - Failed payments are automatically refunded within 24 hours
 
@@ -52,7 +52,7 @@
 3. Refund will be processed within 24 hours
 
 ## Contact Information
-- **Email:** vanshsheth8@gmail.com
+- **Email:** campusconnect200528@gmail.com
 - **Response Time:** Within 24 hours
 - **Support Hours:** Monday to Friday, 9 AM to 6 PM IST
 

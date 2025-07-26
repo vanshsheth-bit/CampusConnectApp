@@ -68,10 +68,15 @@ export default function SignupScreen() {
     const fetchColleges = async () => {
       setCollegeLoading(true);
       try {
-        const res = await api.get("/colleges/");
+        console.log("🔍 Fetching colleges...");
+        const res = await api.get("/users/colleges/");
+        console.log("✅ Colleges API response:", res.data);
         const items = res.data.map((c: any) => ({ label: c.name, value: String(c.id) }));
+        console.log("📋 Mapped college items:", items.slice(0, 3));
         setCollegeItems(items);
-      } catch {
+      } catch (error: any) {
+        console.error("❌ Colleges API error:", error);
+        console.error("❌ Error details:", error.response?.data);
         setCollegeItems([]);
       }
       setCollegeLoading(false);
@@ -109,11 +114,18 @@ export default function SignupScreen() {
 
     setOtpLoading(true);
     try {
-      await api.post("/request-otp/", { email: formData.email });
+      console.log("🔍 Requesting OTP for:", formData.email);
+      const response = await api.post("/users/request-otp/", { email: formData.email });
+      console.log("✅ OTP request successful:", response.data);
       setOtpStatus("sent");
       Alert.alert("OTP Sent", "Check your email for the OTP.");
     } catch (error: any) {
-      Alert.alert("Error", "Failed to send OTP. Please try again.");
+      console.error("❌ OTP request failed:", error);
+      let errorMessage = "Failed to send OTP. Please try again.";
+      if (error.response?.data?.error) {
+        errorMessage = error.response.data.error;
+      }
+      Alert.alert("Error", errorMessage);
     } finally {
       setOtpLoading(false);
     }
@@ -127,7 +139,7 @@ export default function SignupScreen() {
 
     setOtpLoading(true);
     try {
-      await api.post("/verify-otp/", { email: formData.email, otp: formData.otp });
+      await api.post("/users/verify-otp/", { email: formData.email, otp: formData.otp });
       setOtpStatus("verified");
       Alert.alert("Verified ✅", "Email verified successfully.");
     } catch (error: any) {
@@ -204,7 +216,7 @@ export default function SignupScreen() {
         } as any);
       }
 
-      const response = await api.post("/register/", data, {
+      const response = await api.post("/users/register/", data, {
         headers: { "Content-Type": "multipart/form-data" },
       });
 

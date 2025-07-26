@@ -3,6 +3,7 @@ import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView
 import PhotoGallery from './PhotoGallery';
 import ImageModal from './ImageModal';
 import { Ionicons } from '@expo/vector-icons';
+import { getProfileImageSource } from '../utils/imageUtils';
 
 const { width } = Dimensions.get('window');
 
@@ -58,7 +59,7 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
       {/* Main Photo (large, rectangular, edge-to-edge, rounded corners) */}
       <View style={styles.mainPhotoWrap}>
         <TouchableOpacity onPress={() => openModal(0)} activeOpacity={0.95} style={{flex: 1}}>
-          <Image source={{ uri: mainPhoto }} style={styles.mainPhoto} />
+          <Image source={getProfileImageSource(mainPhoto) || require('../assets/placeholder-profile.png')} style={styles.mainPhoto} />
           {/* Overlay username and college at bottom of photo */}
           <View style={styles.photoOverlay}>
             <Text style={styles.overlayName}>{user.name}</Text>
@@ -93,7 +94,7 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
         {/* First Gallery Photo (after About Me) */}
         {firstGalleryPhoto && (
           <TouchableOpacity onPress={() => openModal(1)} activeOpacity={0.95} style={styles.galleryPhotoWrap}>
-            <Image source={{ uri: firstGalleryPhoto }} style={styles.galleryPhoto} />
+            <Image source={getProfileImageSource(firstGalleryPhoto) || require('../assets/placeholder-profile.png')} style={styles.galleryPhoto} />
           </TouchableOpacity>
         )}
         {/* Interests */}
@@ -115,7 +116,7 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
           <View style={styles.verticalGalleryWrap}>
             {remainingGalleryPhotos.map((photo, idx) => (
               <TouchableOpacity key={idx} onPress={() => openModal(idx + 2)} activeOpacity={0.95} style={styles.galleryPhotoWrap}>
-                <Image source={{ uri: photo }} style={styles.galleryPhoto} />
+                <Image source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')} style={styles.galleryPhoto} />
               </TouchableOpacity>
             ))}
           </View>

@@ -22,6 +22,7 @@ import * as ImagePicker from 'expo-image-picker';
 import DropDownPicker from 'react-native-dropdown-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
+import { API_BASE_URL } from '../utils/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -93,7 +94,7 @@ export default function YourProfileScreen() {
 
   const fetchChoices = async () => {
     try {
-      const res = await api.get('/choices/');
+      const res = await api.get('/users/choices/');
       setGenderOptions(res.data.gender_choices);
       setIntentOptions(res.data.intent_choices);
     } catch (err) {
@@ -103,7 +104,7 @@ export default function YourProfileScreen() {
 
   const fetchProfile = useCallback(async () => {
     try {
-      const { data } = await api.get<ProfileResponse>('/profile/');
+      const { data } = await api.get<ProfileResponse>('/users/profile/');
       setProfile(data);
       setFullName(data.username);
       setBio(data.bio || '');
@@ -117,10 +118,10 @@ export default function YourProfileScreen() {
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
       const profilePhotoUrl = data.profile_photo || '';
-      setProfilePhoto(profilePhotoUrl.startsWith('http') ? profilePhotoUrl : `http://192.168.1.16:8000${profilePhotoUrl}`);
+              setProfilePhoto(profilePhotoUrl.startsWith('http') ? profilePhotoUrl : `${API_BASE_URL}${profilePhotoUrl}`);
       const photos = (data.extra_photos || []).map(photo => ({
         id: photo.id,
-        image: photo.image.startsWith('http') ? photo.image : `http://192.168.1.16:8000${photo.image}`
+                  image: photo.image.startsWith('http') ? photo.image : `${API_BASE_URL}${photo.image}`
       }));
       setPhotoData(photos);
       const validPhotoUrls = photos.map(photo => photo.image).filter(uri => uri && uri.trim() !== '' && !uri.includes('fallback')).slice(0, 6);
@@ -220,7 +221,7 @@ export default function YourProfileScreen() {
       deletedPhotoIds.forEach(photoId => {
         form.append('delete_photo_ids', photoId.toString());
       });
-      await api.put('/profile/', form, {
+      await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       Alert.alert('Success', 'Profile updated successfully.');

@@ -52,8 +52,7 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     (async () => {
       const token = await AsyncStorage.getItem('token');
       if (token) {
-        const wsProto = Platform.OS === 'android' ? 'ws' : 'wss';
-        const wsUrl = `${wsProto}://192.168.1.16:8000/ws/notifications/?token=${token}`;
+        const wsUrl = `${process.env.EXPO_PUBLIC_WS_URL || 'ws://192.168.1.16:8000'}/ws/notifications/?token=${token}`;
         ws = new WebSocket(wsUrl);
         ws.onmessage = (event) => {
           try {

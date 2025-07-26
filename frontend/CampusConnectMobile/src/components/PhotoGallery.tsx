@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, Image, ScrollView, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { getProfileImageSource } from '../utils/imageUtils';
 
 interface PhotoGalleryProps {
   photos: string[];
@@ -18,7 +19,7 @@ const PhotoGallery: React.FC<PhotoGalleryProps> = ({ photos, onPhotoClick }) => 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scrollRow}>
           {photos.map((photo, index) => (
             <TouchableOpacity key={index} style={styles.thumb} onPress={() => onPhotoClick(index)}>
-              <Image source={{ uri: photo }} style={styles.image} />
+              <Image source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')} style={styles.image} />
             </TouchableOpacity>
           ))}
         </ScrollView>

@@ -1,11 +1,22 @@
 export type RootStackParamList = {
   Login: undefined;
   Signup: undefined;
-  CashfreePayment: {
-    amount: number;
-    target_user_id?: number;
-    purpose: 'unlock_chat' | 'buy_xp' | 'reveal_profile';
-    target_username?: string;
+  Profile: undefined;
+  SwipeScreen: undefined;
+  Tabs: undefined;
+  AdminTools: undefined;
+  Settings: undefined;
+  UserProfileDetail: { userId: number; username?: string };
+  Chat: { userId: number; username?: string; photo?: string | null };
+  ChatRoom: { matchId: number; userId: number; username?: string; photo?: string | null };
+  BlockedUsers: undefined;
+  ReferredUsers: { referredUsers: string[] };
+  PaymentHistory: undefined;
+  XpHistory: undefined;
+  Notifications: undefined;
+  WhoLikedYou: { highlightUserId?: number };
+  LegalDoc: {
+    documentType: 'terms' | 'privacy' | 'guidelines';
   };
-  // add more routes if needed
+  Faq: undefined;
 };

@@ -43,24 +43,43 @@ const XPScreen = () => {
   const fetchXPData = async () => {
     setLoading(true);
     try {
+      console.log('🔍 Fetching XP data...');
+      
       // XP balance
-      const xpRes = await api.get('/xp/status/');
+      const xpRes = await api.get('/users/xp/status/');
       console.log('XP STATUS RESPONSE:', xpRes.data); // <-- Debug log
-      setCurrentXP(xpRes.data.xp);
+      
+      if (xpRes.data && typeof xpRes.data.xp === 'number') {
+        setCurrentXP(xpRes.data.xp);
+        console.log('✅ XP set to:', xpRes.data.xp);
+      } else {
+        console.log('❌ Invalid XP data received:', xpRes.data);
+        setCurrentXP(0); // Set to 0 instead of null
+      }
+      
       setReferralEarnXP(xpRes.data.referral_earn_xp ?? 5); // fallback to 5 if not present
       setReferralFriendXP(xpRes.data.referral_friend_xp ?? 3); // fallback to 3 if not present
+      
       // XP history
-      const histRes = await api.get('/xp/history/');
+      const histRes = await api.get('/users/xp/history/');
       console.log('XP HISTORY RESPONSE:', histRes.data); // <-- Debug log
-      setTransactionHistory(
-        (histRes.data.history || []).map((entry: any, idx: number) => ({
-          id: idx + 1,
-          action: entry.reason,
-          amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
-          date: entry.timestamp.split(' ')[0],
-          type: entry.change_type === 'spend' ? 'spent' : 'earned',
-        }))
-      );
+      
+      if (histRes.data && histRes.data.history) {
+        setTransactionHistory(
+          (histRes.data.history || []).map((entry: any, idx: number) => ({
+            id: idx + 1,
+            action: entry.reason,
+            amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
+            date: entry.timestamp.split(' ')[0],
+            type: entry.change_type === 'spend' ? 'spent' : 'earned',
+          }))
+        );
+        console.log('✅ XP history set with', histRes.data.history.length, 'entries');
+      } else {
+        console.log('❌ Invalid XP history data received:', histRes.data);
+        setTransactionHistory([]);
+      }
+      
       // Define earn actions (could be dynamic in future)
       setEarnActions([
         {
@@ -121,9 +140,22 @@ const XPScreen = () => {
           backendAction: 'swipe_boost', // Only this uses swipe_boost
         },
       ]);
+      
+      console.log('✅ XP data fetch completed successfully');
+      
     } catch (err: any) {
       console.log('XP FETCH ERROR:', err); // <-- Debug log
-      Alert.alert('Error', 'Failed to load XP data.');
+      console.log('Error details:', {
+        message: err.message,
+        response: err.response?.data,
+        status: err.response?.status,
+        url: err.config?.url
+      });
+      
+      // Set default values on error
+      setCurrentXP(0);
+      setTransactionHistory([]);
+      Alert.alert('Error', 'Failed to load XP data. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -131,7 +163,7 @@ const XPScreen = () => {
 
   const fetchReferralCode = async () => {
     try {
-      const { data } = await api.get('/dashboard/');
+      const { data } = await api.get('/users/dashboard/');
       setReferralCode(data.referral_code ?? null);
     } catch (err) {
       // fallback: do nothing
@@ -144,12 +176,9 @@ const XPScreen = () => {
       return;
     }
     
-    // Special case for buy XP with UPI: navigate to payment screen
+    // Special case for buy XP with UPI: payment functionality removed
     if (action.backendAction === 'buy_xp_upi') {
-      navigation.navigate('CashfreePayment', {
-        amount: action.paymentAmount || 50,
-        purpose: 'buy_xp',
-      });
+      Alert.alert('Payment Unavailable', 'Payment functionality is currently unavailable.');
       return;
     }
     
@@ -178,12 +207,26 @@ const XPScreen = () => {
 
   const earnXPRequest = async (payload: any, action: any) => {
     try {
-      const res = await api.post('/xp/earn/', payload);
+      const res = await api.post('/users/xp/earn/', payload);
       setCurrentXP(res.data.new_xp);
       fetchXPData();
       Alert.alert('XP Earned!', res.data.message || `You earned XP from ${action.title}`);
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.error || 'Failed to earn XP.');
+      // Handle specific error cases
+      if (err?.response?.status === 400) {
+        const errorMsg = err?.response?.data?.error;
+        if (errorMsg?.includes('Already earned XP for login today')) {
+          Alert.alert('Already Completed', 'You have already earned XP for logging in today. Come back tomorrow!');
+        } else if (errorMsg?.includes('Already watched maximum ads')) {
+          Alert.alert('Daily Limit Reached', 'You have already watched the maximum number of ads for today. Come back tomorrow!');
+        } else if (errorMsg?.includes('already been used')) {
+          Alert.alert('Already Used', 'This referral code has already been used.');
+        } else {
+          Alert.alert('Action Not Available', errorMsg || 'This action is not available right now.');
+        }
+      } else {
+        Alert.alert('Error', err?.response?.data?.error || 'Failed to earn XP.');
+      }
     }
   };
 
@@ -219,11 +262,23 @@ const XPScreen = () => {
 
   const spendXPRequest = async (payload: any, action: any) => {
     try {
-      const res = await api.post('/xp/spend/', payload);
+      const res = await api.post('/users/xp/spend/', payload);
       fetchXPData();
       Alert.alert('XP Spent!', res.data.message || `You spent XP on ${action.title}`);
     } catch (err: any) {
-      Alert.alert('Error', err?.response?.data?.error || 'Failed to spend XP.');
+      // Handle specific error cases
+      if (err?.response?.status === 400) {
+        const errorMsg = err?.response?.data?.error;
+        if (errorMsg?.includes('Insufficient XP')) {
+          Alert.alert('Insufficient XP', 'You don\'t have enough XP for this action.');
+        } else if (errorMsg?.includes('already used')) {
+          Alert.alert('Already Used', 'This action has already been used.');
+        } else {
+          Alert.alert('Action Not Available', errorMsg || 'This action is not available right now.');
+        }
+      } else {
+        Alert.alert('Error', err?.response?.data?.error || 'Failed to spend XP.');
+      }
     }
   };
 
@@ -341,7 +396,9 @@ const XPScreen = () => {
           >
             <View style={themedStyles.balanceContent}>
               <Text style={themedStyles.balanceLabel}>Current XP</Text>
-              <Text style={themedStyles.balanceAmount}>{currentXP !== null ? currentXP.toLocaleString() : '-'}</Text>
+              <Text style={themedStyles.balanceAmount}>
+                {currentXP !== null ? currentXP.toLocaleString() : '0'}
+              </Text>
               <Text style={themedStyles.balanceTap}>Tap to {showDetails ? 'hide' : 'view'} XP options</Text>
             </View>
             <View style={themedStyles.balanceIcon}>

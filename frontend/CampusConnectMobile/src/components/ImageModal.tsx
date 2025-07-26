@@ -1,6 +1,7 @@
 import React from 'react';
 import { Modal, View, Image, TouchableOpacity, Text, StyleSheet, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { getProfileImageSource } from '../utils/imageUtils';
 
 interface ImageModalProps {
   photos: string[];
@@ -33,7 +34,7 @@ const ImageModal: React.FC<ImageModalProps> = ({ photos, currentIndex, onClose, 
         )}
         {/* Main Image */}
         <View style={styles.imageWrap}>
-          <Image source={{ uri: photos[currentIndex] }} style={styles.image} />
+          <Image source={getProfileImageSource(photos[currentIndex]) || require('../assets/placeholder-profile.png')} style={styles.image} />
         </View>
         {/* Photo Counter */}
         <View style={styles.counter}>

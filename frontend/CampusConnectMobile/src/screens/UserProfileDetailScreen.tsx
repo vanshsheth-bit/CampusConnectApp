@@ -68,7 +68,7 @@ const UserProfileDetailScreen: React.FC = () => {
       let isActive = true;
       const fetchProfile = async () => {
         try {
-          const res = await api.get(`/profile/${userId}/`);
+          const res = await api.get(`/users/profile/${userId}/`);
           if (!isActive) return;
           setProfile(res.data);
           dispatch({

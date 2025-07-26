@@ -5,7 +5,7 @@ A campus social networking app with real-time chat, profile management, and UPI 
 ## Features
 - User profiles and college-based matching
 - Real-time chat with media sharing (images, videos)
-- UPI payment integration via Cashfree
+- Payment integration via Razorpay
 - XP system and rewards
 - College-based networking and discovery
 - Profile verification and security
@@ -14,7 +14,7 @@ A campus social networking app with real-time chat, profile management, and UPI 
 - **Frontend:** React Native (Expo)
 - **Backend:** Django REST Framework
 - **Database:** SQLite/PostgreSQL
-- **Payments:** Cashfree UPI
+- **Payments:** Razorpay
 - **Real-time:** WebSockets
 - **Authentication:** Token-based
 
@@ -26,4 +26,4 @@ A campus social networking app with real-time chat, profile management, and UPI 
 ## Privacy & Security
 - User data is encrypted and secure
 - No personal information is shared without consent
-- All payments are processed securely via Cashfree 
+- All payments are processed securely via Razorpay 

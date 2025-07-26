@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import RegisterView, LoginView
-from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ExpoPushTokenView, ChangePasswordView, DeleteAccountView
+from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ExpoPushTokenView, ChangePasswordView, DeleteAccountView, AppConfigView
 
 urlpatterns = [
     path('register/', RegisterView.as_view(), name='register'),
@@ -29,6 +29,7 @@ urlpatterns = [
     path('blocked-users/', BlockedUsersListView.as_view(), name='blocked_users'),
     path('change-password/', ChangePasswordView.as_view(), name='change_password'),
     path('delete-account/', DeleteAccountView.as_view(), name='delete_account'),
+    path('config/app/', AppConfigView.as_view(), name='app_config'),
 
     #path('update-intent/', UpdateIntentView.as_view(), name='update_intent_update'),
 ]

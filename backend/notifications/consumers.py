@@ -4,13 +4,22 @@ from matching.models import Match
 from users.models import CustomUser
 from channels.db import database_sync_to_async
 import requests
+import asyncio
+import logging
+
+# Set up logging
+logger = logging.getLogger(__name__)
 
 # Global set to track online user IDs (in-memory)
 online_users = set()
 
+# Rate limiting storage
+message_rate_limits = {}
+typing_rate_limits = {}
+
 def send_expo_push_notification(token, title, body, data=None):
     if not token:
-        print('[Push] No Expo push token provided.')
+        logger.warning('[Push] No Expo push token provided.')
         return
     payload = {
         'to': token,
@@ -18,17 +27,41 @@ def send_expo_push_notification(token, title, body, data=None):
         'title': title,
         'body': body,
         'data': data or {},
+        'priority': 'high',
+        'channelId': 'chat-messages',
     }
     try:
-        response = requests.post('https://exp.host/--/api/v2/push/send', json=payload)
-        print('[Push] Expo push notification sent:', response.json())
+        response = requests.post('https://exp.host/--/api/v2/push/send', json=payload, timeout=10)
+        logger.info(f'[Push] Expo push notification sent: {response.status_code}')
+        return response.json()
     except Exception as e:
-        print('[Push] Error sending push notification:', e)
+        logger.error(f'[Push] Error sending push notification: {e}')
+
+def check_rate_limit(user_id, rate_type, limit):
+    """Check if user has exceeded rate limit"""
+    # Use a simple time-based approach that doesn't require Django ORM
+    import time
+    now = time.time()
+    key = f"{user_id}_{rate_type}"
+    
+    if key not in message_rate_limits:
+        message_rate_limits[key] = []
+    
+    # Remove old entries (older than 1 minute)
+    message_rate_limits[key] = [t for t in message_rate_limits[key] if now - t < 60]
+    
+    # Check if limit exceeded
+    if len(message_rate_limits[key]) >= limit:
+        return False
+    
+    # Add current timestamp
+    message_rate_limits[key].append(now)
+    return True
 
 class NotificationConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope["user"]
-        print(f"User authenticated: {user.is_authenticated}")
+        logger.info(f"User authenticated: {user.is_authenticated}")
         
         if user.is_authenticated:
             self.group_name = f"user_{user.id}"
@@ -36,10 +69,10 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 self.group_name,
                 self.channel_name
             )
-            print(f"Successfully connected user {user.id} to group {self.group_name}")
+            logger.info(f"Successfully connected user {user.id} to group {self.group_name}")
             await self.accept()
         else:
-            print("User not authenticated, closing connection")
+            logger.warning("User not authenticated, closing connection")
             await self.close()
 
     async def disconnect(self, close_code):
@@ -52,8 +85,9 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def notification_message(self, event):
         message = event["message"]
-        print(f"WebSocket received message: {message}")
+        logger.info(f"WebSocket received message: {message}")
         await self.send(text_data=json.dumps({
+            "type": "notification",
             "message": message
         }))
 
@@ -62,65 +96,230 @@ class ChatConsumer(AsyncWebsocketConsumer):
         self.match_id = self.scope['url_route']['kwargs']['match_id']
         self.room_group_name = f'chat_{self.match_id}'
         user = self.scope["user"]
-        print(f"WS connect: user={user} (id={getattr(user, 'id', None)}) match_id={self.match_id}")
+        
+        logger.info(f"WS connect: user={user} (id={getattr(user, 'id', None)}) match_id={self.match_id}")
+        
         if not user.is_authenticated:
-            print("WS connect: user not authenticated, closing")
+            logger.warning("WS connect: user not authenticated, closing")
             await self.close()
             return
+            
         try:
             match = await database_sync_to_async(Match.objects.get)(id=self.match_id, is_unlocked=True)
-            print(f"WS connect: match found: id={match.id}, user1_id={match.user1_id}, user2_id={match.user2_id}, is_unlocked={match.is_unlocked}")
-            # Optionally, fetch usernames if needed for deeper debugging
-            # user1_username = await database_sync_to_async(lambda: match.user1.username)()
-            # user2_username = await database_sync_to_async(lambda: match.user2.username)()
-            # print(f"WS connect: user1={user1_username}, user2={user2_username}")
+            logger.info(f"WS connect: match found: id={match.id}, user1_id={match.user1_id}, user2_id={match.user2_id}, is_unlocked={match.is_unlocked}")
+            
             if user.id == match.user1_id:
                 chat_partner_id = match.user2_id
             elif user.id == match.user2_id:
                 chat_partner_id = match.user1_id
             else:
-                print("WS connect: user not in match, closing")
+                logger.warning("WS connect: user not in match, closing")
                 await self.close()
                 return
+                
             self.chat_partner_id = chat_partner_id
+            self.user_id = user.id
+            
         except Match.DoesNotExist:
-            print(f"WS connect: match with id={self.match_id} and is_unlocked=True does not exist, closing")
+            logger.warning(f"WS connect: match with id={self.match_id} and is_unlocked=True does not exist, closing")
             await self.close()
             return
+            
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
+        
         # Presence: Mark user as online
         online_users.add(user.id)
-        print(f"[Presence] User {user.username} (id={user.id}) is now ONLINE. Online users: {online_users}")
+        logger.info(f"[Presence] User {user.username} (id={user.id}) is now ONLINE. Online users: {online_users}")
+        
+        # Notify other users in the chat that this user is online
+        await self.channel_layer.group_send(
+            self.room_group_name,
+            {
+                'type': 'user_status',
+                'user_id': user.id,
+                'status': 'online'
+            }
+        )
+        
         await self.accept()
 
     async def disconnect(self, close_code):
         if hasattr(self, 'room_group_name'):
             await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+            
         # Presence: Mark user as offline
         user = self.scope["user"]
         if user.is_authenticated and user.id in online_users:
             online_users.discard(user.id)
-            print(f"[Presence] User {user.username} (id={user.id}) is now OFFLINE. Online users: {online_users}")
+            logger.info(f"[Presence] User {user.username} (id={user.id}) is now OFFLINE. Online users: {online_users}")
+            
+            # Notify other users in the chat that this user is offline
+            if hasattr(self, 'room_group_name'):
+                await self.channel_layer.group_send(
+                    self.room_group_name,
+                    {
+                        'type': 'user_status',
+                        'user_id': user.id,
+                        'status': 'offline'
+                    }
+                )
 
     async def receive(self, text_data):
         user = self.scope["user"]
         data = json.loads(text_data)
-        print(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
+        logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
         
         # Handle typing event
         if data.get('type') == 'typing':
+            if not check_rate_limit(user.id, 'typing', 60):
+                logger.warning(f"Rate limit exceeded for typing events: user {user.id}")
+                return
+                
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
                     'type': 'typing',
-                    'user': user.id
+                    'user_id': user.id,
+                    'is_typing': data.get('is_typing', True)
                 }
             )
             return
             
         # Handle read event
         if data.get('type') == 'read':
+            await self.mark_messages_as_read()
+            return
+            
+        # Handle chat message
+        if data.get('message'):
+            if not check_rate_limit(user.id, 'messages', 30):
+                logger.warning(f"Rate limit exceeded for messages: user {user.id}")
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': 'Rate limit exceeded. Please wait before sending more messages.'
+                }))
+                return
+                
+            await self.handle_chat_message(data['message'])
+
+    async def handle_chat_message(self, message_text):
+        """Handle incoming chat message"""
+        user = self.scope["user"]
+        
+        try:
+            logger.info(f"[WebSocket] Handling chat message from {user.username} to {self.chat_partner_id}")
+            logger.info(f"[WebSocket] Match ID: {self.match_id}, Message: {message_text}")
+            
+            # Verify match exists and is unlocked
+            from matching.models import ChatMessage, Match
+            from users.models import CustomUser
+            
+            # Wrap all ORM operations with database_sync_to_async
+            @database_sync_to_async
+            def get_match():
+                return Match.objects.get(id=self.match_id)
+            
+            @database_sync_to_async
+            def get_receiver():
+                return CustomUser.objects.get(id=self.chat_partner_id)
+            
+            @database_sync_to_async
+            def create_message():
+                return ChatMessage.objects.create(
+                    sender=user,
+                    receiver_id=self.chat_partner_id,
+                    message=message_text,
+                    match_id=self.match_id,
+                    status='sent'
+                )
+            
+            @database_sync_to_async
+            def get_saved_message(message_id):
+                return ChatMessage.objects.get(id=message_id)
+            
+            @database_sync_to_async
+            def serialize_message(message_obj):
+                """Serialize message for WebSocket broadcast"""
+                return {
+                    'id': message_obj.id,
+                    'sender': message_obj.sender.id,
+                    'receiver': message_obj.receiver.id,
+                    'message': message_obj.message,
+                    'timestamp': message_obj.timestamp.isoformat(),
+                    'status': message_obj.status,
+                    'match_id': message_obj.match_id
+                }
+            
+            # Get match
+            match = await get_match()
+            logger.info(f"[WebSocket] Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
+            
+            if not match.is_unlocked:
+                logger.warning(f"[WebSocket] Match {match.id} is not unlocked")
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': 'Match is not unlocked. Please unlock the match first.'
+                }))
+                return
+            
+            # Get receiver
+            receiver = await get_receiver()
+            logger.info(f"[WebSocket] Receiver: {receiver.username}")
+            
+            # Save message to database
+            chat_message = await create_message()
+            logger.info(f"[WebSocket] Message created successfully: ID {chat_message.id}")
+            
+            # Get the saved message with all fields
+            saved_message = await get_saved_message(chat_message.id)
+            
+            # Serialize the message for broadcast
+            message_data = await serialize_message(saved_message)
+            
+            # Broadcast message to all users in the chat
+            await self.channel_layer.group_send(
+                self.room_group_name,
+                {
+                    'type': 'chat_message',
+                    'message': message_data
+                }
+            )
+            
+            logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
+            
+            # Send push notification to chat partner if they're offline
+            if self.chat_partner_id not in online_users:
+                await self.send_push_notification(saved_message)
+                
+        except Match.DoesNotExist:
+            logger.error(f"[WebSocket] Match {self.match_id} not found")
+            await self.send(text_data=json.dumps({
+                'type': 'error',
+                'message': 'Match not found.'
+            }))
+        except CustomUser.DoesNotExist:
+            logger.error(f"[WebSocket] Receiver {self.chat_partner_id} not found")
+            await self.send(text_data=json.dumps({
+                'type': 'error',
+                'message': 'Receiver not found.'
+            }))
+        except Exception as e:
+            logger.error(f"[WebSocket] Error handling chat message: {e}")
+            logger.error(f"[WebSocket] Error type: {type(e)}")
+            import traceback
+            logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
+            await self.send(text_data=json.dumps({
+                'type': 'error',
+                'message': f'Failed to send message: {str(e)}'
+            }))
+
+    async def mark_messages_as_read(self):
+        """Mark messages as read"""
+        user = self.scope["user"]
+        
+        try:
             from matching.models import ChatMessage
+            
             # Mark all unseen messages from chat partner to user as read
             updated = await database_sync_to_async(ChatMessage.objects.filter(
                 sender_id=self.chat_partner_id,
@@ -128,18 +327,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 match_id=self.match_id,
                 is_read=False
             ).update)(is_read=True, status='read')
-            # Optionally broadcast read status
-            # Also update all messages sent to this user as 'read'
-            read_msgs = await database_sync_to_async(list)(ChatMessage.objects.filter(
+            
+            # Get all messages that were just marked as read
+            read_messages = await database_sync_to_async(list)(ChatMessage.objects.filter(
                 sender_id=self.chat_partner_id,
                 receiver=user,
                 match_id=self.match_id,
-                status__in=['sent', 'delivered']
-            ))
-            for msg in read_msgs:
-                msg.status = 'read'
-                await database_sync_to_async(msg.save)()
-                # Broadcast status update to sender
+                status='read'
+            ).order_by('-timestamp')[:10])  # Limit to recent messages
+            
+            # Broadcast read status updates
+            for msg in read_messages:
                 await self.channel_layer.group_send(
                     self.room_group_name,
                     {
@@ -148,95 +346,63 @@ class ChatConsumer(AsyncWebsocketConsumer):
                         'status': 'read'
                     }
                 )
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    'type': 'read',
-                    'user': user.id,
-                    'count': updated
-                }
-            )
-            return
-            
-        # Check match and unlock again before sending
+                
+        except Exception as e:
+            logger.error(f"Error marking messages as read: {e}")
+
+    async def send_push_notification(self, message):
+        """Send push notification to offline user"""
         try:
-            match = await database_sync_to_async(Match.objects.get)(id=self.match_id, is_unlocked=True)
-            if user.id not in [match.user1_id, match.user2_id]:
-                return
-        except Match.DoesNotExist:
-            return
+            # Get chat partner's push token
+            chat_partner = await database_sync_to_async(CustomUser.objects.get)(id=self.chat_partner_id)
             
-        # Determine receiver
-        receiver_id = match.user2_id if user.id == match.user1_id else match.user1_id
-        receiver = await database_sync_to_async(CustomUser.objects.get)(id=receiver_id)
-        
-        # Save message (status='sent')
-        from matching.models import ChatMessage
-        msg = await database_sync_to_async(ChatMessage.objects.create)(
-            sender=user,
-            receiver=receiver,
-            message=data['message'],
-            match_id=self.match_id,
-            status='sent'
-        )
-        
-        # Send push notification if receiver is offline
-        if receiver.id not in online_users and receiver.expo_push_token:
-            send_expo_push_notification(
-                receiver.expo_push_token,
-                title=f"New message from {user.username}",
-                body=data['message'],
-                data={"match_id": self.match_id, "sender_id": user.id}
-            )
-        
-        # If receiver is online, mark as delivered and broadcast
-        if receiver.id in online_users:
-            msg.status = 'delivered'
-            await database_sync_to_async(msg.save)()
-            # Broadcast status update to sender
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    'type': 'status_update',
-                    'message_id': msg.id,
-                    'status': 'delivered'
-                }
-            )
-        
-        # Serialize and broadcast
-        from matching.serializers import ChatMessageSerializer
-        serializer = ChatMessageSerializer(msg)
-        await self.channel_layer.group_send(
-            self.room_group_name,
-            {
-                'type': 'chat_message',
-                'message': serializer.data
-            }
-        )
+            if chat_partner.expo_push_token:
+                sender_name = message.sender.username
+                notification_title = f"New message from {sender_name}"
+                notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
+                
+                # Send push notification
+                send_expo_push_notification(
+                    chat_partner.expo_push_token,
+                    notification_title,
+                    notification_body,
+                    {
+                        'type': 'chat_message',
+                        'match_id': self.match_id,
+                        'sender_id': message.sender.id
+                    }
+                )
+                
+        except Exception as e:
+            logger.error(f"Error sending push notification: {e}")
 
     async def chat_message(self, event):
-        print(f"[Channels] chat_message event: {event}")
+        """Handle chat message broadcast"""
         await self.send(text_data=json.dumps({
+            'type': 'chat_message',
             'message': event['message']
         }))
 
     async def typing(self, event):
+        """Handle typing indicator"""
         await self.send(text_data=json.dumps({
             'type': 'typing',
-            'user': event['user']
-        }))
-
-    async def read(self, event):
-        await self.send(text_data=json.dumps({
-            'type': 'read',
-            'user': event['user'],
-            'count': event['count']
+            'user_id': event['user_id'],
+            'is_typing': event['is_typing']
         }))
 
     async def status_update(self, event):
-        # Send status update to client
+        """Handle message status update"""
         await self.send(text_data=json.dumps({
             'type': 'status_update',
             'message_id': event['message_id'],
+            'status': event['status']
+        }))
+
+    async def user_status(self, event):
+        """Handle user online/offline status"""
+        await self.send(text_data=json.dumps({
+            'type': 'user_status',
+            'user_id': event['user_id'],
             'status': event['status']
         }))

@@ -12,7 +12,7 @@ const XpHistoryScreen: React.FC = () => {
   useEffect(() => {
     const fetchXp = async () => {
       try {
-        const res = await api.get('/xp/history/');
+        const res = await api.get('/users/xp/history/');
         setXpHistory(res.data || []);
       } catch {
         setXpHistory([]);

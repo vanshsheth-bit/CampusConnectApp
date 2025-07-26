@@ -59,48 +59,111 @@ class SendMessageView(APIView):
         media = request.FILES.get('media')
         media_type = request.data.get('media_type')
 
+        print(f"[DEBUG] SendMessageView - Sender: {sender.username}, Receiver ID: {receiver_id}")
+        print(f"[DEBUG] Message: {message}, Media: {media}")
+
         if not receiver_id or (not message and not media):
+            print("[DEBUG] Missing required fields")
             return Response({'error': 'receiver_id and message or media are required.'}, status=400)
 
         try:
             receiver = User.objects.get(id=receiver_id)
+            print(f"[DEBUG] Receiver found: {receiver.username}")
         except User.DoesNotExist:
+            print("[DEBUG] Receiver not found")
             return Response({'error': 'Receiver not found.'}, status=404)
 
+        # Check if users are blocked
         is_blocked_by_me = Block.objects.filter(blocker=sender, blocked=receiver).exists()
         has_blocked_me = Block.objects.filter(blocker=receiver, blocked=sender).exists()
+        print(f"[DEBUG] Block status - Blocked by me: {is_blocked_by_me}, Has blocked me: {has_blocked_me}")
+        
         if is_blocked_by_me or has_blocked_me:
+            print("[DEBUG] Users are blocked")
             return Response({
                 'detail': 'You cannot chat with this user.',
                 'is_blocked_by_me': is_blocked_by_me,
                 'has_blocked_me': has_blocked_me
             }, status=403)
 
-        # ✅ Enforce unlock rule
-        is_paid = PaymentUnlock.objects.filter(user=sender, target_user=receiver).exists()
-        is_xp = XPUnlock.objects.filter(user=sender, target_user=receiver).exists()
-
-        # You can optionally also check if `match.is_unlocked` is True (from Match model)
+        # Check if there's a match between users
         try:
-            user_ids = sorted([sender.id, receiver.id])
+            user_ids = sorted([sender.id, int(receiver_id)])
+            print(f"[DEBUG] Looking for match between users: {user_ids}")
+            
+            # First try to find any match
             match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+            print(f"[DEBUG] Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
+            
+            # If match exists but is not unlocked, try to unlock it
+            if not match.is_unlocked:
+                print("[DEBUG] Match exists but is not unlocked, attempting to unlock...")
+                
+                # Check for payment unlock
+                from payments.models import PaymentUnlock
+                payment_unlock = PaymentUnlock.objects.filter(match=match).first()
+                if payment_unlock:
+                    print("[DEBUG] Payment unlock found, unlocking match")
+                    match.is_unlocked = True
+                    match.save()
+                else:
+                    # Check for XP unlock
+                    from xp.models import XPUnlock
+                    xp_unlock = XPUnlock.objects.filter(match=match).first()
+                    if xp_unlock:
+                        print("[DEBUG] XP unlock found, unlocking match")
+                        match.is_unlocked = True
+                        match.save()
+                    else:
+                        print("[DEBUG] No unlock found, match remains locked")
+                        return Response({'error': 'Match is not unlocked. Please unlock the match first.'}, status=403)
+            
         except Match.DoesNotExist:
-            return Response({'error': 'Match not found.'}, status=404)
+            print("[DEBUG] No match found between users")
+            return Response({'error': 'No match found between users.'}, status=403)
+        except ValueError:
+            print("[DEBUG] Invalid receiver_id format")
+            return Response({'error': 'Invalid receiver ID format.'}, status=400)
 
-        if not (is_paid or is_xp or match.is_unlocked):
-            return Response({'error': 'Chat is locked. Unlock with XP or Payment.'}, status=403)
+        # Create the message
+        try:
+            chat_message = ChatMessage.objects.create(
+                sender=sender,
+                receiver=receiver,
+                message=message,
+                match_id=match.id,
+                media=media,
+                media_type=media_type,
+                status='sent'
+            )
+            print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
+        except Exception as e:
+            print(f"[DEBUG] Error creating message: {e}")
+            return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
 
-        # ✅ Create message
-        chat_message = ChatMessage.objects.create(
-            sender=sender,
-            receiver=receiver,
-            message=message,
-            match_id=match.id,
-            media=media if media else None,
-            media_type=media_type if media else None
-        )
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
+        print("[DEBUG] Message sent successfully")
         return Response(serializer.data, status=201)
+
+
+class MarkMessageDeliveredView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        message_id = request.data.get('message_id')
+
+        if not message_id:
+            return Response({'error': 'message_id is required.'}, status=400)
+
+        try:
+            message = ChatMessage.objects.get(id=message_id, receiver=user)
+            message.status = 'delivered'
+            message.save()
+            return Response({'status': 'delivered'}, status=200)
+        except ChatMessage.DoesNotExist:
+            return Response({'error': 'Message not found.'}, status=404)
 
 
 @api_view(['POST'])
@@ -108,15 +171,18 @@ class SendMessageView(APIView):
 def clear_chat(request):
     user = request.user
     match_id = request.data.get('match_id')
+
     if not match_id:
         return Response({'error': 'match_id is required.'}, status=400)
-    # Only allow clearing chat for matches the user is part of
-    from matching.models import Match, ChatMessage
+
     try:
-        match = Match.objects.get(id=match_id)
-        if match.user1 != user and match.user2 != user:
-            return Response({'error': 'Not authorized.'}, status=403)
+        # Verify user is part of the match
+        match = Match.objects.get(id=match_id, is_unlocked=True)
+        if user.id not in [match.user1_id, match.user2_id]:
+            return Response({'error': 'You are not part of this match.'}, status=403)
+
+        # Delete all messages in the match
+        deleted_count = ChatMessage.objects.filter(match_id=match_id).delete()[0]
+        return Response({'message': f'{deleted_count} messages deleted.'}, status=200)
     except Match.DoesNotExist:
         return Response({'error': 'Match not found.'}, status=404)
-    ChatMessage.objects.filter(match_id=match_id).delete()
-    return Response({'success': True})

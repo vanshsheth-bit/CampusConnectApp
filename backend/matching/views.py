@@ -6,6 +6,7 @@ from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from users.models import CustomUser
 import random
+import os
 from users.models import CustomUser, Block  # Import Block from users.models
 from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou
 # SwipeHistory and Match are Django models and have a default manager 'objects'
@@ -31,6 +32,7 @@ def build_absolute_url(relative_url):
         return None
     if relative_url.startswith('http'):
         return relative_url
+    # Use local IP for development
     return f"http://192.168.1.16:8000{relative_url}"
 
 
@@ -874,9 +876,7 @@ class HalfRevealHintView(APIView):
             return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
         if user.id == target_user.id:
             return Response({'error': 'You cannot half-reveal yourself.'}, status=status.HTTP_400_BAD_REQUEST)
-        # Check if hint is unlocked
-        if not UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
-            return Response({'error': 'You must unlock a hint first.'}, status=status.HTTP_403_FORBIDDEN)
+        # Removed hint unlock requirement - users can choose either option
         # Prepare half reveal data
         initial = target_user.username[0].upper() if target_user.username else ''
         blurred_photo_url = target_user.blurred_profile_photo.url if target_user.blurred_profile_photo else None
