@@ -1,0 +1,43 @@
+# Python/Django
+*.pyc
+__pycache__/
+db.sqlite3
+.env
+.env.*
+*.log
+
+# Django media/static
+/media/
+media/
+staticfiles/
+static/
+
+# Node/React Native/Expo
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.expo/
+.expo-shared/
+*.expo
+*.DS_Store
+
+# VSCode
+.vscode/
+
+# Mac/Windows system files
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+/dist/
+build/
+*.apk
+*.aab
+
+# Test/coverage
+coverage/
+*.cover
+*.py,cover
+.hypothesis/
+.pytest_cache/
