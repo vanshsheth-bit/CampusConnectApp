@@ -44,24 +44,16 @@ DATABASES = {
     }
 }
 
-# Channel layers - Use Redis if available, fallback to in-memory
-REDIS_URL = os.environ.get('REDIS_URL')
-if REDIS_URL:
-    CHANNEL_LAYERS = {
-        'default': {
-            'BACKEND': 'channels_redis.core.RedisChannelLayer',
-            'CONFIG': {
-                "hosts": [REDIS_URL],
-            },
+# Channel layers - Use Redis for production
+REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            "hosts": [REDIS_URL],
         },
-    }
-else:
-    # Fallback to in-memory (not ideal for production but works)
-    CHANNEL_LAYERS = {
-        'default': {
-            'BACKEND': 'channels.layers.InMemoryChannelLayer'
-        }
-    }
+    },
+}
 
 # Static files
 STATIC_ROOT = BASE_DIR / "staticfiles"
