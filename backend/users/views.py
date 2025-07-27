@@ -155,25 +155,38 @@ def generate_otp():
 class RequestOTPView(APIView):
     def post(self, request):
         email = request.data.get("email")
+        print(f"📧 OTP request for email: {email}")
+        
         if not email:
             return Response({"error": "Email required"}, status=400)
         
         try:
             otp = generate_otp()
+            print(f"🔐 Generated OTP: {otp}")
+            
             EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now()})
+            print(f"💾 OTP saved to database for: {email}")
             
             # Send email
+            print(f"📤 Attempting to send email to: {email}")
+            print(f"📤 From email: {settings.DEFAULT_FROM_EMAIL}")
+            print(f"📤 Email backend: {settings.EMAIL_BACKEND}")
+            
             send_mail(
                 "Your CampusConnect OTP", 
                 f"Your verification code is: {otp}\n\nThis code will expire in 10 minutes.",
-                settings.DEFAULT_FROM_EMAIL,  # Use the Gmail address from settings
+                settings.DEFAULT_FROM_EMAIL,
                 [email],
                 fail_silently=False
             )
             
+            print(f"✅ Email sent successfully to: {email}")
             return Response({"message": "OTP sent successfully"}, status=200)
         except Exception as e:
-            print(f"Error sending OTP: {e}")
+            print(f"❌ Error sending OTP: {e}")
+            print(f"❌ Error type: {type(e)}")
+            import traceback
+            print(f"❌ Full traceback: {traceback.format_exc()}")
             return Response({"error": "Failed to send OTP. Please try again."}, status=500)
 
 class VerifyOTPView(APIView):

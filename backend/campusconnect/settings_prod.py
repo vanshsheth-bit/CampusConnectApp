@@ -109,15 +109,19 @@ LOGGING = {
     },
 }
 
-# Email settings (optional - for password reset, etc.)
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # Temporary: prints to console
-# EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # Uncomment when Gmail is set up
-# EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
-# EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-# EMAIL_USE_TLS = True
-# EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-# EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+# Email settings for production
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'your-email@gmail.com')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', 'your-app-password')
 DEFAULT_FROM_EMAIL = 'noreply@campusconnect.com'
+
+# Fallback to console if email not configured
+if not EMAIL_HOST_USER or EMAIL_HOST_USER == 'your-email@gmail.com':
+    print("⚠️ Email not configured, using console backend")
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Razorpay settings
 RAZORPAY_API_KEY = os.environ.get('RAZORPAY_API_KEY', '')
