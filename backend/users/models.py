@@ -244,3 +244,58 @@ class PendingCollegeRequest(models.Model):
     user = models.ForeignKey('CustomUser', on_delete=models.CASCADE)
     timestamp = models.DateTimeField(auto_now_add=True)
     verified = models.BooleanField(default=False)
+
+class CustomCollegeSubmission(models.Model):
+    """
+    Track custom college submissions from users
+    Only add to main College model after 2+ users submit the same college
+    """
+    college_name = models.CharField(max_length=255)
+    submitted_by = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='college_submissions')
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    is_approved = models.BooleanField(default=False)  # True when added to main College model
+    
+    class Meta:
+        unique_together = ['college_name', 'submitted_by']  # Prevent duplicate submissions
+        ordering = ['-submitted_at']
+    
+    def __str__(self):
+        return f"{self.college_name} (submitted by {self.submitted_by.username})"
+    
+    @classmethod
+    def should_add_to_colleges(cls, college_name):
+        """
+        Check if a college should be added to the main College model
+        Returns True if 2+ different users have submitted this college
+        """
+        normalized_name = normalize_college_name(college_name)
+        submissions = cls.objects.filter(
+            college_name__iexact=college_name,
+            is_approved=False
+        ).values('submitted_by').distinct()
+        
+        return submissions.count() >= 2
+    
+    @classmethod
+    def approve_college(cls, college_name):
+        """
+        Add college to main College model and mark submissions as approved
+        """
+        from .models import College
+        
+        # Create the college
+        college, created = College.objects.get_or_create(
+            name=college_name,
+            defaults={'city': 'Mumbai'}
+        )
+        
+        if created:
+            # Mark all submissions as approved
+            cls.objects.filter(
+                college_name__iexact=college_name
+            ).update(is_approved=True)
+            
+            print(f"✅ Added {college_name} to colleges after 2+ submissions")
+            return college
+        
+        return college

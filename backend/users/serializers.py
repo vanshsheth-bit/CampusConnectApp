@@ -122,6 +122,28 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         )
         user.set_password(validated_data['password'])
         user.save()
+        
+        # SMART COLLEGE LOGIC: Track custom college submissions
+        if college_name and not college:
+            from .models import CustomCollegeSubmission
+            try:
+                # Record this submission
+                submission, created = CustomCollegeSubmission.objects.get_or_create(
+                    college_name=college_name,
+                    submitted_by=user,
+                    defaults={'is_approved': False}
+                )
+                
+                if created:
+                    print(f"📝 Recorded college submission: {college_name}")
+                    
+                    # Check if we should add this college to the main list
+                    if CustomCollegeSubmission.should_add_to_colleges(college_name):
+                        CustomCollegeSubmission.approve_college(college_name)
+                        print(f"🎉 Added {college_name} to colleges after 2+ submissions!")
+            except Exception as e:
+                print(f"❌ Error recording college submission: {e}")
+        
         print(f"👤 Created user {user.username} with college: {final_college_name}")
         return user
 
