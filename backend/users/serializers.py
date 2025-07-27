@@ -152,10 +152,14 @@ class PhotoSerializer(serializers.ModelSerializer):
     
     def get_image(self, obj):
         if obj.image:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.image.url)
-            return obj.image.url
+            try:
+                request = self.context.get('request')
+                if request:
+                    return request.build_absolute_uri(obj.image.url)
+                return obj.image.url
+            except:
+                # If image file doesn't exist, return None
+                return None
         return None
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -181,18 +185,26 @@ class UserProfileSerializer(serializers.ModelSerializer):
     
     def get_profile_photo(self, obj):
         if obj.profile_photo:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.profile_photo.url)
-            return obj.profile_photo.url
+            try:
+                request = self.context.get('request')
+                if request:
+                    return request.build_absolute_uri(obj.profile_photo.url)
+                return obj.profile_photo.url
+            except:
+                # If image file doesn't exist, return None
+                return None
         return None
     
     def get_college_id_photo(self, obj):
         if obj.college_id_photo:
-            request = self.context.get('request')
-            if request:
-                return request.build_absolute_uri(obj.college_id_photo.url)
-            return obj.college_id_photo.url
+            try:
+                request = self.context.get('request')
+                if request:
+                    return request.build_absolute_uri(obj.college_id_photo.url)
+                return obj.college_id_photo.url
+            except:
+                # If image file doesn't exist, return None
+                return None
         return None
 
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND

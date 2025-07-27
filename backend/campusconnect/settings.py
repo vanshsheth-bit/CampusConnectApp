@@ -47,6 +47,7 @@ INSTALLED_APPS = [
 
     # Third-party
     'corsheaders',
+    'cloudinary_storage',  # For cloud media storage
 
     # Local apps
     'users',
