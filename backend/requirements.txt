@@ -16,4 +16,5 @@ dj-database-url==2.1.0
 psycopg==3.1.18
 fuzzywuzzy==0.18.0
 cloudinary==1.36.0
-django-cors-headers==4.3.1 
+django-cors-headers==4.3.1
+django-cloudinary-storage==0.3.0 
