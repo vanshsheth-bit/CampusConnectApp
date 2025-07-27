@@ -34,6 +34,7 @@ class RegisterView(APIView):
     """
     FIX 2: Handle both college ID and 'other' string properly
     """
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -166,6 +167,7 @@ def generate_otp():
     return f"{random.randint(100000, 999999)}"
 
 class RequestOTPView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -220,6 +222,7 @@ class RequestOTPView(APIView):
             return Response({"error": "Failed to send OTP. Please try again."}, status=500)
 
 class VerifyOTPView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -792,6 +795,7 @@ class DummyXPPurchaseView(APIView):
         }, status=200)
 
 @api_view(['GET'])
+@permission_classes([AllowAny])
 def college_search(request):
     q = request.GET.get('q', '').strip()
     if not q:
@@ -803,6 +807,7 @@ def college_search(request):
     return Response({'results': results})
 
 class CollegeSearchAPIView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     # Test with: /api/users/colleges/search/?q=shah
     # Should return up to 10 colleges containing "shah" in the name (case-insensitive)
@@ -819,6 +824,7 @@ class CollegeListAPIView(APIView):
     """
     FIX 1: Ensure proper JSON response for colleges
     """
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def get(self, request):
@@ -965,6 +971,7 @@ class GoogleLoginView(APIView):
         }, status=status.HTTP_200_OK)
     
 class ChoicesAPIView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
 
     def get(self, request):
@@ -1128,6 +1135,7 @@ class DeleteAccountView(APIView):
         return Response({"message": f"Account '{username}' and all related data deleted."}, status=status.HTTP_200_OK)
 
 class AppConfigView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def get(self, request):
@@ -1151,6 +1159,7 @@ class AppConfigView(APIView):
         })
 
 class PopulateCollegesView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def post(self, request):
@@ -1190,6 +1199,7 @@ class PopulateCollegesView(APIView):
 
 # Add a simple health check view
 class HealthCheckView(APIView):
+    authentication_classes = []
     permission_classes = [AllowAny]
     
     def get(self, request):
