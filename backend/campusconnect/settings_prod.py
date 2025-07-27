@@ -59,17 +59,17 @@ CSRF_TRUSTED_ORIGINS = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# Database - Use Supabase PostgreSQL (FREE) or fallback to SQLite
+# Database - Use Neon PostgreSQL (FREE forever) or fallback to SQLite
 try:
     import dj_database_url
     DATABASE_URL = os.environ.get('DATABASE_URL')
 
     if DATABASE_URL:
-        # Use Supabase PostgreSQL (FREE forever)
+        # Use Neon PostgreSQL (FREE forever, persistent data)
         DATABASES = {
             'default': dj_database_url.parse(DATABASE_URL)
         }
-        print("✅ Using Supabase PostgreSQL database (FREE forever)")
+        print("✅ Using Neon PostgreSQL database (FREE forever, persistent)")
     else:
         # Fallback to SQLite (development only)
         DATABASES = {
@@ -78,7 +78,7 @@ try:
                 'NAME': BASE_DIR / 'db_prod.sqlite3',
             }
         }
-        print("⚠️ Using SQLite database (development only)")
+        print("⚠️ Using SQLite database (development only - data will be lost on restart)")
 except ImportError:
     # Fallback to SQLite if dj_database_url is not available
     DATABASES = {
@@ -88,7 +88,6 @@ except ImportError:
         }
     }
     print("⚠️ Using SQLite database (dj_database_url not available)")
-
 
 
 # Channel layers - Use Redis for production

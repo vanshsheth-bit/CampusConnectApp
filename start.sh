@@ -18,7 +18,7 @@ export DJANGO_SETTINGS_MODULE=campusconnect.settings_prod
 
 # Check if we're using PostgreSQL
 if [ -n "$DATABASE_URL" ]; then
-    echo "🚀 Using PostgreSQL database"
+    echo "🚀 Using Neon PostgreSQL database (persistent)"
     echo "🔍 DATABASE_URL: ${DATABASE_URL:0:50}..."
     
     # Run safe migration for PostgreSQL
@@ -26,7 +26,7 @@ if [ -n "$DATABASE_URL" ]; then
     python safe_migrate.py
     
 else
-    echo "🚀 Using SQLite database"
+    echo "🚀 Using SQLite database (data will be lost on restart)"
     echo "⚠️ DATABASE_URL is not set!"
     
     # Run safe migration for SQLite
