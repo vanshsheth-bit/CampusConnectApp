@@ -16,8 +16,8 @@ from dotenv import load_dotenv
 # Load environment variables
 load_dotenv()
 
-# Set the Django settings module - use base settings for ASGI
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings')
+# Set the Django settings module - use production settings for ASGI
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_prod')
 
 # Initialize Django BEFORE importing other modules
 django.setup()

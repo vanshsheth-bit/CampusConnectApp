@@ -59,13 +59,26 @@ CSRF_TRUSTED_ORIGINS = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# Database - Use SQLite for now (free), upgrade to PostgreSQL later
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db_prod.sqlite3',
+# Database - Use PostgreSQL if available, fallback to SQLite
+import dj_database_url
+
+DATABASE_URL = os.environ.get('DATABASE_URL')
+
+if DATABASE_URL:
+    # Use PostgreSQL (persistent database)
+    DATABASES = {
+        'default': dj_database_url.parse(DATABASE_URL)
     }
-}
+    print("✅ Using PostgreSQL database")
+else:
+    # Fallback to SQLite (will be wiped on restarts)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db_prod.sqlite3',
+        }
+    }
+    print("⚠️ Using SQLite database (data will be lost on restarts)")
 
 # Channel layers - Use Redis for production
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
