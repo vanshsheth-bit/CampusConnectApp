@@ -83,6 +83,9 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
     path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
+    
+    # Fallback for old API calls
+    path('api/toggle-college-filter/', include('users.urls')),  # Redirect to users app
 ]
 
 # Serve media files in both development and production
