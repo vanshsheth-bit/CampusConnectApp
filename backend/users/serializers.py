@@ -181,6 +181,8 @@ class PhotoSerializer(serializers.ModelSerializer):
                     else:
                         url = obj.image.url
                     print(f"📸 Extra photo URL generated (local): {url}")
+                    print(f"🔍 Original image.url: {obj.image.url}")
+                    print(f"🔍 Request available: {request is not None}")
                     return url
             except Exception as e:
                 print(f"❌ Error generating extra photo URL: {e}")
@@ -238,6 +240,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
                     else:
                         url = instance.profile_photo.url
                     print(f"📸 Profile photo URL generated (local): {url}")
+                    print(f"🔍 Original profile_photo.url: {instance.profile_photo.url}")
+                    print(f"🔍 Request available: {request is not None}")
                     data['profile_photo'] = url
             except Exception as e:
                 print(f"❌ Error generating profile photo URL: {e}")
