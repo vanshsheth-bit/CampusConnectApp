@@ -24,6 +24,16 @@
         "EXPO_PUBLIC_API_BASE_URL": "https://campusconnect-hp1w.onrender.com",
         "EXPO_PUBLIC_WS_URL": "wss://campusconnect-hp1w.onrender.com/ws"
       }
+    },
+    "apk": {
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://campusconnect-hp1w.onrender.com/api",
+        "EXPO_PUBLIC_API_BASE_URL": "https://campusconnect-hp1w.onrender.com",
+        "EXPO_PUBLIC_WS_URL": "wss://campusconnect-hp1w.onrender.com/ws"
+      }
     }
   },
   "submit": {
