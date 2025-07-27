@@ -17,7 +17,15 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
 # Production hosts
-ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS_RAW = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1')
+print(f"DEBUG: ALLOWED_HOSTS environment variable: '{ALLOWED_HOSTS_RAW}'")
+ALLOWED_HOSTS = ALLOWED_HOSTS_RAW.split(',')
+print(f"DEBUG: ALLOWED_HOSTS list: {ALLOWED_HOSTS}")
+
+# Fallback for Render deployment
+if 'campusconnect-hp1w.onrender.com' not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append('campusconnect-hp1w.onrender.com')
+    print(f"DEBUG: Added fallback host. Final ALLOWED_HOSTS: {ALLOWED_HOSTS}")
 
 # Security settings
 SECURE_BROWSER_XSS_FILTER = True
