@@ -252,6 +252,15 @@ export default function SignupScreen() {
       data.append("gender", gender);
       data.append("intent", intent);
       // FIX: Handle college field properly
+      console.log("🏫 Registration - College value:", college);
+      console.log("🏫 Registration - College name:", college_name);
+      
+      if (!college) {
+        Alert.alert("Error", "Please select a college");
+        setLoading(false);
+        return;
+      }
+      
       if (college === "other") {
         // For custom college, don't send college ID
         if (!college_name.trim()) {
@@ -282,7 +291,7 @@ export default function SignupScreen() {
       console.log("🏫 College value:", college);
       console.log("🏫 College name:", college_name);
       console.log("📋 FormData contents:");
-      for (let [key, value] of formData.entries()) {
+      for (let [key, value] of (formData as any).entries()) {
         if (key === 'college_id_photo') {
           console.log(`  ${key}: [FILE: ${value.name}]`);
         } else {

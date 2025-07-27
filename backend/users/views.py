@@ -78,9 +78,13 @@ class RegisterView(APIView):
         serializer_data = request.data.copy()
         
         # Handle college field properly
+        print(f"🏫 College value received: '{college_value}' (type: {type(college_value)})")
+        
         if college_value == "other":
             # For "other", we need college_name from frontend
             college_name = request.data.get("college_name", "").strip()
+            print(f"🏫 College name for 'other': '{college_name}'")
+            
             if not college_name:
                 return Response({"error": "College name is required when selecting 'Other'."}, status=400)
             
@@ -92,10 +96,17 @@ class RegisterView(APIView):
             # For college ID, validate it exists
             try:
                 if college_value:
+                    print(f"🏫 Attempting to find college with ID: {college_value}")
                     college_obj = College.objects.get(id=int(college_value))
                     serializer_data['college'] = college_value
-                    print(f"🏫 Using existing college: {college_obj.name}")
-            except (College.DoesNotExist, ValueError, TypeError):
+                    print(f"🏫 Using existing college: {college_obj.name} (ID: {college_obj.id})")
+                else:
+                    print(f"🏫 No college value provided")
+                    return Response({"error": "College selection is required."}, status=400)
+            except (College.DoesNotExist, ValueError, TypeError) as e:
+                print(f"❌ College validation error: {e}")
+                print(f"❌ College value: {college_value}")
+                print(f"❌ Available colleges: {list(College.objects.values_list('id', 'name'))}")
                 return Response({"error": "Invalid college selection."}, status=400)
         
         # Validate and create user
