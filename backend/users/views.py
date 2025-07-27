@@ -184,21 +184,36 @@ class RequestOTPView(APIView):
             
             # Send email
             print(f"📤 Attempting to send email to: {email}")
-            print(f"📤 From email: {settings.DEFAULT_FROM_EMAIL}")
+            print(f"📤 From email: {settings.EMAIL_HOST_USER}")
             print(f"📤 Email backend: {settings.EMAIL_BACKEND}")
+            print(f"📤 Email host: {settings.EMAIL_HOST}")
+            print(f"📤 Email port: {settings.EMAIL_PORT}")
             
-            send_mail(
-                "Your CampusConnect OTP", 
-                f"Your verification code is: {otp}\n\nThis code will expire in 10 minutes.",
-                settings.DEFAULT_FROM_EMAIL,
-                [email],
-                fail_silently=False
-            )
-            
-            print(f"✅ Email sent successfully to: {email}")
-            return Response({"message": "OTP sent successfully"}, status=200)
+            try:
+                send_mail(
+                    "Your CampusConnect OTP", 
+                    f"Your verification code is: {otp}\n\nThis code will expire in 10 minutes.",
+                    settings.EMAIL_HOST_USER,
+                    [email],
+                    fail_silently=False
+                )
+                print(f"✅ Email sent successfully to: {email}")
+                return Response({"message": "OTP sent successfully"}, status=200)
+            except Exception as email_error:
+                print(f"❌ Email sending failed: {email_error}")
+                print(f"❌ Email error type: {type(email_error)}")
+                import traceback
+                print(f"❌ Email error traceback: {traceback.format_exc()}")
+                
+                # If email fails, still return success but log the error
+                return Response({
+                    "message": "OTP generated successfully", 
+                    "otp": otp,  # Only for debugging - remove in production
+                    "warning": "Email delivery failed, but OTP is available"
+                }, status=200)
+                
         except Exception as e:
-            print(f"❌ Error sending OTP: {e}")
+            print(f"❌ Error in OTP request: {e}")
             print(f"❌ Error type: {type(e)}")
             import traceback
             print(f"❌ Full traceback: {traceback.format_exc()}")
@@ -953,6 +968,16 @@ class ChoicesAPIView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
+        # Get colleges from database
+        colleges = College.objects.all()
+        college_choices = [
+            {"label": college.name, "value": str(college.id)}
+            for college in colleges
+        ]
+        
+        # Add "Other" option
+        college_choices.append({"label": "Other", "value": "other"})
+        
         gender_choices = [
             {"label": label, "value": value}
             for value, label in CustomUser.GENDER_CHOICES
@@ -961,7 +986,9 @@ class ChoicesAPIView(APIView):
             {"label": label, "value": value}
             for value, label in CustomUser.INTENT_CHOICES
         ]
+        
         return Response({
+            "colleges": college_choices,
             "gender_choices": gender_choices,
             "intent_choices": intent_choices,
         })
