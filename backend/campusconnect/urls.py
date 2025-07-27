@@ -59,7 +59,11 @@ if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 else:
-    # Custom media serving for production
-    urlpatterns += [
-        path('media/<path:path>', serve_media_file, name='media_file'),
-    ]
+    # Only serve local media files if Cloudinary is not configured
+    if not hasattr(settings, 'CLOUDINARY_STORAGE') or not settings.CLOUDINARY_STORAGE:
+        # Custom media serving for production (local storage only)
+        urlpatterns += [
+            path('media/<path:path>', serve_media_file, name='media_file'),
+        ]
+    else:
+        print("✅ Cloudinary configured - media files will be served from Cloudinary")

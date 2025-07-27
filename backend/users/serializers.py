@@ -153,13 +153,9 @@ class PhotoSerializer(serializers.ModelSerializer):
     def get_image(self, obj):
         if obj.image:
             try:
-                request = self.context.get('request')
-                if request:
-                    url = request.build_absolute_uri(obj.image.url)
-                    print(f"📸 Extra photo URL generated: {url}")
-                    return url
+                # When Cloudinary is configured, obj.image.url returns the Cloudinary URL directly
                 url = obj.image.url
-                print(f"📸 Extra photo URL (no request): {url}")
+                print(f"📸 Extra photo URL generated: {url}")
                 return url
             except Exception as e:
                 print(f"❌ Error generating extra photo URL: {e}")
@@ -192,13 +188,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def get_profile_photo(self, obj):
         if obj.profile_photo:
             try:
-                request = self.context.get('request')
-                if request:
-                    url = request.build_absolute_uri(obj.profile_photo.url)
-                    print(f"📸 Profile photo URL generated: {url}")
-                    return url
+                # When Cloudinary is configured, obj.profile_photo.url returns the Cloudinary URL directly
                 url = obj.profile_photo.url
-                print(f"📸 Profile photo URL (no request): {url}")
+                print(f"📸 Profile photo URL generated: {url}")
                 return url
             except Exception as e:
                 print(f"❌ Error generating profile photo URL: {e}")
@@ -210,13 +202,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def get_college_id_photo(self, obj):
         if obj.college_id_photo:
             try:
-                request = self.context.get('request')
-                if request:
-                    url = request.build_absolute_uri(obj.college_id_photo.url)
-                    print(f"📸 College ID photo URL generated: {url}")
-                    return url
+                # When Cloudinary is configured, obj.college_id_photo.url returns the Cloudinary URL directly
                 url = obj.college_id_photo.url
-                print(f"📸 College ID photo URL (no request): {url}")
+                print(f"📸 College ID photo URL generated: {url}")
                 return url
             except Exception as e:
                 print(f"❌ Error generating college ID photo URL: {e}")
