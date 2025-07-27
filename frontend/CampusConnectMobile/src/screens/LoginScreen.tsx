@@ -141,7 +141,8 @@ export default function LoginScreen() {
     }
 
     // ✅ Check if it's the user's first login
-    const hasLaunchedBefore = await AsyncStorage.getItem("hasLaunchedBefore");
+    const userFirstLoginKey = `user_${user_id}_first_login`;
+    const hasUserLoggedInBefore = await AsyncStorage.getItem(userFirstLoginKey);
 
     Alert.alert(
       "Login Successful",
@@ -150,15 +151,17 @@ export default function LoginScreen() {
         {
           text: "Continue",
           onPress: async () => {
-            if (!hasLaunchedBefore) {
-              // first time login
-              await AsyncStorage.setItem("hasLaunchedBefore", "true");
+            if (!hasUserLoggedInBefore) {
+              // First time login for this user
+              await AsyncStorage.setItem(userFirstLoginKey, "true");
+              console.log("🎯 First-time user - navigating to Profile");
               navigation.reset({
                 index: 0,
                 routes: [{ name: "Profile" }],
               });
             } else {
-              // returning user
+              // Returning user
+              console.log("🎯 Returning user - navigating to Tabs");
               navigation.reset({
                 index: 0,
                 routes: [{ name: "Tabs" }],

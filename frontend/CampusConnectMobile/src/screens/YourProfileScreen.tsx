@@ -224,8 +224,33 @@ export default function YourProfileScreen() {
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      Alert.alert('Success', 'Profile updated successfully.');
-      await fetchProfile();
+      
+      // Check if this is the first time user completing profile
+      const userFirstLoginKey = `user_${profile?.id}_first_login`;
+      const hasUserLoggedInBefore = await AsyncStorage.getItem(userFirstLoginKey);
+      
+      if (!hasUserLoggedInBefore) {
+        // First time user - navigate to Swipe screen after profile completion
+        Alert.alert(
+          'Profile Complete! 🎉', 
+          'Your profile has been saved successfully. Ready to start swiping?',
+          [
+            {
+              text: 'Start Swiping',
+              onPress: () => {
+                navigation.reset({
+                  index: 0,
+                  routes: [{ name: 'Tabs' }],
+                });
+              },
+            },
+          ]
+        );
+      } else {
+        // Returning user - just show success message
+        Alert.alert('Success', 'Profile updated successfully.');
+        await fetchProfile();
+      }
     } catch (err) {
       console.error('Profile update error:', err);
       Alert.alert('Error', 'Something went wrong.');
@@ -460,6 +485,35 @@ export default function YourProfileScreen() {
             )}
           </LinearGradient>
         </TouchableOpacity>
+
+        {/* Start Swiping Button for First-Time Users */}
+        {!profile?.id && (
+          <TouchableOpacity 
+            onPress={() => {
+              Alert.alert(
+                'Skip Profile Setup?',
+                'You can always edit your profile later. Start swiping now?',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Start Swiping',
+                    onPress: () => {
+                      navigation.reset({
+                        index: 0,
+                        routes: [{ name: 'Tabs' }],
+                      });
+                    },
+                  },
+                ]
+              );
+            }} 
+            style={[stylesRef.saveBtnWrap, { marginTop: 12 }]}
+          >
+            <LinearGradient colors={["#10b981", "#34d399"]} style={stylesRef.saveBtn}>
+              <Text style={stylesRef.saveBtnText}>Start Swiping</Text>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
