@@ -21,7 +21,7 @@ import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
 import { FlatList } from 'react-native';
 
-const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'ws://192.168.1.16:8000'; // <-- Local WebSocket URL for development
+const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {

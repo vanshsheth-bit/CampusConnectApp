@@ -3,11 +3,11 @@
 import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// Use environment variable or fallback to your computer's IP address
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "http://192.168.1.16:8000/api";
+// Use environment variable or fallback to production backend
+const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://campusconnect-backend-366k.onrender.com/api";
 
 // Export the API base URL (without /api suffix for media files)
-export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "http://192.168.1.16:8000";
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "https://campusconnect-backend-366k.onrender.com";
 
 // Debug logging
 console.log("🔍 API Configuration:");
