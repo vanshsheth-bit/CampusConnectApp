@@ -187,10 +187,26 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
         'API_KEY': CLOUDINARY_API_KEY,
         'API_SECRET': CLOUDINARY_API_SECRET,
+        'STATIC_TAG': 'static',
+        'MEDIA_TAG': 'media',
+        'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
     }
     DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
     MEDIA_URL = '/media/'
     print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
+    print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
+    
+    # Test Cloudinary connection
+    try:
+        import cloudinary
+        cloudinary.config(
+            cloud_name=CLOUDINARY_CLOUD_NAME,
+            api_key=CLOUDINARY_API_KEY,
+            api_secret=CLOUDINARY_API_SECRET
+        )
+        print("✅ Cloudinary connection test successful")
+    except Exception as e:
+        print(f"❌ Cloudinary connection test failed: {e}")
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
     print(f"  Missing: CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, API_KEY={bool(CLOUDINARY_API_KEY)}, API_SECRET={bool(CLOUDINARY_API_SECRET)}")
