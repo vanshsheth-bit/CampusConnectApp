@@ -37,6 +37,26 @@ try:
 except ImportError:
     CLOUDINARY_AVAILABLE = False
 
+def get_relative_time(timestamp):
+    """Convert timestamp to relative time string (e.g., '2 hours ago', 'yesterday')"""
+    now = timezone.now()
+    diff = now - timestamp
+    
+    if diff.days > 0:
+        if diff.days == 1:
+            return "yesterday"
+        elif diff.days < 7:
+            return f"{diff.days} days ago"
+        else:
+            return timestamp.strftime('%b %d')
+    elif diff.seconds >= 3600:
+        hours = diff.seconds // 3600
+        return f"{hours} hour{'s' if hours != 1 else ''} ago"
+    elif diff.seconds >= 60:
+        minutes = diff.seconds // 60
+        return f"{minutes} minute{'s' if minutes != 1 else ''} ago"
+    else:
+        return "just now"
 
 
 class RegisterView(APIView):
@@ -673,6 +693,12 @@ class XPHistoryView(APIView):
                 'amount': entry.amount,
                 'reason': entry.reason,
                 'timestamp': entry.timestamp.strftime('%Y-%m-%d %H:%M:%S'),
+                'timestamp_iso': entry.timestamp.isoformat(),
+                'date': entry.timestamp.strftime('%Y-%m-%d'),
+                'time': entry.timestamp.strftime('%H:%M'),
+                'formatted_date': entry.timestamp.strftime('%b %d, %Y'),
+                'formatted_time': entry.timestamp.strftime('%I:%M %p'),
+                'relative_time': get_relative_time(entry.timestamp),
             }
             for entry in history
         ]
