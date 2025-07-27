@@ -35,7 +35,10 @@ def serve_media_file(request, path):
     print(f"🔍 Request headers: {dict(request.headers)}")
     
     try:
-        file_path = os.path.join(settings.MEDIA_ROOT, path)
+        # Clean the path - remove any file:// prefixes that might come from mobile
+        clean_path = path.replace('file://', '').replace('/data/user/0/com.campusconnect/cache/ImagePicker/', '')
+        
+        file_path = os.path.join(settings.MEDIA_ROOT, clean_path)
         print(f"📂 Full file path: {file_path}")
         print(f"📂 File exists: {os.path.exists(file_path)}")
         
@@ -46,18 +49,22 @@ def serve_media_file(request, path):
             response['Access-Control-Allow-Origin'] = '*'
             response['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
             response['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+            response['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range'
             
             # Set proper content type based on file extension
-            if path.lower().endswith(('.jpg', '.jpeg')):
+            if clean_path.lower().endswith(('.jpg', '.jpeg')):
                 response['Content-Type'] = 'image/jpeg'
-            elif path.lower().endswith('.png'):
+            elif clean_path.lower().endswith('.png'):
                 response['Content-Type'] = 'image/png'
-            elif path.lower().endswith('.gif'):
+            elif clean_path.lower().endswith('.gif'):
                 response['Content-Type'] = 'image/gif'
-            elif path.lower().endswith('.webp'):
+            elif clean_path.lower().endswith('.webp'):
                 response['Content-Type'] = 'image/webp'
             
-            print(f"✅ Serving media file: {path}")
+            # Add cache headers
+            response['Cache-Control'] = 'public, max-age=31536000'
+            
+            print(f"✅ Serving media file: {clean_path}")
             return response
         else:
             print(f"⚠️ Media file not found: {file_path}")
