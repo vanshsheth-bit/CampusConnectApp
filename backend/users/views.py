@@ -854,14 +854,20 @@ class UserProfileView(APIView):
             target_user_id = request.query_params.get('user_id') or request.data.get('user_id')
             if not target_user_id:
                 # fallback: get own profile
-                serializer = UserProfileSerializer(user)
-                return Response(serializer.data, status=status.HTTP_200_OK)
+                serializer = UserProfileSerializer(user, context={'request': request})
+                data = serializer.data
+                print(f"📸 Profile data for user {user.id}:")
+                print(f"  Profile photo: {data.get('profile_photo')}")
+                print(f"  Extra photos count: {len(data.get('extra_photos', []))}")
+                for i, photo in enumerate(data.get('extra_photos', [])):
+                    print(f"    Photo {i+1}: {photo.get('image')}")
+                return Response(data, status=status.HTTP_200_OK)
             target_user = CustomUser.objects.get(id=target_user_id)
             is_blocked_by_me = Block.objects.filter(blocker=user, blocked=target_user).exists()
             has_blocked_me = Block.objects.filter(blocker=target_user, blocked=user).exists()
             if is_blocked_by_me or has_blocked_me:
                 return Response({'detail': 'You cannot view this profile.', 'is_blocked_by_me': is_blocked_by_me, 'has_blocked_me': has_blocked_me}, status=403)
-            serializer = UserProfileSerializer(target_user)
+            serializer = UserProfileSerializer(target_user, context={'request': request})
             data = serializer.data
             data['is_blocked_by_me'] = is_blocked_by_me
             data['has_blocked_me'] = has_blocked_me
@@ -895,7 +901,7 @@ class UserProfileView(APIView):
         if delete_photo_ids:
             Photo.objects.filter(user=user, id__in=delete_photo_ids).delete()
 
-        serializer = UserProfileSerializer(user, data=request.data, partial=True)
+        serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)

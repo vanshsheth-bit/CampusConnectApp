@@ -2,10 +2,13 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.http import FileResponse, Http404
+from django.views.static import serve
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+import os
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -26,6 +29,19 @@ def api_root(request):
         'status': 'running'
     })
 
+def serve_media_file(request, path):
+    """Custom view to serve media files in production"""
+    try:
+        file_path = os.path.join(settings.MEDIA_ROOT, path)
+        if os.path.exists(file_path):
+            return FileResponse(open(file_path, 'rb'))
+        else:
+            print(f"⚠️ Media file not found: {file_path}")
+            raise Http404("File not found")
+    except Exception as e:
+        print(f"❌ Error serving media file {path}: {e}")
+        raise Http404("File not found")
+
 urlpatterns = [
     path('', api_root, name='api_root'),
     path('admin/', admin.site.urls),
@@ -38,10 +54,12 @@ urlpatterns = [
     path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
 ]
 
-# This serves media files (like college ID photos) in dev
+# Serve media files in both development and production
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
 else:
-    # Serve media files in production too
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+    # Custom media serving for production
+    urlpatterns += [
+        path('media/<path:path>', serve_media_file, name='media_file'),
+    ]

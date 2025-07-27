@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import CustomUser, College, Photo, EmailOTP
 from django.contrib.auth.password_validation import validate_password
+from django.conf import settings
 import re
 
 
@@ -143,15 +144,27 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         return user
 
 class PhotoSerializer(serializers.ModelSerializer):
+    image = serializers.SerializerMethodField()
+    
     class Meta:
         model = Photo
         fields = ['id', 'image', 'uploaded_at', 'order']
+    
+    def get_image(self, obj):
+        if obj.image:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.image.url)
+            return obj.image.url
+        return None
 
 class UserProfileSerializer(serializers.ModelSerializer):
     extra_photos = PhotoSerializer(many=True, read_only=True)
     college_name = serializers.CharField(source='college.name', read_only=True)
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
+    profile_photo = serializers.SerializerMethodField()
+    college_id_photo = serializers.SerializerMethodField()
     
     class Meta:
         model = CustomUser
@@ -163,18 +176,24 @@ class UserProfileSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'username', 'email', 'referral_code', 'is_verified', 'college_id_photo']
         extra_kwargs = {
-            'profile_photo': {'required': False},
-            'hobbies': {'required': False},
+            'password': {'write_only': True},
         }
-
-    def update(self, instance, validated_data):
-        if 'profile_photo' in validated_data:
-            instance.profile_photo = validated_data['profile_photo']
-        for field in ['bio', 'hobbies', 'gender', 'intent', 'year', 'branch']:
-            if field in validated_data:
-                setattr(instance, field, validated_data[field])
-        instance.save()
-        return instance
+    
+    def get_profile_photo(self, obj):
+        if obj.profile_photo:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.profile_photo.url)
+            return obj.profile_photo.url
+        return None
+    
+    def get_college_id_photo(self, obj):
+        if obj.college_id_photo:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.college_id_photo.url)
+            return obj.college_id_photo.url
+        return None
 
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND
 class CollegeSerializer(serializers.ModelSerializer):
