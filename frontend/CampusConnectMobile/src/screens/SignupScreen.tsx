@@ -392,7 +392,7 @@ export default function SignupScreen() {
                   value={formData.gender}
                   items={genderItems}
                   setOpen={setGenderOpen}
-                  setValue={(cb) => handleChange("gender", cb(formData.gender))}
+                  setValue={(callback) => handleChange("gender", callback(formData.gender))}
                   setItems={() => {}}
                   placeholder="Select Gender"
                   style={styles.dropdown}
@@ -407,9 +407,9 @@ export default function SignupScreen() {
                   value={formData.intent}
                   items={intentItems}
                   setOpen={setIntentOpen}
-                  setValue={(cb) => handleChange("intent", cb(formData.intent))}
-                  setItems={setIntentItems}
-                  placeholder="Select intent"
+                  setValue={(callback) => handleChange("intent", callback(formData.intent))}
+                  setItems={() => {}}
+                  placeholder="What are you looking for?"
                   style={styles.dropdown}
                   dropDownContainerStyle={styles.dropdownContainer}
                   listMode="SCROLLVIEW"
@@ -422,8 +422,8 @@ export default function SignupScreen() {
                   value={formData.college}
                   items={collegeItems}
                   setOpen={setCollegeOpen}
-                  setValue={(cb) => {
-                    const value = cb(formData.college);
+                  setValue={(callback) => {
+                    const value = callback(formData.college);
                     handleChange("college", value);
                     if (value === "other") {
                       setShowCustomCollege(true);
