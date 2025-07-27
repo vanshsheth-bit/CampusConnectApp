@@ -70,32 +70,65 @@ export default function SignupScreen() {
       setCollegeLoading(true);
       try {
         console.log("🔍 Fetching colleges...");
-        console.log("🔍 API URL:", process.env.EXPO_PUBLIC_API_URL);
+        console.log("🌐 API URL:", process.env.EXPO_PUBLIC_API_URL);
         console.log("🔍 Full URL:", `${process.env.EXPO_PUBLIC_API_URL}/users/colleges/`);
         
         const res = await api.get("/users/colleges/");
-        console.log("✅ Colleges API response:", res.data);
-        console.log("✅ Response length:", res.data.length);
+        console.log("✅ Raw API response:", res);
+        console.log("✅ Response data:", res.data);
+        console.log("✅ Response type:", typeof res.data);
+        console.log("✅ Is array:", Array.isArray(res.data));
         
-        const items = res.data.map((c: any) => ({ label: c.name, value: String(c.id) }));
-        console.log("📋 Mapped items before Other:", items.length);
+        // FIX: Ensure we have valid array data
+        if (!res.data || !Array.isArray(res.data)) {
+          console.error("❌ Invalid response format:", res.data);
+          setCollegeItems([{ label: "Other (Enter your college)", value: "other" }]);
+          return;
+        }
         
-        // Add "Other" option for custom college
-        items.push({ label: "Other (Enter your college)", value: "other" });
-        console.log("📋 Final college items:", items.length);
+        if (res.data.length === 0) {
+          console.warn("⚠️ No colleges returned from API");
+          setCollegeItems([{ label: "Other (Enter your college)", value: "other" }]);
+          return;
+        }
+        
+        // Map colleges to dropdown format
+        const items = res.data.map((college: any) => {
+          // Ensure we have required fields
+          if (!college.id || !college.name) {
+            console.warn("⚠️ Invalid college data:", college);
+            return null;
+          }
+          return { 
+            label: college.name, 
+            value: String(college.id) 
+          };
+        }).filter((item): item is { label: string; value: string } => item !== null); // Remove null entries
+        
+        console.log("📋 Mapped college items:", items.length);
         console.log("📋 Sample items:", items.slice(0, 3));
         
+        // Add "Other" option at the end
+        items.push({ label: "Other (Enter your college)", value: "other" });
+        
+        console.log("📋 Final items count:", items.length);
         setCollegeItems(items);
-        console.log("✅ College items set in state");
+        console.log("✅ College items set successfully");
+        
       } catch (error: any) {
         console.error("❌ Colleges API error:", error);
-        console.error("❌ Error details:", error.response?.data);
+        console.error("❌ Error message:", error.message);
+        console.error("❌ Error response:", error.response?.data);
         console.error("❌ Error status:", error.response?.status);
-        console.error("❌ Error URL:", error.config?.url);
-        setCollegeItems([]);
+        console.error("❌ Error config:", error.config?.url);
+        
+        // Fallback to just "Other" option
+        setCollegeItems([{ label: "Other (Enter your college)", value: "other" }]);
+      } finally {
+        setCollegeLoading(false);
       }
-      setCollegeLoading(false);
     };
+    
     fetchColleges();
   }, []);
 
@@ -218,10 +251,15 @@ export default function SignupScreen() {
       data.append("password", password);
       data.append("gender", gender);
       data.append("intent", intent);
-      if (college && college !== "other") {
-        data.append("college", college);
-      } else if (college === "other" && college_name) {
-        data.append("college_name", college_name);
+      // FIX: Handle college field properly
+      if (college === "other") {
+        // For custom college, don't send college ID
+        data.append('college_name', college_name.trim());
+        console.log("🏫 Sending custom college:", college_name.trim());
+      } else if (college) {
+        // For existing college, send the ID
+        data.append('college', college);
+        console.log("🏫 Sending college ID:", college);
       }
       if (referralCode) data.append("referral_code", referralCode);
       if (year) data.append("year", year);

@@ -31,70 +31,98 @@ from django.contrib.auth.password_validation import validate_password
 
 
 class RegisterView(APIView):
+    """
+    FIX 2: Handle both college ID and 'other' string properly
+    """
     def post(self, request):
         print("🟡 request.data =>", request.data)
-        print("🟡 request.FILES =>", request.FILES)
+        print("🗂️ request.FILES =>", request.FILES)
+        
         email = request.data.get("email")
         gender = request.data.get("gender")
-        referral_code = request.data.get("referral_code")  # Accept optional referral_code
-
+        college_value = request.data.get("college")  # Can be ID or "other"
+        referral_code = request.data.get("referral_code")
+        
+        # Validate OTP
         email_otp = EmailOTP.objects.filter(email=email).first()
         if not email_otp:
             return Response({"error": "OTP not requested or expired. Please verify your email first."}, status=400)
-
         if not email_otp.is_verified:
             return Response({"error": "Email not verified. Please complete OTP verification."}, status=400)
-
-
-        # 🟡 Init flags
+        
+        # Initialize flags
         gender_conflict = False
         domain_unverified = False
         id_missing = False
-
-        # ✅ 1. Check gender conflict
+        
+        # Check gender conflict
         existing_users = CustomUser.objects.filter(email=email)
         if existing_users.exists():
             existing_gender = existing_users.first().gender
             if existing_gender != gender:
                 gender_conflict = True
-
-        # ✅ 2. Check email domain
+        
+        # Check email domain
         if '@' not in email:
             domain_unverified = True
         else:
             domain = email.split('@')[1]
             if domain not in settings.ALLOWED_COLLEGE_DOMAINS:
                 domain_unverified = True
-
-        # ✅ 3. Check ID photo
+        
+        # Check ID photo
         if 'college_id_photo' not in request.FILES:
             id_missing = True
-
-        # ✅ 4. Proceed with registration
-        serializer = UserRegisterSerializer(data=request.data)
+        
+        # FIX: Prepare data for serializer
+        serializer_data = request.data.copy()
+        
+        # Handle college field properly
+        if college_value == "other":
+            # For "other", we need college_name from frontend
+            college_name = request.data.get("college_name", "").strip()
+            if not college_name:
+                return Response({"error": "College name is required when selecting 'Other'."}, status=400)
+            
+            # Remove college ID, keep college_name
+            serializer_data.pop('college', None)
+            serializer_data['college_name'] = college_name
+            print(f"🏫 Using custom college: {college_name}")
+        else:
+            # For college ID, validate it exists
+            try:
+                if college_value:
+                    college_obj = College.objects.get(id=int(college_value))
+                    serializer_data['college'] = college_value
+                    print(f"🏫 Using existing college: {college_obj.name}")
+            except (College.DoesNotExist, ValueError, TypeError):
+                return Response({"error": "Invalid college selection."}, status=400)
+        
+        # Validate and create user
+        serializer = UserRegisterSerializer(data=serializer_data)
         if serializer.is_valid():
             user = serializer.save()
+            
+            # Set flags
             user.gender_conflict_flag = gender_conflict
             user.domain_not_verified = domain_unverified
             user.id_missing = id_missing
-
-            # ✅ 5. Auto-verify clean users
+            
+            # Auto-verify trusted users
             trusted_domain = domain in settings.TRUSTED_EMAIL_DOMAINS if '@' in email else False
             if not gender_conflict and not domain_unverified and not id_missing and trusted_domain:
                 user.is_verified = True
             else:
                 user.is_verified = False
-
-            # --- Referral logic ---
+            
+            # Handle referral
             if referral_code:
                 try:
                     referrer = CustomUser.objects.get(referral_code=referral_code)
-                    # Set referred_by
                     user.referred_by = referrer
-                    # Add XP
                     referrer.xp += 5
                     user.xp += 3
-                    # Track referral in referrer's xp_data
+                    
                     xp_data = referrer.get_xp_data()
                     referred_users = xp_data.get('referred_users', [])
                     if user.username not in referred_users:
@@ -103,9 +131,10 @@ class RegisterView(APIView):
                     referrer.set_xp_data(xp_data)
                     referrer.save()
                 except CustomUser.DoesNotExist:
-                    pass  # Ignore invalid code
+                    pass
+            
             user.save()
-
+            
             return Response({
                 "message": "Registered successfully.",
                 "flags": {
@@ -115,7 +144,8 @@ class RegisterView(APIView):
                     "is_verified": user.is_verified
                 }
             }, status=status.HTTP_201_CREATED)
-
+        
+        print("❌ Serializer errors:", serializer.errors)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -740,10 +770,27 @@ class CollegeSearchAPIView(APIView):
             {"id": c.id, "name": c.name} for c in colleges
         ])
 
-class CollegeListAPIView(ListAPIView):
-    queryset = College.objects.all().order_by('name')
-    serializer_class = CollegeSerializer
-    permission_classes = [AllowAny]  # Allow access without authentication
+class CollegeListAPIView(APIView):
+    """
+    FIX 1: Ensure proper JSON response for colleges
+    """
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        try:
+            colleges = College.objects.all().order_by('name')
+            college_data = [
+                {
+                    'id': college.id,
+                    'name': college.name
+                }
+                for college in colleges
+            ]
+            print(f"🎓 Returning {len(college_data)} colleges")
+            return Response(college_data, status=200)
+        except Exception as e:
+            print(f"❌ College API error: {e}")
+            return Response([], status=200)  # Return empty array on error
 
 class UserProfileView(APIView):
     authentication_classes = [TokenAuthentication]

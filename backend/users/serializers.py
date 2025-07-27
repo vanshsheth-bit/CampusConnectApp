@@ -51,8 +51,24 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
         college = data.get('college')
         college_name = data.get('college_name', '').strip()
+        
+        # FIX: Proper validation for college selection
         if not college and not college_name:
             raise serializers.ValidationError('Please select a college or enter a new one.')
+        
+        # If college ID is provided, validate it
+        if college:
+            try:
+                # Handle both string and int IDs
+                college_id_int = int(college)
+                if not College.objects.filter(id=college_id_int).exists():
+                    raise serializers.ValidationError("Selected college does not exist.")
+            except (ValueError, TypeError):
+                raise serializers.ValidationError("Invalid college selection.")
+        
+        # If custom college name provided, validate it's not empty
+        if college_name and len(college_name.strip()) < 2:
+            raise serializers.ValidationError("College name must be at least 2 characters long.")
         
         return data
 
@@ -62,16 +78,35 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         year = validated_data.pop('year', None)
         branch = validated_data.pop('branch', None)
 
-        # Try to match normalized college name
-        if not college and college_name:
+        final_college_name = ""
+        
+        # FIX: Handle college creation properly
+        # Case 1: College ID provided (existing college)
+        if college:
+            try:
+                college_id_int = int(college)
+                college_obj = College.objects.get(id=college_id_int)
+                final_college_name = college_obj.name
+                print(f"✅ Using existing college: {final_college_name}")
+            except (College.DoesNotExist, ValueError, TypeError):
+                raise serializers.ValidationError("Invalid college selection.")
+        
+        # Case 2: Custom college name provided
+        elif college_name:
+            # Check if a similar college already exists
+            existing_colleges = College.objects.all()
             normalized_input = normalize_college_name(college_name)
-            matched = None
-            for existing_college in College.objects.all():
+            
+            # Look for existing match
+            for existing_college in existing_colleges:
                 if normalize_college_name(existing_college.name) == normalized_input:
-                    matched = existing_college
+                    final_college_name = existing_college.name
+                    print(f"✅ Found similar existing college: {final_college_name}")
                     break
-            if matched:
-                college = matched
+            else:
+                # Use the custom name as provided
+                final_college_name = college_name
+                print(f"✅ Using custom college name: {final_college_name}")
 
         user = CustomUser(
             username=validated_data['username'],
@@ -79,7 +114,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             gender=validated_data['gender'],
             intent=validated_data['intent'],
             college=college,
-            college_name=college.name if college else college_name,
+            college_name=final_college_name,
             college_id_photo=validated_data.get('college_id_photo'),
             year=year,
             branch=branch,
@@ -87,6 +122,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         )
         user.set_password(validated_data['password'])
         user.save()
+        print(f"👤 Created user {user.username} with college: {final_college_name}")
         return user
 
 class PhotoSerializer(serializers.ModelSerializer):
