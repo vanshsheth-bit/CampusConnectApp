@@ -31,10 +31,34 @@ def api_root(request):
 
 def serve_media_file(request, path):
     """Custom view to serve media files in production"""
+    print(f"📁 Media file request: {path}")
+    print(f"🔍 Request headers: {dict(request.headers)}")
+    
     try:
         file_path = os.path.join(settings.MEDIA_ROOT, path)
+        print(f"📂 Full file path: {file_path}")
+        print(f"📂 File exists: {os.path.exists(file_path)}")
+        
         if os.path.exists(file_path):
-            return FileResponse(open(file_path, 'rb'))
+            response = FileResponse(open(file_path, 'rb'))
+            
+            # Add CORS headers for frontend access
+            response['Access-Control-Allow-Origin'] = '*'
+            response['Access-Control-Allow-Methods'] = 'GET, OPTIONS'
+            response['Access-Control-Allow-Headers'] = 'Content-Type, Authorization'
+            
+            # Set proper content type based on file extension
+            if path.lower().endswith(('.jpg', '.jpeg')):
+                response['Content-Type'] = 'image/jpeg'
+            elif path.lower().endswith('.png'):
+                response['Content-Type'] = 'image/png'
+            elif path.lower().endswith('.gif'):
+                response['Content-Type'] = 'image/gif'
+            elif path.lower().endswith('.webp'):
+                response['Content-Type'] = 'image/webp'
+            
+            print(f"✅ Serving media file: {path}")
+            return response
         else:
             print(f"⚠️ Media file not found: {file_path}")
             raise Http404("File not found")
