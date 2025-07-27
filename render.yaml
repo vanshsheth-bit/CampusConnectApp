@@ -11,7 +11,7 @@ services:
       - key: DEBUG
         value: False
       - key: ALLOWED_HOSTS
-        value: campusconnect-backend.onrender.com
+        value: campusconnect-hp1w.onrender.com
       - key: PYTHON_VERSION
         value: 3.11.7
       - key: PYTHON_VERSION_OVERRIDE
