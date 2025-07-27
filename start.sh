@@ -40,10 +40,10 @@ python manage.py collectstatic --noinput
 
 # Migrate existing images to Cloudinary if configured
 if [ -n "$CLOUD_NAME" ] && [ -n "$API_KEY" ] && [ -n "$API_SECRET" ]; then
-    echo "🔄 Migrating existing images to Cloudinary..."
-    python migrate_to_cloudinary.py
+    echo "🧹 Cleaning up broken image references..."
+    python clear_broken_images.py
 else
-    echo "⚠️ Cloudinary not configured, skipping image migration"
+    echo "⚠️ Cloudinary not configured, skipping image cleanup"
 fi
 
 # Start the server
