@@ -6,9 +6,57 @@ from django.utils import timezone
 from PIL import Image, ImageFilter
 from io import BytesIO
 from django.core.files.base import ContentFile
-from cloudinary.models import CloudinaryField
-import cloudinary
-import cloudinary.uploader
+from django.conf import settings
+
+# Conditionally import CloudinaryField based on settings
+try:
+    from cloudinary.models import CloudinaryField
+    import cloudinary
+    import cloudinary.uploader
+    CLOUDINARY_AVAILABLE = hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE is not None
+except ImportError:
+    CLOUDINARY_AVAILABLE = False
+
+# Define field types based on Cloudinary availability
+if CLOUDINARY_AVAILABLE:
+    ProfilePhotoField = lambda: CloudinaryField(
+        'profile_photos',
+        blank=True,
+        null=True,
+        folder='profile_photos',
+        transformation={
+            'width': 500,
+            'height': 500,
+            'crop': 'fill',
+            'quality': 'auto:good'
+        }
+    )
+    CollegeIdPhotoField = lambda: CloudinaryField(
+        'college_id_photos',
+        blank=True,
+        null=True,
+        folder='college_id_photos',
+        transformation={
+            'width': 800,
+            'height': 600,
+            'crop': 'fit',
+            'quality': 'auto:good'
+        }
+    )
+    ExtraPhotoField = lambda: CloudinaryField(
+        'extra_photos',
+        folder='extra_photos',
+        transformation={
+            'width': 800,
+            'height': 800,
+            'crop': 'fill',
+            'quality': 'auto:good'
+        }
+    )
+else:
+    ProfilePhotoField = lambda: models.ImageField(upload_to='profile_photos/', null=True, blank=True)
+    CollegeIdPhotoField = lambda: models.ImageField(upload_to='college_ids/', null=True, blank=True)
+    ExtraPhotoField = lambda: models.ImageField(upload_to='extra_photos/')
 
 class CustomUser(AbstractUser):
     GENDER_CHOICES = [
@@ -27,19 +75,8 @@ class CustomUser(AbstractUser):
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
     intent = models.CharField(max_length=10, choices=INTENT_CHOICES)
     
-    # Use CloudinaryField instead of ImageField for better Cloudinary integration
-    college_id_photo = CloudinaryField(
-        'college_id_photos',
-        blank=True,
-        null=True,
-        folder='college_id_photos',
-        transformation={
-            'width': 800,
-            'height': 600,
-            'crop': 'fit',
-            'quality': 'auto:good'
-        }
-    )
+    # Use conditional field based on Cloudinary availability
+    college_id_photo = CollegeIdPhotoField()
     college = models.ForeignKey('College', null=True, blank=True, on_delete=models.SET_NULL, related_name='users')
     email_verified = models.BooleanField(default=False)
 
@@ -70,19 +107,8 @@ class CustomUser(AbstractUser):
     bio = models.TextField(blank=True, null=True)
     hobbies = models.TextField(blank=True, null=True, help_text="Comma-separated list of hobbies")
     
-    # Use CloudinaryField instead of ImageField for better Cloudinary integration
-    profile_photo = CloudinaryField(
-        'profile_photos',
-        blank=True,
-        null=True,
-        folder='profile_photos',
-        transformation={
-            'width': 500,
-            'height': 500,
-            'crop': 'fill',
-            'quality': 'auto:good'
-        }
-    )
+    # Use conditional field based on Cloudinary availability
+    profile_photo = ProfilePhotoField()
     blurred_profile_photo = models.ImageField(upload_to='profile_photos/', null=True, blank=True)
     expo_push_token = models.CharField(max_length=255, blank=True, null=True, help_text="Expo push notification token")
     available_swipes = models.IntegerField(default=0)
@@ -126,13 +152,13 @@ class CustomUser(AbstractUser):
                 if not CustomUser.objects.filter(referral_code=code).exists():
                     self.referral_code = code
                     break
+        
         # Generate blurred profile photo if profile_photo is set and changed
         if self.profile_photo and hasattr(self, '_state') and self._state.adding:
             # Only generate blurred photo for new uploads
             try:
-                # For CloudinaryField, we need to get the image data
-                if hasattr(self.profile_photo, 'url'):
-                    # Create a blurred version
+                if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
+                    # For CloudinaryField, we need to get the image data
                     img = Image.open(self.profile_photo.url)
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
                     
@@ -147,6 +173,17 @@ class CustomUser(AbstractUser):
                         ContentFile(buffer.getvalue()),
                         save=False
                     )
+                elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
+                    # For regular ImageField
+                    img = Image.open(self.profile_photo.path)
+                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                    
+                    buffer = BytesIO()
+                    blurred_img.save(buffer, format='JPEG')
+                    buffer.seek(0)
+                    
+                    file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
+                    self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
         
@@ -246,17 +283,8 @@ class College(models.Model):
 class Photo(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='extra_photos')
     
-    # Use CloudinaryField for extra photos
-    image = CloudinaryField(
-        'extra_photos',
-        folder='extra_photos',
-        transformation={
-            'width': 800,
-            'height': 800,
-            'crop': 'fill',
-            'quality': 'auto:good'
-        }
-    )
+    # Use conditional field based on Cloudinary availability
+    image = ExtraPhotoField()
     uploaded_at = models.DateTimeField(auto_now_add=True)
     order = models.PositiveIntegerField(default=0)
 

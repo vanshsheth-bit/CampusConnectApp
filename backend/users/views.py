@@ -900,11 +900,14 @@ class UserProfileView(APIView):
                 try:
                     photo = Photo.objects.create(
                         user=user,
-                        image=photo_file,  # CloudinaryField will handle the upload
+                        image=photo_file,  # Field will handle the upload
                         order=max_order + i + 1
                     )
                     print(f"✅ Extra photo saved with URL: {photo.image.url}")
-                    print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in str(photo.image.url) else 'Local'}")
+                    if CLOUDINARY_AVAILABLE:
+                        print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in str(photo.image.url) else 'Local'}")
+                    else:
+                        print(f"🔍 Extra photo URL type: Local storage")
                 except Exception as e:
                     print(f"❌ Error saving extra photo: {e}")
         
@@ -913,17 +916,20 @@ class UserProfileView(APIView):
         if delete_photo_ids:
             print(f"🗑️ Deleting {len(delete_photo_ids)} photos: {delete_photo_ids}")
             
-            # Get photos to delete and remove from Cloudinary
+            # Get photos to delete
             photos_to_delete = Photo.objects.filter(user=user, id__in=delete_photo_ids)
-            for photo in photos_to_delete:
-                try:
-                    if photo.image:
-                        # Delete from Cloudinary
-                        public_id = photo.image.public_id
-                        cloudinary.uploader.destroy(public_id)
-                        print(f"🗑️ Deleted photo from Cloudinary: {public_id}")
-                except Exception as e:
-                    print(f"⚠️ Could not delete photo from Cloudinary: {e}")
+            
+            if CLOUDINARY_AVAILABLE:
+                # Delete from Cloudinary if available
+                for photo in photos_to_delete:
+                    try:
+                        if photo.image and hasattr(photo.image, 'public_id'):
+                            # Delete from Cloudinary
+                            public_id = photo.image.public_id
+                            cloudinary.uploader.destroy(public_id)
+                            print(f"🗑️ Deleted photo from Cloudinary: {public_id}")
+                    except Exception as e:
+                        print(f"⚠️ Could not delete photo from Cloudinary: {e}")
             
             # Delete from database
             photos_to_delete.delete()
@@ -945,7 +951,10 @@ class UserProfileView(APIView):
             if user.profile_photo:
                 profile_url = str(user.profile_photo.url)
                 print(f"🔗 Profile photo URL: {profile_url}")
-                print(f"🔍 Profile photo URL type: {'Cloudinary' if 'cloudinary.com' in profile_url else 'Local'}")
+                if CLOUDINARY_AVAILABLE:
+                    print(f"🔍 Profile photo URL type: {'Cloudinary' if 'cloudinary.com' in profile_url else 'Local'}")
+                else:
+                    print(f"🔍 Profile photo URL type: Local storage")
             
             # Debug: Check extra photos
             extra_photos = Photo.objects.filter(user=user)
@@ -953,7 +962,10 @@ class UserProfileView(APIView):
             for photo in extra_photos:
                 photo_url = str(photo.image.url)
                 print(f"📸 Extra photo: {photo_url}")
-                print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in photo_url else 'Local'}")
+                if CLOUDINARY_AVAILABLE:
+                    print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in photo_url else 'Local'}")
+                else:
+                    print(f"🔍 Extra photo URL type: Local storage")
             
             # Get fresh serialized data to ensure URLs are correct
             response_serializer = UserProfileSerializer(user, context={'request': request})

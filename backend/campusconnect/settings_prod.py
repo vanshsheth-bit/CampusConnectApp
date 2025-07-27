@@ -188,51 +188,62 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
     print("✅ Using Cloudinary for media storage")
     
     # Configure Cloudinary
-    cloudinary.config(
-        cloud_name=CLOUDINARY_CLOUD_NAME,
-        api_key=CLOUDINARY_API_KEY,
-        api_secret=CLOUDINARY_API_SECRET,
-        secure=True  # Use HTTPS URLs
-    )
-    
-    # Cloudinary storage settings
-    CLOUDINARY_STORAGE = {
-        'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
-        'API_KEY': CLOUDINARY_API_KEY,
-        'API_SECRET': CLOUDINARY_API_SECRET,
-        'STATIC_TAG': 'static',
-        'MEDIA_TAG': 'media',
-        'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
-        'SECURE': True,  # Use HTTPS URLs
-    }
-    
-    # Set Cloudinary as the default file storage
-    DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
-    
-    # Media URL will be handled by Cloudinary
-    MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
-    
-    print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
-    print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
-    
-    # Test Cloudinary connection
     try:
+        cloudinary.config(
+            cloud_name=CLOUDINARY_CLOUD_NAME,
+            api_key=CLOUDINARY_API_KEY,
+            api_secret=CLOUDINARY_API_SECRET,
+            secure=True  # Use HTTPS URLs
+        )
+        
         # Test the connection by calling the API
         cloudinary.api.ping()
         print("✅ Cloudinary connection test successful")
+        
+        # Cloudinary storage settings
+        CLOUDINARY_STORAGE = {
+            'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
+            'API_KEY': CLOUDINARY_API_KEY,
+            'API_SECRET': CLOUDINARY_API_SECRET,
+            'STATIC_TAG': 'static',
+            'MEDIA_TAG': 'media',
+            'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
+            'SECURE': True,  # Use HTTPS URLs
+        }
+        
+        # Set Cloudinary as the default file storage
+        DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
+        
+        # Media URL will be handled by Cloudinary
+        MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
+        
+        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
+        print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
+        
     except Exception as e:
         print(f"❌ Cloudinary connection test failed: {e}")
+        print("⚠️ Falling back to local storage due to Cloudinary authentication error")
+        
+        # Fall back to local storage
+        MEDIA_URL = '/media/'
+        MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+        DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+        
+        # Don't add Cloudinary to INSTALLED_APPS if it's not working
+        CLOUDINARY_STORAGE = None
         
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
     print(f"  Missing: CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, API_KEY={bool(CLOUDINARY_API_KEY)}, API_SECRET={bool(CLOUDINARY_API_SECRET)}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+    DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+    CLOUDINARY_STORAGE = None
 
-# Add Cloudinary to installed apps if not already there
-if 'cloudinary_storage' not in INSTALLED_APPS:
+# Add Cloudinary to installed apps only if it's working
+if CLOUDINARY_STORAGE and 'cloudinary_storage' not in INSTALLED_APPS:
     INSTALLED_APPS.insert(0, 'cloudinary_storage')
-if 'cloudinary' not in INSTALLED_APPS:
+if CLOUDINARY_STORAGE and 'cloudinary' not in INSTALLED_APPS:
     INSTALLED_APPS.insert(1, 'cloudinary')
 
 # Auto-populate colleges on startup - moved to apps.py

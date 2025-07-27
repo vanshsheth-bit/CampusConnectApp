@@ -3,9 +3,15 @@ from django.contrib.auth.password_validation import validate_password
 from .models import CustomUser, College, Photo, CustomCollegeSubmission
 from fuzzywuzzy import fuzz
 from django.conf import settings
-import cloudinary
-import cloudinary.uploader
-from cloudinary.models import CloudinaryField
+
+# Conditionally import Cloudinary based on settings
+try:
+    import cloudinary
+    import cloudinary.uploader
+    from cloudinary.models import CloudinaryField
+    CLOUDINARY_AVAILABLE = hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE is not None
+except ImportError:
+    CLOUDINARY_AVAILABLE = False
 
 def normalize_college_name(name):
     """Normalize college name for better matching"""
@@ -153,19 +159,29 @@ class PhotoSerializer(serializers.ModelSerializer):
         fields = ['id', 'image', 'uploaded_at', 'order']
     
     def get_image(self, obj):
-        """Return full Cloudinary URL for the image"""
+        """Return full URL for the image"""
         if obj.image:
             try:
-                # For CloudinaryField, the URL is automatically a full Cloudinary URL
-                url = str(obj.image.url)
-                print(f"📸 Extra photo URL generated: {url}")
-                
-                # Ensure it's a full URL (should already be with CloudinaryField)
-                if not url.startswith('http'):
-                    # This shouldn't happen with CloudinaryField, but just in case
-                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
-                
-                return url
+                if CLOUDINARY_AVAILABLE and hasattr(obj.image, 'url'):
+                    # For CloudinaryField, the URL is automatically a full Cloudinary URL
+                    url = str(obj.image.url)
+                    print(f"📸 Extra photo URL generated: {url}")
+                    
+                    # Ensure it's a full URL (should already be with CloudinaryField)
+                    if not url.startswith('http'):
+                        # This shouldn't happen with CloudinaryField, but just in case
+                        url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                    
+                    return url
+                else:
+                    # For regular ImageField, build the URL
+                    request = self.context.get('request')
+                    if request:
+                        url = request.build_absolute_uri(obj.image.url)
+                    else:
+                        url = obj.image.url
+                    print(f"📸 Extra photo URL generated (local): {url}")
+                    return url
             except Exception as e:
                 print(f"❌ Error generating extra photo URL: {e}")
                 return None
@@ -179,7 +195,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
     
-    # For CloudinaryField, we can use ImageField serializer but handle it properly
+    # For both CloudinaryField and ImageField, we can use ImageField serializer
     profile_photo = serializers.ImageField(required=False, allow_null=True)
     college_id_photo = serializers.SerializerMethodField()
     
@@ -197,22 +213,32 @@ class UserProfileSerializer(serializers.ModelSerializer):
         }
     
     def to_representation(self, instance):
-        """Custom representation to ensure Cloudinary URLs are returned"""
+        """Custom representation to ensure proper URLs are returned"""
         data = super().to_representation(instance)
         
         # Handle profile photo URL
         if instance.profile_photo:
             try:
-                # For CloudinaryField, this should automatically be a full Cloudinary URL
-                url = str(instance.profile_photo.url)
-                print(f"📸 Profile photo URL generated: {url}")
-                
-                # Ensure it's a full URL (should already be with CloudinaryField)
-                if not url.startswith('http'):
-                    # This shouldn't happen with CloudinaryField, but just in case
-                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
-                
-                data['profile_photo'] = url
+                if CLOUDINARY_AVAILABLE and hasattr(instance.profile_photo, 'url'):
+                    # For CloudinaryField, this should automatically be a full Cloudinary URL
+                    url = str(instance.profile_photo.url)
+                    print(f"📸 Profile photo URL generated: {url}")
+                    
+                    # Ensure it's a full URL (should already be with CloudinaryField)
+                    if not url.startswith('http'):
+                        # This shouldn't happen with CloudinaryField, but just in case
+                        url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                    
+                    data['profile_photo'] = url
+                else:
+                    # For regular ImageField, build the URL
+                    request = self.context.get('request')
+                    if request:
+                        url = request.build_absolute_uri(instance.profile_photo.url)
+                    else:
+                        url = instance.profile_photo.url
+                    print(f"📸 Profile photo URL generated (local): {url}")
+                    data['profile_photo'] = url
             except Exception as e:
                 print(f"❌ Error generating profile photo URL: {e}")
                 data['profile_photo'] = None
@@ -223,19 +249,29 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return data
     
     def get_college_id_photo(self, obj):
-        """Return full Cloudinary URL for college ID photo"""
+        """Return full URL for college ID photo"""
         if obj.college_id_photo:
             try:
-                # For CloudinaryField, this should automatically be a full Cloudinary URL
-                url = str(obj.college_id_photo.url)
-                print(f"📸 College ID photo URL generated: {url}")
-                
-                # Ensure it's a full URL (should already be with CloudinaryField)
-                if not url.startswith('http'):
-                    # This shouldn't happen with CloudinaryField, but just in case
-                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
-                
-                return url
+                if CLOUDINARY_AVAILABLE and hasattr(obj.college_id_photo, 'url'):
+                    # For CloudinaryField, this should automatically be a full Cloudinary URL
+                    url = str(obj.college_id_photo.url)
+                    print(f"📸 College ID photo URL generated: {url}")
+                    
+                    # Ensure it's a full URL (should already be with CloudinaryField)
+                    if not url.startswith('http'):
+                        # This shouldn't happen with CloudinaryField, but just in case
+                        url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                    
+                    return url
+                else:
+                    # For regular ImageField, build the URL
+                    request = self.context.get('request')
+                    if request:
+                        url = request.build_absolute_uri(obj.college_id_photo.url)
+                    else:
+                        url = obj.college_id_photo.url
+                    print(f"📸 College ID photo URL generated (local): {url}")
+                    return url
             except Exception as e:
                 print(f"❌ Error generating college ID photo URL: {e}")
                 return None
@@ -248,8 +284,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
         profile_photo = validated_data.get('profile_photo', None)
         
         if profile_photo is not None:
-            # Delete old profile photo from Cloudinary if it exists
-            if instance.profile_photo:
+            if CLOUDINARY_AVAILABLE and instance.profile_photo:
+                # Delete old profile photo from Cloudinary if it exists
                 try:
                     # Extract public_id from the existing photo
                     public_id = instance.profile_photo.public_id
@@ -258,9 +294,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
                 except Exception as e:
                     print(f"⚠️ Could not delete old profile photo: {e}")
             
-            # The CloudinaryField will handle the upload automatically
+            # The field will handle the upload automatically
             instance.profile_photo = profile_photo
-            print(f"📸 New profile photo will be uploaded to Cloudinary")
+            print(f"📸 New profile photo will be uploaded")
         
         # Update other fields
         for attr, value in validated_data.items():
