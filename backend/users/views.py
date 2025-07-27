@@ -1045,3 +1045,41 @@ class AppConfigView(APIView):
                 'maintenance_message': None
             }
         })
+
+class PopulateCollegesView(APIView):
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        """Temporary endpoint to populate colleges for free users"""
+        try:
+            from users.models import College
+            
+            colleges = [
+                "VJTI Mumbai", "Somaiya Vidyavihar", "SAKEC Mumbai", "DTU Delhi", "IIIT Delhi",
+                "MIT Pune", "BITS Pilani", "IIT Bombay", "IIT Delhi", "IIT Madras",
+                "NIT Trichy", "Delhi University", "Mumbai University", "Pune University",
+                "Anna University", "JNU Delhi", "Jamia Millia Islamia", "Amity University",
+                "Manipal University", "VIT Vellore", "SRM University", "Thapar University",
+                "BITS Goa", "BITS Hyderabad", "IIT Kanpur", "IIT Kharagpur", "IIT Roorkee",
+                "NIT Warangal", "NIT Surathkal", "NIT Calicut", "NIT Rourkela"
+            ]
+            
+            created = 0
+            for college_name in colleges:
+                college, was_created = College.objects.get_or_create(
+                    name=college_name,
+                    defaults={'city': 'Mumbai'}
+                )
+                if was_created:
+                    created += 1
+            
+            return Response({
+                "message": f"Successfully added {created} colleges!",
+                "total_colleges": College.objects.count(),
+                "note": "This endpoint will be removed after colleges are added"
+            }, status=200)
+            
+        except Exception as e:
+            return Response({
+                "error": f"Failed to add colleges: {str(e)}"
+            }, status=500)
