@@ -27,8 +27,14 @@ from django.db import models
 import random
 from django.core.mail import send_mail
 from django.contrib.auth.password_validation import validate_password
-import cloudinary
-import cloudinary.uploader
+
+# Conditionally import Cloudinary based on settings
+try:
+    import cloudinary
+    import cloudinary.uploader
+    CLOUDINARY_AVAILABLE = hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE is not None
+except ImportError:
+    CLOUDINARY_AVAILABLE = False
 
 
 
