@@ -25,8 +25,8 @@ COPY . .
 # Create directories for static and media files
 RUN mkdir -p /app/staticfiles /app/media
 
-# Collect static files
-RUN python manage.py collectstatic --noinput --settings=campusconnect.settings_prod
+# Collect static files (use base settings to avoid database import issues)
+RUN python manage.py collectstatic --noinput --settings=campusconnect.settings
 
 # Create a non-root user
 RUN adduser --disabled-password --gecos '' appuser

@@ -60,34 +60,36 @@ CSRF_TRUSTED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = True
 
 # Database - Use Supabase PostgreSQL (FREE) or fallback to SQLite
-import dj_database_url
+try:
+    import dj_database_url
+    DATABASE_URL = os.environ.get('DATABASE_URL')
 
-DATABASE_URL = os.environ.get('DATABASE_URL')
-
-# For now, use SQLite with backup system
-# We'll switch to Supabase on Render where PostgreSQL is pre-installed
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db_prod.sqlite3',
+    if DATABASE_URL:
+        # Use Supabase PostgreSQL (FREE forever)
+        DATABASES = {
+            'default': dj_database_url.parse(DATABASE_URL)
+        }
+        print("✅ Using Supabase PostgreSQL database (FREE forever)")
+    else:
+        # Fallback to SQLite (development only)
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.sqlite3',
+                'NAME': BASE_DIR / 'db_prod.sqlite3',
+            }
+        }
+        print("⚠️ Using SQLite database (development only)")
+except ImportError:
+    # Fallback to SQLite if dj_database_url is not available
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db_prod.sqlite3',
+        }
     }
-}
+    print("⚠️ Using SQLite database (dj_database_url not available)")
 
-# Check if we have a backup to restore
-import os
-backup_dir = BASE_DIR / 'backups'
-if backup_dir.exists():
-    backups = list(backup_dir.glob('db_backup_*.sqlite3'))
-    if backups:
-        latest_backup = sorted(backups, reverse=True)[0]
-        if not os.path.exists(DATABASES['default']['NAME']):
-            print(f"🔄 Restoring database from backup: {latest_backup.name}")
-            import shutil
-            shutil.copy2(latest_backup, DATABASES['default']['NAME'])
-            print("✅ Database restored from backup")
 
-print("✅ Using SQLite database with backup system")
-print("💡 PostgreSQL will be enabled on Render with Supabase")
 
 # Channel layers - Use Redis for production
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
