@@ -16,19 +16,22 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-# Production hosts - Fixed wildcard syntax for Render
-ALLOWED_HOSTS = [
-    'localhost',
-    '127.0.0.1',
-    '.onrender.com',  # Changed from '*.onrender.com' to '.onrender.com'
-    'campusconnect-hp1w.onrender.com',
-]
+# Production hosts - More permissive approach for debugging
+ALLOWED_HOSTS = ['*']  # Temporarily allow all hosts to test
 
-# Alternative approach: Use environment variable for dynamic host
-if 'RENDER_EXTERNAL_HOSTNAME' in os.environ:
-    ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
+# Alternative: If you want to be more specific, use this instead:
+# ALLOWED_HOSTS = [
+#     'localhost',
+#     '127.0.0.1',
+#     '.onrender.com',
+#     'campusconnect-hp1w.onrender.com',
+# ]
 
+# Check environment variables
 print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
+print(f"DEBUG: Environment ALLOWED_HOSTS: {os.environ.get('ALLOWED_HOSTS', 'Not set')}")
+print(f"DEBUG: RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
+print(f"DEBUG: All environment variables containing 'HOST': {[k for k in os.environ.keys() if 'HOST' in k.upper()]}")
 
 # Security settings
 SECURE_BROWSER_XSS_FILTER = True
