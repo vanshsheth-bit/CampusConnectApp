@@ -254,6 +254,11 @@ export default function SignupScreen() {
       // FIX: Handle college field properly
       if (college === "other") {
         // For custom college, don't send college ID
+        if (!college_name.trim()) {
+          Alert.alert("Error", "Please enter your college name when selecting 'Other'");
+          setLoading(false);
+          return;
+        }
         data.append('college_name', college_name.trim());
         console.log("🏫 Sending custom college:", college_name.trim());
       } else if (college) {
@@ -271,6 +276,18 @@ export default function SignupScreen() {
           name: collegeIdPhoto.fileName || "college_id_photo.jpg",
           type: "image/jpeg",
         } as any);
+      }
+
+      console.log("🚀 Sending registration request...");
+      console.log("🏫 College value:", college);
+      console.log("🏫 College name:", college_name);
+      console.log("📋 FormData contents:");
+      for (let [key, value] of formData.entries()) {
+        if (key === 'college_id_photo') {
+          console.log(`  ${key}: [FILE: ${value.name}]`);
+        } else {
+          console.log(`  ${key}: ${value}`);
+        }
       }
 
       const response = await api.post("/users/register/", data, {
