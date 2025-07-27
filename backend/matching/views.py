@@ -32,8 +32,16 @@ def build_absolute_url(relative_url):
         return None
     if relative_url.startswith('http'):
         return relative_url
-    # Use local IP for development
-    return f"http://192.168.1.16:8000{relative_url}"
+    
+    # Use the current request's domain or fallback to settings
+    from django.conf import settings
+    if hasattr(settings, 'SITE_URL'):
+        base_url = settings.SITE_URL
+    else:
+        # Fallback for production
+        base_url = "https://campusconnect-backend-366k.onrender.com"
+    
+    return f"{base_url}{relative_url}"
 
 
 
@@ -868,21 +876,59 @@ class HalfRevealHintView(APIView):
     def post(self, request):
         user = request.user
         target_user_id = request.data.get('target_user_id')
+        
         if not target_user_id:
             return Response({'error': 'target_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        
         try:
             target_user = CustomUser.objects.get(id=target_user_id)
-        except ObjectDoesNotExist:
+        except CustomUser.DoesNotExist:
             return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
-        if user.id == target_user.id:
-            return Response({'error': 'You cannot half-reveal yourself.'}, status=status.HTTP_400_BAD_REQUEST)
-        # Removed hint unlock requirement - users can choose either option
-        # Prepare half reveal data
-        initial = target_user.username[0].upper() if target_user.username else ''
-        blurred_photo_url = target_user.blurred_profile_photo.url if target_user.blurred_profile_photo else None
+        
+        # Check if there's a match
+        user_ids = sorted([user.id, target_user.id])
+        try:
+            match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+        except Match.DoesNotExist:
+            return Response({'error': 'You are not matched with this user.'}, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Return half-revealed information
         return Response({
-            'initial': initial,
-            'blurred_profile_photo': blurred_photo_url,
+            'year': target_user.year or 'Not specified',
+            'branch': target_user.branch or 'Not specified',
+            'college_name': target_user.college_name,
+            'intent': target_user.intent,
         }, status=status.HTTP_200_OK)
+
+class GenerateFakeProfilesView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        """Generate fake profiles for testing (admin only)"""
+        user = request.user
+        
+        # Check if user is admin or has special permissions
+        if not user.is_staff and not user.is_superuser:
+            return Response({
+                'error': 'Only administrators can generate fake profiles.'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            # Import the management command logic
+            from users.management.commands.populate_fake_users import generate_fake_users
+            
+            # Generate fake users
+            count = generate_fake_users()
+            
+            return Response({
+                'message': f'Successfully generated {count} fake profiles!',
+                'profiles_created': count
+            }, status=status.HTTP_200_OK)
+            
+        except Exception as e:
+            return Response({
+                'error': f'Failed to generate fake profiles: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 

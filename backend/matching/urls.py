@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (
     SwipeProfileView, SwipeActionView, MatchesListView, UnlockHintView, SwipeRefreshView,
     WhoLikedYouListView, WhoLikedYouDetailView, RevealWhoLikedYouView, RevealAllWhoLikedYouView,
-    accept_like, decline_like, HalfRevealHintView
+    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView
 )
 
 urlpatterns = [
@@ -19,6 +19,7 @@ urlpatterns = [
     path('who-liked-you/reveal-all/', RevealAllWhoLikedYouView.as_view(), name='reveal_all_who_liked_you'),
     path('accept-like/', accept_like, name='accept-like'),
     path('decline-like/', decline_like, name='decline-like'),
+    path('generate-fake-profiles/', GenerateFakeProfilesView.as_view(), name='generate_fake_profiles'),
 ]
 
 urlpatterns += [

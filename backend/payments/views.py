@@ -9,7 +9,7 @@ from django.conf import settings
 from .utils import create_razorpay_order
 from matching.models import Match
 from users.utils.xp_config import get_xp_value
-from users.models import XPTransaction
+from users.models import XPTransaction, CustomUser
 from .models import PaymentUnlock, Payment
 import requests
 
@@ -76,7 +76,6 @@ class PaymentSuccessView(APIView):
         
         # Send real-time notification to target user about payment unlock
         from notifications.utils import send_realtime_notification
-        from users.models import CustomUser
         try:
             target_user = CustomUser.objects.get(id=target_user_id)
             send_realtime_notification(target_user, f"💰 {user.username} unlocked your chat with payment!")
@@ -113,3 +112,56 @@ class BuyXPView(APIView):
         user.save()
         XPTransaction.objects.create(user=user, xp_amount=int(xp_received), reason=f'Bought XP for Rs. {amount}')
         return Response({'message': 'XP added', 'xp_received': int(xp_received)}, status=200) 
+
+
+class PaymentHistoryView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        
+        # Get payment history from Payment model
+        payments = Payment.objects.filter(user=user).order_by('-created_at')
+        
+        # Get XP transaction history
+        xp_transactions = XPTransaction.objects.filter(user=user).order_by('-timestamp')
+        
+        payment_history = []
+        
+        # Add regular payments
+        for payment in payments:
+            payment_history.append({
+                'id': payment.id,
+                'type': 'payment',
+                'amount': payment.amount,
+                'currency': payment.currency,
+                'status': payment.status,
+                'description': payment.description or 'Payment',
+                'timestamp': payment.created_at.isoformat(),
+                'formatted_date': payment.created_at.strftime('%b %d, %Y'),
+                'formatted_time': payment.created_at.strftime('%I:%M %p'),
+            })
+        
+        # Add XP transactions
+        for xp_tx in xp_transactions:
+            payment_history.append({
+                'id': f'xp_{xp_tx.id}',
+                'type': 'xp_transaction',
+                'amount': xp_tx.xp_amount,
+                'currency': 'XP',
+                'status': 'completed',
+                'description': xp_tx.reason,
+                'timestamp': xp_tx.timestamp.isoformat(),
+                'formatted_date': xp_tx.timestamp.strftime('%b %d, %Y'),
+                'formatted_time': xp_tx.timestamp.strftime('%I:%M %p'),
+            })
+        
+        # Sort by timestamp (most recent first)
+        payment_history.sort(key=lambda x: x['timestamp'], reverse=True)
+        
+        return Response({
+            'history': payment_history,
+            'total_payments': len([h for h in payment_history if h['type'] == 'payment']),
+            'total_xp_transactions': len([h for h in payment_history if h['type'] == 'xp_transaction']),
+        }, status=status.HTTP_200_OK) 
