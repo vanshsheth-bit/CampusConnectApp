@@ -16,22 +16,23 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-# Production hosts - More permissive approach for debugging
-ALLOWED_HOSTS = ['*']  # Temporarily allow all hosts to test
+# Production hosts - Now using proper configuration
+ALLOWED_HOSTS = [
+    'localhost',
+    '127.0.0.1',
+    '.onrender.com',
+    'campusconnect-hp1w.onrender.com',
+]
 
-# Alternative: If you want to be more specific, use this instead:
-# ALLOWED_HOSTS = [
-#     'localhost',
-#     '127.0.0.1',
-#     '.onrender.com',
-#     'campusconnect-hp1w.onrender.com',
-# ]
+# Add the Render hostname if available
+if 'RENDER_EXTERNAL_HOSTNAME' in os.environ:
+    ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
 
-# Check environment variables
-print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
-print(f"DEBUG: Environment ALLOWED_HOSTS: {os.environ.get('ALLOWED_HOSTS', 'Not set')}")
-print(f"DEBUG: RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
-print(f"DEBUG: All environment variables containing 'HOST': {[k for k in os.environ.keys() if 'HOST' in k.upper()]}")
+# Remove debugging print statements for production
+# print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
+# print(f"DEBUG: Environment ALLOWED_HOSTS: {os.environ.get('ALLOWED_HOSTS', 'Not set')}")
+# print(f"DEBUG: RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
+# print(f"DEBUG: All environment variables containing 'HOST': {[k for k in os.environ.keys() if 'HOST' in k.upper()]}")
 
 # Security settings
 SECURE_BROWSER_XSS_FILTER = True
@@ -77,7 +78,7 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-# Logging
+# Logging - Use console logging for production (Render captures console output)
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
@@ -88,15 +89,14 @@ LOGGING = {
         },
     },
     'handlers': {
-        'file': {
+        'console': {
             'level': 'INFO',
-            'class': 'logging.FileHandler',
-            'filename': BASE_DIR / 'logs' / 'django.log',
+            'class': 'logging.StreamHandler',
             'formatter': 'verbose',
         },
     },
     'root': {
-        'handlers': ['file'],
+        'handlers': ['console'],
         'level': 'INFO',
     },
 }
