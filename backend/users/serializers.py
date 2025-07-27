@@ -52,19 +52,16 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         college = data.get('college')
         college_name = data.get('college_name', '').strip()
         
+        print(f"🔍 Serializer validation - college: {college} (type: {type(college)})")
+        print(f"🔍 Serializer validation - college_name: '{college_name}'")
+        
         # FIX: Proper validation for college selection
         if not college and not college_name:
             raise serializers.ValidationError('Please select a college or enter a new one.')
         
-        # If college ID is provided, validate it
+        # If college object is provided (from PrimaryKeyRelatedField), it's already validated
         if college:
-            try:
-                # Handle both string and int IDs
-                college_id_int = int(college)
-                if not College.objects.filter(id=college_id_int).exists():
-                    raise serializers.ValidationError("Selected college does not exist.")
-            except (ValueError, TypeError):
-                raise serializers.ValidationError("Invalid college selection.")
+            print(f"✅ College object validated: {college.name} (ID: {college.id})")
         
         # If custom college name provided, validate it's not empty
         if college_name and len(college_name.strip()) < 2:
@@ -80,16 +77,14 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
         final_college_name = ""
         
+        print(f"🔍 Create method - college: {college} (type: {type(college)})")
+        print(f"🔍 Create method - college_name: '{college_name}'")
+        
         # FIX: Handle college creation properly
-        # Case 1: College ID provided (existing college)
+        # Case 1: College object provided (from PrimaryKeyRelatedField)
         if college:
-            try:
-                college_id_int = int(college)
-                college_obj = College.objects.get(id=college_id_int)
-                final_college_name = college_obj.name
-                print(f"✅ Using existing college: {final_college_name}")
-            except (College.DoesNotExist, ValueError, TypeError):
-                raise serializers.ValidationError("Invalid college selection.")
+            final_college_name = college.name
+            print(f"✅ Using existing college: {final_college_name} (ID: {college.id})")
         
         # Case 2: Custom college name provided
         elif college_name:
