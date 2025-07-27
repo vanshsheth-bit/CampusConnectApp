@@ -16,13 +16,18 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.environ.get('DEBUG', 'False').lower() == 'true'
 
-# Production hosts - Use wildcard for Render
+# Production hosts - Fixed wildcard syntax for Render
 ALLOWED_HOSTS = [
     'localhost',
     '127.0.0.1',
-    '*.onrender.com',
+    '.onrender.com',  # Changed from '*.onrender.com' to '.onrender.com'
     'campusconnect-hp1w.onrender.com',
 ]
+
+# Alternative approach: Use environment variable for dynamic host
+if 'RENDER_EXTERNAL_HOSTNAME' in os.environ:
+    ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
+
 print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
 
 # Security settings
@@ -106,4 +111,4 @@ RAZORPAY_API_KEY = os.environ.get('RAZORPAY_API_KEY', '')
 RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 
 # Google OAuth settings
-GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '') 
+GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
