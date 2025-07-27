@@ -198,62 +198,76 @@ export default function SignupScreen() {
   };
 
   const handleSignup = async () => {
-    setErrors({});
-
-    if (otpStatus !== "verified") {
-      Alert.alert("Verify Email", "Please verify your email with OTP first.");
-      return;
-    }
-
-    const {
-      fullName,
-      email,
-      password,
-      confirmPassword,
-      gender,
-      college,
-      intent,
-      referralCode,
-      collegeIdPhoto,
-      college_name,
-      year,
-      branch,
-    } = { ...formData, college_name: formData.college_name || "" };
-
-    let newErrors: { [key: string]: string } = {};
-    if (!fullName) newErrors.fullName = "Full name is required.";
-    if (!email) newErrors.email = "Email is required.";
-    if (!password) newErrors.password = "Password is required.";
-    if (!confirmPassword) newErrors.confirmPassword = "Confirm your password.";
-    if (!gender) newErrors.gender = "Gender is required.";
-    if (!college) newErrors.college = "College is required.";
-    if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
-    if (!intent) newErrors.intent = "Intent is required.";
-    if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
-    if (!year) newErrors.year = "Year is required.";
-    if (!branch) newErrors.branch = "Branch is required.";
-    if (password && confirmPassword && password !== confirmPassword) {
-      newErrors.confirmPassword = "Passwords do not match.";
-    }
-
-    if (Object.keys(newErrors).length > 0) {
-      setErrors(newErrors);
-      Alert.alert("Validation Error", Object.values(newErrors).join("\n"));
-      return;
-    }
-
-    setLoading(true);
-
     try {
+      console.log("🚀 Starting registration process...");
+      console.log("📋 Form data:", formData);
+      
+      setErrors({});
+
+      if (otpStatus !== "verified") {
+        Alert.alert("Verify Email", "Please verify your email with OTP first.");
+        return;
+      }
+
+      const {
+        fullName,
+        email,
+        password,
+        confirmPassword,
+        gender,
+        college,
+        intent,
+        referralCode,
+        collegeIdPhoto,
+        college_name,
+        year,
+        branch,
+      } = { ...formData, college_name: formData.college_name || "" };
+
+      console.log("🔍 Validating form data...");
+      console.log("  Full Name:", fullName);
+      console.log("  Email:", email);
+      console.log("  Gender:", gender);
+      console.log("  College:", college);
+      console.log("  Intent:", intent);
+      console.log("  College Name:", college_name);
+
+      let newErrors: { [key: string]: string } = {};
+      if (!fullName) newErrors.fullName = "Full name is required.";
+      if (!email) newErrors.email = "Email is required.";
+      if (!password) newErrors.password = "Password is required.";
+      if (!confirmPassword) newErrors.confirmPassword = "Confirm your password.";
+      if (!gender) newErrors.gender = "Gender is required.";
+      if (!college) newErrors.college = "College is required.";
+      if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
+      if (!intent) newErrors.intent = "Intent is required.";
+      if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
+      if (!year) newErrors.year = "Year is required.";
+      if (!branch) newErrors.branch = "Branch is required.";
+      if (password && confirmPassword && password !== confirmPassword) {
+        newErrors.confirmPassword = "Passwords do not match.";
+      }
+
+      if (Object.keys(newErrors).length > 0) {
+        console.log("❌ Validation errors:", newErrors);
+        setErrors(newErrors);
+        Alert.alert("Validation Error", Object.values(newErrors).join("\n"));
+        return;
+      }
+
+      console.log("✅ Validation passed, creating FormData...");
+      setLoading(true);
+
       const data = new FormData();
       data.append("username", fullName);
       data.append("email", email);
       data.append("password", password);
       data.append("gender", gender);
       data.append("intent", intent);
-      // FIX: Handle college field properly
-      console.log("🏫 Registration - College value:", college);
-      console.log("🏫 Registration - College name:", college_name);
+      
+      console.log("🏫 Handling college field...");
+      console.log("  College value:", college);
+      console.log("  College name:", college_name);
       
       if (!college) {
         Alert.alert("Error", "Please select a college");
@@ -262,7 +276,6 @@ export default function SignupScreen() {
       }
       
       if (college === "other") {
-        // For custom college, don't send college ID
         if (!college_name.trim()) {
           Alert.alert("Error", "Please enter your college name when selecting 'Other'");
           setLoading(false);
@@ -271,10 +284,10 @@ export default function SignupScreen() {
         data.append('college_name', college_name.trim());
         console.log("🏫 Sending custom college:", college_name.trim());
       } else if (college) {
-        // For existing college, send the ID
         data.append('college', college);
         console.log("🏫 Sending college ID:", college);
       }
+      
       if (referralCode) data.append("referral_code", referralCode);
       if (year) data.append("year", year);
       if (branch) data.append("branch", branch);
@@ -288,10 +301,8 @@ export default function SignupScreen() {
       }
 
       console.log("🚀 Sending registration request...");
-      console.log("🏫 College value:", college);
-      console.log("🏫 College name:", college_name);
       console.log("📋 FormData contents:");
-      for (let [key, value] of (formData as any).entries()) {
+      for (let [key, value] of (data as any).entries()) {
         if (key === 'college_id_photo') {
           console.log(`  ${key}: [FILE: ${value.name}]`);
         } else {
@@ -303,20 +314,23 @@ export default function SignupScreen() {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
+      console.log("✅ Registration successful:", response.data);
       setLoading(false);
       Alert.alert("Success", "Account created successfully.", [
         { text: "OK", onPress: () => navigation.navigate("Login") },
       ]);
     } catch (error: any) {
-      setLoading(false);
       console.error("❌ Registration error:", error);
       console.error("❌ Error response:", error.response?.data);
+      console.error("❌ Error message:", error.message);
+      console.error("❌ Full error object:", error);
+      
+      setLoading(false);
       
       let msg = "Signup failed. Please try again.";
       if (error.response?.data) {
         const errData = error.response.data;
         if (typeof errData === "object") {
-          // Handle nested errors
           const errorMessages = [];
           for (const [key, value] of Object.entries(errData)) {
             if (Array.isArray(value)) {
@@ -392,7 +406,10 @@ export default function SignupScreen() {
                   value={formData.gender}
                   items={genderItems}
                   setOpen={setGenderOpen}
-                  setValue={(callback) => handleChange("gender", callback(formData.gender))}
+                  setValue={(callback) => {
+                    const newValue = callback(formData.gender);
+                    setFormData(prev => ({ ...prev, gender: newValue }));
+                  }}
                   setItems={() => {}}
                   placeholder="Select Gender"
                   style={styles.dropdown}
@@ -407,7 +424,10 @@ export default function SignupScreen() {
                   value={formData.intent}
                   items={intentItems}
                   setOpen={setIntentOpen}
-                  setValue={(callback) => handleChange("intent", callback(formData.intent))}
+                  setValue={(callback) => {
+                    const newValue = callback(formData.intent);
+                    setFormData(prev => ({ ...prev, intent: newValue }));
+                  }}
                   setItems={() => {}}
                   placeholder="What are you looking for?"
                   style={styles.dropdown}
@@ -423,15 +443,13 @@ export default function SignupScreen() {
                   items={collegeItems}
                   setOpen={setCollegeOpen}
                   setValue={(callback) => {
-                    const value = callback(formData.college);
-                    handleChange("college", value);
-                    if (value === "other") {
-                      setShowCustomCollege(true);
-                      handleChange("college_name", ""); // Clear custom college name
-                    } else {
-                      setShowCustomCollege(false);
-                      handleChange("college_name", ""); // Clear custom college name
-                    }
+                    const newValue = callback(formData.college);
+                    setFormData(prev => ({ 
+                      ...prev, 
+                      college: newValue,
+                      college_name: newValue === "other" ? "" : prev.college_name
+                    }));
+                    setShowCustomCollege(newValue === "other");
                   }}
                   setItems={setCollegeItems}
                   placeholder="Select College"
@@ -440,8 +458,8 @@ export default function SignupScreen() {
                   style={styles.dropdown}
                   dropDownContainerStyle={styles.dropdownContainer}
                   listMode="MODAL"
-                  onChangeSearchText={(text) => handleChange("college_name", text)}
-                  onSelectItem={() => handleChange("college_name", "")}
+                  onChangeSearchText={(text) => setFormData(prev => ({ ...prev, college_name: text }))}
+                  onSelectItem={() => setFormData(prev => ({ ...prev, college_name: "" }))}
                 />
               </View>
 
