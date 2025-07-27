@@ -193,7 +193,7 @@ export default function SignupScreen() {
     if (!password) newErrors.password = "Password is required.";
     if (!confirmPassword) newErrors.confirmPassword = "Confirm your password.";
     if (!gender) newErrors.gender = "Gender is required.";
-    if (!college && !college_name) newErrors.college = "College is required.";
+    if (!college) newErrors.college = "College is required.";
     if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
     if (!intent) newErrors.intent = "Intent is required.";
     if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
@@ -218,8 +218,11 @@ export default function SignupScreen() {
       data.append("password", password);
       data.append("gender", gender);
       data.append("intent", intent);
-      if (college) data.append("college", college);
-      if (!college && college_name) data.append("college_name", college_name);
+      if (college && college !== "other") {
+        data.append("college", college);
+      } else if (college === "other" && college_name) {
+        data.append("college_name", college_name);
+      }
       if (referralCode) data.append("referral_code", referralCode);
       if (year) data.append("year", year);
       if (branch) data.append("branch", branch);
@@ -242,18 +245,30 @@ export default function SignupScreen() {
       ]);
     } catch (error: any) {
       setLoading(false);
+      console.error("❌ Registration error:", error);
+      console.error("❌ Error response:", error.response?.data);
+      
       let msg = "Signup failed. Please try again.";
       if (error.response?.data) {
         const errData = error.response.data;
         if (typeof errData === "object") {
-          msg = Object.values(errData).flat().join("\n");
+          // Handle nested errors
+          const errorMessages = [];
+          for (const [key, value] of Object.entries(errData)) {
+            if (Array.isArray(value)) {
+              errorMessages.push(`${key}: ${value.join(", ")}`);
+            } else if (typeof value === "string") {
+              errorMessages.push(`${key}: ${value}`);
+            }
+          }
+          msg = errorMessages.join("\n");
         } else if (typeof errData === "string") {
           msg = errData;
         }
       } else if (error.message) {
         msg = error.message;
       }
-      Alert.alert("Error", msg);
+      Alert.alert("Registration Error", msg);
     }
   };
 
@@ -348,8 +363,10 @@ export default function SignupScreen() {
                     handleChange("college", value);
                     if (value === "other") {
                       setShowCustomCollege(true);
+                      handleChange("college_name", ""); // Clear custom college name
                     } else {
                       setShowCustomCollege(false);
+                      handleChange("college_name", ""); // Clear custom college name
                     }
                   }}
                   setItems={setCollegeItems}
