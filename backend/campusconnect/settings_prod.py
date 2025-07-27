@@ -110,12 +110,14 @@ LOGGING = {
 }
 
 # Email settings (optional - for password reset, etc.)
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
-EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'  # Temporary: prints to console
+# EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'  # Uncomment when Gmail is set up
+# EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+# EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+# EMAIL_USE_TLS = True
+# EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+# EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+DEFAULT_FROM_EMAIL = 'noreply@campusconnect.com'
 
 # Razorpay settings
 RAZORPAY_API_KEY = os.environ.get('RAZORPAY_API_KEY', '')
@@ -123,3 +125,43 @@ RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 
 # Google OAuth settings
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
+
+# Auto-populate colleges on startup
+import os
+import django
+from django.core.management import execute_from_command_line
+
+def populate_colleges_on_startup():
+    """Auto-populate colleges when service starts"""
+    try:
+        from users.models import College
+        if College.objects.count() == 0:
+            print("🏫 No colleges found, populating database...")
+            colleges = [
+                "VJTI Mumbai", "Somaiya Vidyavihar", "SAKEC Mumbai", "DTU Delhi", "IIIT Delhi",
+                "MIT Pune", "BITS Pilani", "IIT Bombay", "IIT Delhi", "IIT Madras",
+                "NIT Trichy", "Delhi University", "Mumbai University", "Pune University",
+                "Anna University", "JNU Delhi", "Jamia Millia Islamia", "Amity University",
+                "Manipal University", "VIT Vellore", "SRM University", "Thapar University",
+                "BITS Goa", "BITS Hyderabad", "IIT Kanpur", "IIT Kharagpur", "IIT Roorkee",
+                "NIT Warangal", "NIT Surathkal", "NIT Calicut", "NIT Rourkela"
+            ]
+            
+            created = 0
+            for college_name in colleges:
+                college, was_created = College.objects.get_or_create(
+                    name=college_name,
+                    defaults={'city': 'Mumbai'}
+                )
+                if was_created:
+                    created += 1
+            
+            print(f"✅ Auto-populated {created} colleges on startup!")
+        else:
+            print(f"✅ Found {College.objects.count()} colleges in database")
+    except Exception as e:
+        print(f"❌ Error auto-populating colleges: {e}")
+
+# Run auto-population
+if os.environ.get('RUN_MAIN') != 'true':
+    populate_colleges_on_startup()
