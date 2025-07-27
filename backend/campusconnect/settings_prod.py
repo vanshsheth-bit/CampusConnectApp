@@ -171,9 +171,9 @@ RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 
 # Cloudinary settings for media storage (FREE cloud storage)
-CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '')
-CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '')
-CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '')
+CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUD_NAME', '')
+CLOUDINARY_API_KEY = os.environ.get('API_KEY', '')
+CLOUDINARY_API_SECRET = os.environ.get('API_SECRET', '')
 
 # Use Cloudinary for media storage if configured, otherwise use local storage
 if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
