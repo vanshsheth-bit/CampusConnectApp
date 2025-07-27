@@ -174,14 +174,14 @@ RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 
 # Cloudinary settings for media storage (FREE cloud storage)
-CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUD_NAME', '')
-CLOUDINARY_API_KEY = os.environ.get('API_KEY', '')
-CLOUDINARY_API_SECRET = os.environ.get('API_SECRET', '')
+CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '')
+CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '')
+CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '')
 
 print(f"🔍 Cloudinary Debug:")
-print(f"  CLOUD_NAME: {CLOUDINARY_CLOUD_NAME}")
-print(f"  API_KEY: {CLOUDINARY_API_KEY[:10] if CLOUDINARY_API_KEY else 'None'}...")
-print(f"  API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
+print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_CLOUD_NAME}")
+print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_API_KEY[:10] if CLOUDINARY_API_KEY else 'None'}...")
+print(f"  CLOUDINARY_API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
 
 # Use Cloudinary for media storage if configured, otherwise use local storage
 if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
@@ -234,7 +234,7 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
-    print(f"  Missing: CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, API_KEY={bool(CLOUDINARY_API_KEY)}, API_SECRET={bool(CLOUDINARY_API_SECRET)}")
+    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, CLOUDINARY_API_KEY={bool(CLOUDINARY_API_KEY)}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_API_SECRET)}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
     DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
