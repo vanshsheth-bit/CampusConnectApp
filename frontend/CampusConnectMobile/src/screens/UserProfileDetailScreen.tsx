@@ -159,7 +159,7 @@ const UserProfileDetailScreen: React.FC = () => {
           text: 'Block', style: 'destructive', onPress: async () => {
             setBlockLoading(true);
             try {
-              await api.post('/block/', { blocked_user_id: userId });
+              await api.post('/users/block/', { blocked_user_id: userId });
               dispatch({ type: 'SET_BLOCK_STATUS', userId: String(userId), isBlockedByMe: true, hasBlockedMe: false });
               Alert.alert('Blocked', 'User has been blocked.');
               DeviceEventEmitter.emit('refreshAfterBlock');
@@ -178,7 +178,7 @@ const UserProfileDetailScreen: React.FC = () => {
   const handleUnblock = async () => {
     setBlockLoading(true);
     try {
-      await api.post('/unblock/', { blocked_user_id: userId });
+      await api.post('/users/unblock/', { blocked_user_id: userId });
       dispatch({ type: 'SET_BLOCK_STATUS', userId: String(userId), isBlockedByMe: false, hasBlockedMe: false });
       Alert.alert('Unblocked', 'User has been unblocked.');
       navigation.replace('UserProfileDetail', { userId, username, ...(fromWhoLikedYou !== undefined ? { fromWhoLikedYou } : {}) });

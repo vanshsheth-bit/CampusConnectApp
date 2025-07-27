@@ -31,7 +31,7 @@ const BlockedUsersScreen: React.FC = () => {
   const handleUnblock = async (userId: number) => {
     setUnblocking(userId);
     try {
-      await api.post('/unblock/', { blocked_user_id: userId });
+      await api.post('/users/unblock/', { blocked_user_id: userId });
       setBlockedUsers((prev) => prev.filter((u) => u.id !== userId));
       Alert.alert('Unblocked', 'User has been unblocked.');
       // Notify other screens to refresh

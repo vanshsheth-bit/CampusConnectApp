@@ -87,7 +87,7 @@ const SwipeScreen: React.FC = () => {
     try {
       setToggleLoading(true);
       const newValue = !filterSameCollege;
-      await api.patch('/toggle-college-filter/', { filter_same_college: newValue });
+      await api.patch('/users/toggle-college-filter/', { filter_same_college: newValue });
       fetchNextProfile();
       setFilterSameCollege(newValue);
     } catch (err) {

@@ -70,7 +70,9 @@ const XPScreen = () => {
             id: idx + 1,
             action: entry.reason,
             amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
-            date: entry.timestamp.split(' ')[0],
+            date: entry.formatted_date || entry.timestamp.split(' ')[0],
+            time: entry.formatted_time || entry.timestamp.split(' ')[1],
+            relative_time: entry.relative_time || 'recently',
             type: entry.change_type === 'spend' ? 'spent' : 'earned',
           }))
         );
@@ -365,7 +367,11 @@ const XPScreen = () => {
     <View key={transaction.id} style={themedStyles.transactionItem}>
       <View style={themedStyles.transactionLeft}>
         <Text style={themedStyles.transactionAction}>{transaction.action}</Text>
-        <Text style={themedStyles.transactionDate}>{transaction.date}</Text>
+        <View style={themedStyles.transactionTimeContainer}>
+          <Text style={themedStyles.transactionRelative}>{transaction.relative_time}</Text>
+          <Text style={themedStyles.transactionTimeSeparator}>•</Text>
+          <Text style={themedStyles.transactionTime}>{transaction.time}</Text>
+        </View>
       </View>
       <Text style={[
         themedStyles.transactionAmount,
@@ -629,6 +635,24 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#6b7280',
   },
+  transactionTime: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionRelative: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionTimeSeparator: {
+    fontSize: 12,
+    color: '#9ca3af',
+    marginHorizontal: 6,
+  },
+  transactionTimeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   transactionAmount: {
     fontSize: 16,
     fontWeight: '600',
@@ -703,6 +727,10 @@ const stylesDark = StyleSheet.create({
   transactionItem: { ...styles.transactionItem, borderBottomColor: '#23232b' },
   transactionAction: { ...styles.transactionAction, color: '#f3f4f6' },
   transactionDate: { ...styles.transactionDate, color: '#a1a1aa' },
+  transactionTime: { ...styles.transactionTime, color: '#a1a1aa' },
+  transactionRelative: { ...styles.transactionRelative, color: '#a1a1aa' },
+  transactionTimeSeparator: { ...styles.transactionTimeSeparator, color: '#6b7280' },
+  transactionTimeContainer: { ...styles.transactionTimeContainer, marginTop: 2 },
   transactionAmount: { ...styles.transactionAmount },
   transactionEarned: { ...styles.transactionEarned, color: '#10b981' },
   transactionSpent: { ...styles.transactionSpent, color: '#ef4444' },

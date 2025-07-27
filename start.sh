@@ -46,6 +46,28 @@ else
     echo "⚠️ Cloudinary not configured, skipping image cleanup"
 fi
 
+# Initialize XP configurations
+echo "🔧 Initializing XP configurations..."
+python manage.py initialize_xp_configs
+
+# Generate fake users for testing (only if no fake users exist)
+echo "🎭 Checking for fake users..."
+FAKE_USER_COUNT=$(python -c "
+import os
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_prod')
+import django
+django.setup()
+from users.models import CustomUser
+print(CustomUser.objects.filter(email__endswith='@test.com').count())
+" 2>/dev/null || echo "0")
+
+if [ "$FAKE_USER_COUNT" -eq 0 ]; then
+    echo "🎭 No fake users found, generating test users..."
+    python manage.py populate_fake_users
+else
+    echo "✅ Found $FAKE_USER_COUNT fake users, skipping generation"
+fi
+
 # Start the server
 echo "🚀 Starting server..."
 echo "🔍 DEBUG: Using PORT: $PORT"

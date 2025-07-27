@@ -435,7 +435,7 @@ const ChatRoomScreen: React.FC = () => {
 
   const handleUnblock = async () => {
     try {
-      await api.post('/unblock/', { blocked_user_id: userId });
+      await api.post('/users/unblock/', { blocked_user_id: userId });
       setIsBlockedByMe(false);
       Alert.alert('Unblocked', 'User has been unblocked. You can now chat.');
     } catch (err) {
@@ -448,7 +448,7 @@ const ChatRoomScreen: React.FC = () => {
     setMenuVisible(false);
     // Use your existing block logic (assuming you have an API endpoint)
     try {
-      await api.post('/block/', { blocked_user_id: userId });
+      await api.post('/users/block/', { blocked_user_id: userId });
       setIsBlockedByMe(true); // Instantly block chat UI
       Alert.alert('Blocked', 'User has been blocked.');
     } catch (err) {

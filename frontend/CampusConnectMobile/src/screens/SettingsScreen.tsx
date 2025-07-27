@@ -110,7 +110,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     }
     setChanging(true);
     try {
-      await api.post('/change-password/', { old_password: oldPw, new_password: newPw });
+      await api.post('/users/change-password/', { old_password: oldPw, new_password: newPw });
       Alert.alert('Success', 'Password changed successfully.');
       setShowChangePw(false);
       setOldPw('');
