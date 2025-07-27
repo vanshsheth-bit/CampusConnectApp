@@ -17,6 +17,7 @@ from matching.utils.notifications import send_notification
 import logging
 from matching.models import Match
 from users.utils.xp_config import get_xp_value
+from xp.models import XPUnlock
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.generics import ListAPIView
 from .serializers import CollegeSerializer, UserProfileSerializer
@@ -489,9 +490,18 @@ class XPSpendView(APIView):
         if action not in action_map:
             return Response({"error": "Invalid action."}, status=status.HTTP_400_BAD_REQUEST)
 
-        xp_cost = get_xp_value(action_map[action])
-        if xp_cost is None:
-            return Response({"error": f"XP config for {action_map[action]} not found."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        try:
+            xp_cost = get_xp_value(action_map[action])
+            if xp_cost is None:
+                # Try to initialize default configs and get value again
+                from users.utils.xp_config import initialize_default_xp_configs
+                initialize_default_xp_configs()
+                xp_cost = get_xp_value(action_map[action])
+                
+            if xp_cost is None:
+                return Response({"error": f"XP config for {action_map[action]} not found. Please contact support."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except Exception as e:
+            return Response({"error": f"Error getting XP cost: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         if user.xp < xp_cost:
             return Response({"error": f"Insufficient XP. Required: {xp_cost}, Available: {user.xp}"}, status=status.HTTP_400_BAD_REQUEST)
@@ -578,7 +588,6 @@ class XPUnlockView(APIView):
             return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
 
         # Check if already unlocked
-        from xp.models import XPUnlock
         if XPUnlock.objects.filter(user=user, target_user=target_user).exists():
             return Response({'error': 'You have already unlocked this user with XP.'}, status=status.HTTP_400_BAD_REQUEST)
 
