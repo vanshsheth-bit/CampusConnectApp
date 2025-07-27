@@ -225,32 +225,22 @@ export default function YourProfileScreen() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       
-      // Check if this is the first time user completing profile
-      const userFirstLoginKey = `user_${profile?.id}_first_login`;
-      const hasUserLoggedInBefore = await AsyncStorage.getItem(userFirstLoginKey);
-      
-      if (!hasUserLoggedInBefore) {
-        // First time user - navigate to Swipe screen after profile completion
-        Alert.alert(
-          'Profile Complete! 🎉', 
-          'Your profile has been saved successfully. Ready to start swiping?',
-          [
-            {
-              text: 'Start Swiping',
-              onPress: () => {
-                navigation.reset({
-                  index: 0,
-                  routes: [{ name: 'Tabs' }],
-                });
-              },
+      // Always navigate to Swipe screen after successful profile update
+      Alert.alert(
+        'Profile Updated! 🎉', 
+        'Your profile has been saved successfully.',
+        [
+          {
+            text: 'Continue',
+            onPress: () => {
+              navigation.reset({
+                index: 0,
+                routes: [{ name: 'Tabs' }],
+              });
             },
-          ]
-        );
-      } else {
-        // Returning user - just show success message
-        Alert.alert('Success', 'Profile updated successfully.');
-        await fetchProfile();
-      }
+          },
+        ]
+      );
     } catch (err) {
       console.error('Profile update error:', err);
       Alert.alert('Error', 'Something went wrong.');
