@@ -155,11 +155,17 @@ class PhotoSerializer(serializers.ModelSerializer):
             try:
                 request = self.context.get('request')
                 if request:
-                    return request.build_absolute_uri(obj.image.url)
-                return obj.image.url
-            except:
-                # If image file doesn't exist, return None
+                    url = request.build_absolute_uri(obj.image.url)
+                    print(f"📸 Extra photo URL generated: {url}")
+                    return url
+                url = obj.image.url
+                print(f"📸 Extra photo URL (no request): {url}")
+                return url
+            except Exception as e:
+                print(f"❌ Error generating extra photo URL: {e}")
                 return None
+        else:
+            print(f"📸 No image for photo {obj.id}")
         return None
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -188,11 +194,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
             try:
                 request = self.context.get('request')
                 if request:
-                    return request.build_absolute_uri(obj.profile_photo.url)
-                return obj.profile_photo.url
-            except:
-                # If image file doesn't exist, return None
+                    url = request.build_absolute_uri(obj.profile_photo.url)
+                    print(f"📸 Profile photo URL generated: {url}")
+                    return url
+                url = obj.profile_photo.url
+                print(f"📸 Profile photo URL (no request): {url}")
+                return url
+            except Exception as e:
+                print(f"❌ Error generating profile photo URL: {e}")
                 return None
+        else:
+            print(f"📸 No profile photo for user {obj.id}")
         return None
     
     def get_college_id_photo(self, obj):
@@ -200,11 +212,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
             try:
                 request = self.context.get('request')
                 if request:
-                    return request.build_absolute_uri(obj.college_id_photo.url)
-                return obj.college_id_photo.url
-            except:
-                # If image file doesn't exist, return None
+                    url = request.build_absolute_uri(obj.college_id_photo.url)
+                    print(f"📸 College ID photo URL generated: {url}")
+                    return url
+                url = obj.college_id_photo.url
+                print(f"📸 College ID photo URL (no request): {url}")
+                return url
+            except Exception as e:
+                print(f"❌ Error generating college ID photo URL: {e}")
                 return None
+        else:
+            print(f"📸 No college ID photo for user {obj.id}")
         return None
 
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND

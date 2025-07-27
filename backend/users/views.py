@@ -881,31 +881,61 @@ class UserProfileView(APIView):
     def put(self, request):
         """Update user profile information"""
         user = request.user
+        print(f"🔄 Profile update request for user {user.id}")
+        print(f"📁 Files received: {list(request.FILES.keys())}")
+        print(f"📝 Data received: {list(request.data.keys())}")
 
         # Handle extra photos upload
         extra_photos = request.FILES.getlist('extra_photos')
         if extra_photos:
+            print(f"📸 Processing {len(extra_photos)} extra photos")
             max_order = Photo.objects.filter(user=user).aggregate(
                 models.Max('order')
             )['order__max'] or 0
 
             for i, photo_file in enumerate(extra_photos):
-                Photo.objects.create(
+                print(f"📸 Saving extra photo {i+1}: {photo_file.name}")
+                photo = Photo.objects.create(
                     user=user,
                     image=photo_file,
                     order=max_order + i + 1
                 )
+                print(f"✅ Extra photo saved: {photo.image.url}")
 
         # Handle photo deletion
         delete_photo_ids = request.data.getlist('delete_photo_ids')
         if delete_photo_ids:
+            print(f"🗑️ Deleting {len(delete_photo_ids)} photos: {delete_photo_ids}")
             Photo.objects.filter(user=user, id__in=delete_photo_ids).delete()
+
+        # Handle profile photo
+        if 'profile_photo' in request.FILES:
+            print(f"📸 Processing profile photo: {request.FILES['profile_photo'].name}")
+            request.data = request.data.copy()
+            request.data['profile_photo'] = request.FILES['profile_photo']
 
         serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
-            serializer.save()
+            print("✅ Serializer is valid, saving...")
+            user = serializer.save()
+            print(f"✅ Profile saved successfully")
+            
+            # Debug: Check what was saved
+            print(f"📸 Profile photo after save: {user.profile_photo}")
+            if user.profile_photo:
+                print(f"📸 Profile photo URL: {user.profile_photo.url}")
+                print(f"📸 Profile photo path: {user.profile_photo.path}")
+            
+            # Debug: Check extra photos
+            extra_photos = Photo.objects.filter(user=user)
+            print(f"📸 Extra photos count: {extra_photos.count()}")
+            for photo in extra_photos:
+                print(f"📸 Extra photo: {photo.image.url}")
+            
             return Response(serializer.data, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            print(f"❌ Serializer errors: {serializer.errors}")
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
