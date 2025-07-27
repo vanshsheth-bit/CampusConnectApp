@@ -5,13 +5,20 @@ echo "🔍 DEBUG: Current directory: $(pwd)"
 echo "🔍 DEBUG: PORT variable: $PORT"
 echo "🔍 DEBUG: DATABASE_URL length: ${#DATABASE_URL}"
 
-# Change to backend directory
-cd backend
-echo "🔍 DEBUG: Changed to backend directory: $(pwd)"
+# Change to backend directory (for Python environment)
+if [ -d "backend" ]; then
+    cd backend
+    echo "🔍 DEBUG: Changed to backend directory: $(pwd)"
+else
+    echo "🔍 DEBUG: Already in backend directory: $(pwd)"
+fi
 
-# Check if we're using Supabase
+# Set Django settings module
+export DJANGO_SETTINGS_MODULE=campusconnect.settings_prod
+
+# Check if we're using PostgreSQL
 if [ -n "$DATABASE_URL" ]; then
-    echo "🚀 Using Supabase PostgreSQL database"
+    echo "🚀 Using PostgreSQL database"
     echo "🔍 DATABASE_URL: ${DATABASE_URL:0:50}..."
     
     # Run safe migration for PostgreSQL
@@ -19,16 +26,8 @@ if [ -n "$DATABASE_URL" ]; then
     python safe_migrate.py
     
 else
-    echo "🚀 Using SQLite database with backup system"
-    echo "❌ DATABASE_URL is not set!"
-    echo "🔍 Environment variables:"
-    env | grep -E "(DATABASE|PORT)" || echo "No DATABASE or PORT vars found"
-    
-    # Create backup before starting (if SQLite database exists)
-    if [ -f "db_prod.sqlite3" ]; then
-        echo "📁 Creating database backup..."
-        python backup_database.py
-    fi
+    echo "🚀 Using SQLite database"
+    echo "⚠️ DATABASE_URL is not set!"
     
     # Run safe migration for SQLite
     echo "🔄 Running SQLite migrations..."
@@ -41,4 +40,8 @@ python manage.py collectstatic --noinput
 
 # Start the server
 echo "🚀 Starting server..."
+echo "🔍 DEBUG: Using PORT: $PORT"
+echo "🔍 DEBUG: Using DATABASE_URL: ${DATABASE_URL:0:50}..."
+
+# Use daphne for WebSocket support
 daphne campusconnect.asgi:application -b 0.0.0.0 -p $PORT 

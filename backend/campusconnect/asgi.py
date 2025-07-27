@@ -17,11 +17,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Set the Django settings module - use production settings for ASGI
-# Use Supabase settings if DATABASE_URL is set, otherwise use production settings
-if os.environ.get('DATABASE_URL'):
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_supabase')
-else:
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_prod')
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_prod')
 
 # Initialize Django BEFORE importing other modules
 django.setup()
