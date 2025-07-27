@@ -23,6 +23,7 @@ import DropDownPicker from 'react-native-dropdown-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
 import { API_BASE_URL } from '../utils/api';
+import { getImageUrl } from '../utils/imageUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -118,10 +119,10 @@ export default function YourProfileScreen() {
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
       const profilePhotoUrl = data.profile_photo || '';
-              setProfilePhoto(profilePhotoUrl.startsWith('http') ? profilePhotoUrl : `${API_BASE_URL}${profilePhotoUrl}`);
+      setProfilePhoto(profilePhotoUrl);
       const photos = (data.extra_photos || []).map(photo => ({
         id: photo.id,
-                  image: photo.image.startsWith('http') ? photo.image : `${API_BASE_URL}${photo.image}`
+        image: photo.image
       }));
       setPhotoData(photos);
       const validPhotoUrls = photos.map(photo => photo.image).filter(uri => uri && uri.trim() !== '' && !uri.includes('fallback')).slice(0, 6);
@@ -280,7 +281,7 @@ export default function YourProfileScreen() {
             <View style={stylesRef.headerPhotoWrap}>
               <View style={stylesRef.profilePhotoShadow}>
                 <Image
-                  source={profilePhoto ? { uri: profilePhoto } : require('../assets/placeholder-profile.png')}
+                  source={profilePhoto ? { uri: getImageUrl(profilePhoto) || profilePhoto } : require('../assets/placeholder-profile.png')}
                   style={stylesRef.profilePhoto}
                   defaultSource={require('../assets/placeholder-profile.png')}
                 />
@@ -456,7 +457,7 @@ export default function YourProfileScreen() {
           <View style={stylesRef.galleryGrid}>
             {extraPhotos.map((uri, idx) => (
               <View key={uri} style={stylesRef.galleryThumbWrap}>
-                <Image source={{ uri }} style={stylesRef.galleryThumb} />
+                <Image source={{ uri: getImageUrl(uri) || uri }} style={stylesRef.galleryThumb} />
                 <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
                   <Ionicons name="close-circle" size={20} color="#ef4444" />
                 </TouchableOpacity>
