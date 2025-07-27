@@ -92,16 +92,31 @@ except ImportError:
     print("⚠️ Using SQLite database (dj_database_url not available)")
 
 
-# Channel layers - Use Redis for production
+# Channel layers - Use Redis for production or fallback to InMemory
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
-CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {
-            "hosts": [REDIS_URL],
+
+# Check if Redis is available, otherwise use InMemory
+try:
+    import redis
+    # Test Redis connection
+    r = redis.from_url(REDIS_URL)
+    r.ping()
+    print("✅ Redis connection successful, using Redis for channels")
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                "hosts": [REDIS_URL],
+            },
         },
-    },
-}
+    }
+except Exception as e:
+    print(f"⚠️ Redis not available ({e}), using InMemory channel layer")
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer'
+        }
+    }
 
 # Static files
 STATIC_ROOT = BASE_DIR / "staticfiles"
