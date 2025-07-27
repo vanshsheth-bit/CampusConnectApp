@@ -728,40 +728,18 @@ class CollegeFilterToggleView(APIView):
     permission_classes = [IsAuthenticated]
 
     def patch(self, request):
-        try:
-            print(f"🔧 CollegeFilterToggleView hit by user: {request.user.username}")
-            print(f"🔧 Request data: {request.data}")
-            
-            user = request.user
-            value = request.data.get('filter_same_college')
-            
-            print(f"🔧 Received value: {value} (type: {type(value)})")
-            
-            if not isinstance(value, bool):
-                print(f"❌ Invalid value type: {type(value)}")
-                return Response({
-                    'error': 'filter_same_college must be a boolean.'
-                }, status=status.HTTP_400_BAD_REQUEST)
-            
-            print(f"🔧 Updating filter_same_college from {user.filter_same_college} to {value}")
-            
-            user.filter_same_college = value
-            user.save()
-            
-            print(f"✅ Successfully updated filter_same_college to {user.filter_same_college}")
-            
+        user = request.user
+        value = request.data.get('filter_same_college')
+        if not isinstance(value, bool):
             return Response({
-                'message': 'Preference updated.',
-                'filter_same_college': user.filter_same_college
-            }, status=status.HTTP_200_OK)
-            
-        except Exception as e:
-            print(f"❌ Error in CollegeFilterToggleView: {e}")
-            import traceback
-            print(f"❌ Traceback: {traceback.format_exc()}")
-            return Response({
-                'error': f'Failed to update college filter: {str(e)}'
-            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                'error': 'filter_same_college must be a boolean.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        user.filter_same_college = value
+        user.save()
+        return Response({
+            'message': 'Preference updated.',
+            'filter_same_college': user.filter_same_college
+        }, status=status.HTTP_200_OK)
 
 class WatchAdRefillView(APIView):
     authentication_classes = [TokenAuthentication]

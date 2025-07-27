@@ -51,11 +51,6 @@ class SwipeProfileView(APIView):
 
     def get(self, request):
         print("🔥 SwipeProfileView hit!")
-        print(f"🔥 User: {request.user.username}")
-        print(f"🔥 Request path: {request.path}")
-        print(f"🔥 Request method: {request.method}")
-        print(f"🔥 Query params: {request.query_params}")
-        
         user = request.user
 
         # 1. Check for BoostedSuggestion first
@@ -92,33 +87,26 @@ class SwipeProfileView(APIView):
         intent = params.get('intent')
         same_college = params.get('same_college')
 
-        print(f"🔧 Query params - gender: {gender}, intent: {intent}, same_college: {same_college}")
-
         # 3. Start with all users except self and only verified
         queryset = CustomUser.objects.exclude(id=user.id).filter(is_verified=True)
-        print(f"🔧 Initial queryset count: {queryset.count()}")
 
         # 4. Default gender filter (show opposite gender if not specified)
         if not gender:
             gender = 'F' if user.gender == 'M' else 'M'
         queryset = queryset.filter(gender=gender)
-        print(f"🔧 After gender filter ({gender}): {queryset.count()}")
 
         # 5. Intent filter
         query_intent = intent if intent else user.intent
         queryset = queryset.filter(intent=query_intent)
-        print(f"🔧 After intent filter ({query_intent}): {queryset.count()}")
 
         # 6. Same college filter
         if not same_college or same_college.lower() == 'true':
             queryset = queryset.filter(college_name=user.college_name)
-            print(f"🔧 After college filter ({user.college_name}): {queryset.count()}")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
-        print(f"🔧 After block filter: {queryset.count()}")
 
         # 8. Exclude already swiped today
         today = timezone.now().date()
@@ -127,7 +115,6 @@ class SwipeProfileView(APIView):
             timestamp__date=today
         ).values_list("target_id", flat=True)
         queryset = queryset.exclude(id__in=today_swiped_ids)
-        print(f"🔧 After today swipe filter: {queryset.count()}")
 
         # 9. Exclude already matched users
         matched_ids = set()
@@ -136,7 +123,6 @@ class SwipeProfileView(APIView):
             matched_ids.add(match.user1_id)
             matched_ids.add(match.user2_id)
         queryset = queryset.exclude(id__in=matched_ids)
-        print(f"🔧 After match filter: {queryset.count()}")
 
         # After all filters, prioritize boosted users
         now = timezone.now()
@@ -144,8 +130,6 @@ class SwipeProfileView(APIView):
         other_users = queryset.exclude(id__in=boosted_users.values_list('id', flat=True))
         # Combine boosted users first, then others
         queryset = list(boosted_users) + list(other_users)
-        print(f"🔧 Final queryset count: {len(queryset)}")
-        
         if not queryset:
             print("🛑 No profiles found in queryset")
             return Response({
@@ -154,13 +138,13 @@ class SwipeProfileView(APIView):
 
         # Pick a profile
         profile_user = random.choice(queryset)
-        print(f"🔧 Selected profile: {profile_user.username}")
 
         # Get extra photos with absolute URLs
         extra_photos = []
         for photo in profile_user.extra_photos.all():
             extra_photos.append(build_absolute_url(photo.image.url))
         
+        # Build response...
         response_data = {
             "user_id": profile_user.id,
             "college_name": profile_user.college_name,
@@ -171,12 +155,20 @@ class SwipeProfileView(APIView):
             "bio": profile_user.bio,
             "hobbies": profile_user.hobbies,
             "extra_photos": extra_photos,
-            "boosted": False,
-            "full_reveal": False
+            "full_reveal": True
         }
 
-        print("✅ Returning profile data successfully")
-        return Response(response_data, status=status.HTTP_200_OK)
+        print("✅ Returning profile:", profile_user.username)
+        print("📝 Bio:", profile_user.bio)
+        print("🎯 Hobbies:", profile_user.hobbies)
+        print("📸 Profile photo:", profile_user.profile_photo)
+        print("📸 Profile photo URL:", profile_user.profile_photo.url if profile_user.profile_photo else "None")
+        print("📸 College ID photo:", profile_user.college_id_photo)
+        print("📸 College ID photo URL:", profile_user.college_id_photo.url if profile_user.college_id_photo else "None")
+        print("🔗 Final profile_photo URL:", response_data["profile_photo"])
+        print("📸 Extra photos count:", len(response_data["extra_photos"]))
+        print("📸 Extra photos URLs:", response_data["extra_photos"])
+        return Response(response_data, status=200)
 
 
 
