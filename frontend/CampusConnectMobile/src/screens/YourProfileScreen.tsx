@@ -106,6 +106,18 @@ export default function YourProfileScreen() {
   const fetchProfile = useCallback(async () => {
     try {
       const { data } = await api.get<ProfileResponse>('/users/profile/');
+      console.log('📸 Profile data received:', {
+        profile_photo: data.profile_photo,
+        extra_photos_count: data.extra_photos?.length,
+        extra_photos: data.extra_photos?.map(p => p.image)
+      });
+      
+      // Show alert with image URLs for debugging
+      Alert.alert(
+        'Debug Info', 
+        `Profile Photo: ${data.profile_photo || 'None'}\nExtra Photos: ${data.extra_photos?.length || 0}`
+      );
+      
       setProfile(data);
       setFullName(data.username);
       setBio(data.bio || '');
@@ -118,14 +130,25 @@ export default function YourProfileScreen() {
       setCollege(data.college_name || '');
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
-      const profilePhotoUrl = data.profile_photo || '';
+      
+      // Only use server URLs, not local file paths
+      const profilePhotoUrl = data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '';
+      console.log('📸 Setting profile photo URL:', profilePhotoUrl);
       setProfilePhoto(profilePhotoUrl);
+      
       const photos = (data.extra_photos || []).map(photo => ({
         id: photo.id,
         image: photo.image
       }));
       setPhotoData(photos);
-      const validPhotoUrls = photos.map(photo => photo.image).filter(uri => uri && uri.trim() !== '' && !uri.includes('fallback')).slice(0, 6);
+      
+      // Only use server URLs for extra photos
+      const validPhotoUrls = photos
+        .map(photo => photo.image)
+        .filter(uri => uri && uri.trim() !== '' && uri.startsWith('http') && !uri.includes('fallback'))
+        .slice(0, 6);
+      
+      console.log('📸 Setting extra photos URLs:', validPhotoUrls);
       setExtraPhotos(validPhotoUrls);
       setDeletedPhotoIds([]);
     } catch (error) {
@@ -281,9 +304,11 @@ export default function YourProfileScreen() {
             <View style={stylesRef.headerPhotoWrap}>
               <View style={stylesRef.profilePhotoShadow}>
                 <Image
-                  source={profilePhoto ? { uri: getImageUrl(profilePhoto) || profilePhoto } : require('../assets/placeholder-profile.png')}
+                  source={profilePhoto && profilePhoto.startsWith('http') ? { uri: profilePhoto } : require('../assets/placeholder-profile.png')}
                   style={stylesRef.profilePhoto}
                   defaultSource={require('../assets/placeholder-profile.png')}
+                  onLoad={() => console.log('✅ Profile photo loaded successfully:', profilePhoto)}
+                  onError={(error) => console.log('❌ Profile photo load error:', error.nativeEvent.error)}
                 />
                 <TouchableOpacity
                   style={stylesRef.cameraBtn}
@@ -457,7 +482,7 @@ export default function YourProfileScreen() {
           <View style={stylesRef.galleryGrid}>
             {extraPhotos.map((uri, idx) => (
               <View key={uri} style={stylesRef.galleryThumbWrap}>
-                <Image source={{ uri: getImageUrl(uri) || uri }} style={stylesRef.galleryThumb} />
+                <Image source={{ uri: uri.startsWith('http') ? uri : require('../assets/placeholder-profile.png') }} style={stylesRef.galleryThumb} />
                 <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
                   <Ionicons name="close-circle" size={20} color="#ef4444" />
                 </TouchableOpacity>
