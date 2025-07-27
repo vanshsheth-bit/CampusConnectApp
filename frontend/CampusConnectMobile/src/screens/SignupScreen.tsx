@@ -70,16 +70,28 @@ export default function SignupScreen() {
       setCollegeLoading(true);
       try {
         console.log("🔍 Fetching colleges...");
+        console.log("🔍 API URL:", process.env.EXPO_PUBLIC_API_URL);
+        console.log("🔍 Full URL:", `${process.env.EXPO_PUBLIC_API_URL}/users/colleges/`);
+        
         const res = await api.get("/users/colleges/");
         console.log("✅ Colleges API response:", res.data);
+        console.log("✅ Response length:", res.data.length);
+        
         const items = res.data.map((c: any) => ({ label: c.name, value: String(c.id) }));
+        console.log("📋 Mapped items before Other:", items.length);
+        
         // Add "Other" option for custom college
         items.push({ label: "Other (Enter your college)", value: "other" });
-        console.log("📋 Mapped college items:", items.slice(0, 3));
+        console.log("📋 Final college items:", items.length);
+        console.log("📋 Sample items:", items.slice(0, 3));
+        
         setCollegeItems(items);
+        console.log("✅ College items set in state");
       } catch (error: any) {
         console.error("❌ Colleges API error:", error);
         console.error("❌ Error details:", error.response?.data);
+        console.error("❌ Error status:", error.response?.status);
+        console.error("❌ Error URL:", error.config?.url);
         setCollegeItems([]);
       }
       setCollegeLoading(false);
