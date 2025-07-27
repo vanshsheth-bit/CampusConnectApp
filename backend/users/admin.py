@@ -1,14 +1,24 @@
 from django.contrib import admin
 from .models import CustomUser, Block, Report, XPConfig, College, CollegeDomain
 from django.contrib.auth.admin import UserAdmin
-from faker import Faker
 from django.core.files.base import ContentFile
 import random, requests
 
-fake = Faker()
+# Import faker only when needed to avoid build issues
+try:
+    from faker import Faker
+    fake = Faker()
+    FAKER_AVAILABLE = True
+except ImportError:
+    FAKER_AVAILABLE = False
+    fake = None
 
 @admin.action(description='Generate 10 Fake Users')
 def generate_fake_users(modeladmin, request, queryset):
+    if not FAKER_AVAILABLE:
+        modeladmin.message_user(request, "❌ Faker is not available. Please install it first.")
+        return
+        
     intent_choices = ['FRIEND', 'DATING', 'STUDY']
     fixed_college = 'A.P.C. Mahalaxmi College for Women'
 
