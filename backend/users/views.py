@@ -911,8 +911,7 @@ class UserProfileView(APIView):
         # Handle profile photo
         if 'profile_photo' in request.FILES:
             print(f"📸 Processing profile photo: {request.FILES['profile_photo'].name}")
-            request.data = request.data.copy()
-            request.data['profile_photo'] = request.FILES['profile_photo']
+            # Don't modify request.data directly, handle in serializer
 
         serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():

@@ -225,6 +225,20 @@ class UserProfileSerializer(serializers.ModelSerializer):
             print(f"📸 No college ID photo for user {obj.id}")
         return None
 
+    def update(self, instance, validated_data):
+        # Handle profile photo upload
+        if 'profile_photo' in self.context.get('request').FILES:
+            instance.profile_photo = self.context['request'].FILES['profile_photo']
+            print(f"📸 Profile photo updated: {instance.profile_photo}")
+        
+        # Update other fields
+        for field in ['bio', 'hobbies', 'gender', 'intent', 'year', 'branch']:
+            if field in validated_data:
+                setattr(instance, field, validated_data[field])
+        
+        instance.save()
+        return instance
+
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND
 class CollegeSerializer(serializers.ModelSerializer):
     class Meta:
