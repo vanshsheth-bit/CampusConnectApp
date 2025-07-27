@@ -34,6 +34,8 @@ class RegisterView(APIView):
     """
     FIX 2: Handle both college ID and 'other' string properly
     """
+    permission_classes = [AllowAny]
+    
     def post(self, request):
         print("🟡 request.data =>", request.data)
         print("🗂️ request.FILES =>", request.FILES)
@@ -164,6 +166,8 @@ def generate_otp():
     return f"{random.randint(100000, 999999)}"
 
 class RequestOTPView(APIView):
+    permission_classes = [AllowAny]
+    
     def post(self, request):
         email = request.data.get("email")
         print(f"📧 OTP request for email: {email}")
@@ -201,6 +205,8 @@ class RequestOTPView(APIView):
             return Response({"error": "Failed to send OTP. Please try again."}, status=500)
 
 class VerifyOTPView(APIView):
+    permission_classes = [AllowAny]
+    
     def post(self, request):
         email = request.data.get("email")
         code = request.data.get("otp")
