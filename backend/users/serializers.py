@@ -1,13 +1,15 @@
 from rest_framework import serializers
-from .models import CustomUser, College, Photo, EmailOTP
 from django.contrib.auth.password_validation import validate_password
+from .models import CustomUser, College, Photo, CustomCollegeSubmission
+from fuzzywuzzy import fuzz
 from django.conf import settings
-import re
-
+import cloudinary
+import cloudinary.uploader
+from cloudinary.models import CloudinaryField
 
 def normalize_college_name(name):
-    """Simplify college name to lowercase and remove non-alphanumerics"""
-    return re.sub(r'[^a-z0-9]', '', name.lower().strip())
+    """Normalize college name for better matching"""
+    return name.strip().title()
 
 class UserRegisterSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, validators=[validate_password])
@@ -151,11 +153,18 @@ class PhotoSerializer(serializers.ModelSerializer):
         fields = ['id', 'image', 'uploaded_at', 'order']
     
     def get_image(self, obj):
+        """Return full Cloudinary URL for the image"""
         if obj.image:
             try:
-                # When Cloudinary is configured, obj.image.url returns the Cloudinary URL directly
-                url = obj.image.url
+                # For CloudinaryField, the URL is automatically a full Cloudinary URL
+                url = str(obj.image.url)
                 print(f"📸 Extra photo URL generated: {url}")
+                
+                # Ensure it's a full URL (should already be with CloudinaryField)
+                if not url.startswith('http'):
+                    # This shouldn't happen with CloudinaryField, but just in case
+                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                
                 return url
             except Exception as e:
                 print(f"❌ Error generating extra photo URL: {e}")
@@ -169,6 +178,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
     college_name = serializers.CharField(source='college.name', read_only=True)
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
+    
+    # For CloudinaryField, we can use ImageField serializer but handle it properly
     profile_photo = serializers.ImageField(required=False, allow_null=True)
     college_id_photo = serializers.SerializerMethodField()
     
@@ -186,14 +197,21 @@ class UserProfileSerializer(serializers.ModelSerializer):
         }
     
     def to_representation(self, instance):
-        """Custom representation to return Cloudinary URLs"""
+        """Custom representation to ensure Cloudinary URLs are returned"""
         data = super().to_representation(instance)
         
         # Handle profile photo URL
         if instance.profile_photo:
             try:
-                url = instance.profile_photo.url
+                # For CloudinaryField, this should automatically be a full Cloudinary URL
+                url = str(instance.profile_photo.url)
                 print(f"📸 Profile photo URL generated: {url}")
+                
+                # Ensure it's a full URL (should already be with CloudinaryField)
+                if not url.startswith('http'):
+                    # This shouldn't happen with CloudinaryField, but just in case
+                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                
                 data['profile_photo'] = url
             except Exception as e:
                 print(f"❌ Error generating profile photo URL: {e}")
@@ -205,11 +223,18 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return data
     
     def get_college_id_photo(self, obj):
+        """Return full Cloudinary URL for college ID photo"""
         if obj.college_id_photo:
             try:
-                # When Cloudinary is configured, obj.college_id_photo.url returns the Cloudinary URL directly
-                url = obj.college_id_photo.url
+                # For CloudinaryField, this should automatically be a full Cloudinary URL
+                url = str(obj.college_id_photo.url)
                 print(f"📸 College ID photo URL generated: {url}")
+                
+                # Ensure it's a full URL (should already be with CloudinaryField)
+                if not url.startswith('http'):
+                    # This shouldn't happen with CloudinaryField, but just in case
+                    url = f"https://res.cloudinary.com/{cloudinary.config().cloud_name}/image/upload/{url}"
+                
                 return url
             except Exception as e:
                 print(f"❌ Error generating college ID photo URL: {e}")
@@ -217,6 +242,33 @@ class UserProfileSerializer(serializers.ModelSerializer):
         else:
             print(f"📸 No college ID photo for user {obj.id}")
         return None
+    
+    def update(self, instance, validated_data):
+        """Handle profile photo upload properly"""
+        profile_photo = validated_data.get('profile_photo', None)
+        
+        if profile_photo is not None:
+            # Delete old profile photo from Cloudinary if it exists
+            if instance.profile_photo:
+                try:
+                    # Extract public_id from the existing photo
+                    public_id = instance.profile_photo.public_id
+                    cloudinary.uploader.destroy(public_id)
+                    print(f"🗑️ Deleted old profile photo: {public_id}")
+                except Exception as e:
+                    print(f"⚠️ Could not delete old profile photo: {e}")
+            
+            # The CloudinaryField will handle the upload automatically
+            instance.profile_photo = profile_photo
+            print(f"📸 New profile photo will be uploaded to Cloudinary")
+        
+        # Update other fields
+        for attr, value in validated_data.items():
+            if attr != 'profile_photo':  # Already handled above
+                setattr(instance, attr, value)
+        
+        instance.save()
+        return instance
 
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND
 class CollegeSerializer(serializers.ModelSerializer):

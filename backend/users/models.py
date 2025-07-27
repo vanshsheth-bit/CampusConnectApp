@@ -6,6 +6,9 @@ from django.utils import timezone
 from PIL import Image, ImageFilter
 from io import BytesIO
 from django.core.files.base import ContentFile
+from cloudinary.models import CloudinaryField
+import cloudinary
+import cloudinary.uploader
 
 class CustomUser(AbstractUser):
     GENDER_CHOICES = [
@@ -23,7 +26,20 @@ class CustomUser(AbstractUser):
     college_name = models.CharField(max_length=100)
     gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
     intent = models.CharField(max_length=10, choices=INTENT_CHOICES)
-    college_id_photo = models.ImageField(upload_to='college_ids/', null=True, blank=True)
+    
+    # Use CloudinaryField instead of ImageField for better Cloudinary integration
+    college_id_photo = CloudinaryField(
+        'college_id_photos',
+        blank=True,
+        null=True,
+        folder='college_id_photos',
+        transformation={
+            'width': 800,
+            'height': 600,
+            'crop': 'fit',
+            'quality': 'auto:good'
+        }
+    )
     college = models.ForeignKey('College', null=True, blank=True, on_delete=models.SET_NULL, related_name='users')
     email_verified = models.BooleanField(default=False)
 
@@ -53,7 +69,20 @@ class CustomUser(AbstractUser):
 
     bio = models.TextField(blank=True, null=True)
     hobbies = models.TextField(blank=True, null=True, help_text="Comma-separated list of hobbies")
-    profile_photo = models.ImageField(upload_to='profile_photos/', null=True, blank=True)
+    
+    # Use CloudinaryField instead of ImageField for better Cloudinary integration
+    profile_photo = CloudinaryField(
+        'profile_photos',
+        blank=True,
+        null=True,
+        folder='profile_photos',
+        transformation={
+            'width': 500,
+            'height': 500,
+            'crop': 'fill',
+            'quality': 'auto:good'
+        }
+    )
     blurred_profile_photo = models.ImageField(upload_to='profile_photos/', null=True, blank=True)
     expo_push_token = models.CharField(max_length=255, blank=True, null=True, help_text="Expo push notification token")
     available_swipes = models.IntegerField(default=0)
@@ -98,31 +127,41 @@ class CustomUser(AbstractUser):
                     self.referral_code = code
                     break
         # Generate blurred profile photo if profile_photo is set and changed
-        if self.profile_photo and (not self.blurred_profile_photo or self._state.adding or self.profile_photo.name != getattr(self.blurred_profile_photo, 'name', None)):
+        if self.profile_photo and hasattr(self, '_state') and self._state.adding:
+            # Only generate blurred photo for new uploads
             try:
-                self.profile_photo.open()
-                image = Image.open(self.profile_photo)
-                image = image.convert('RGB')
-                blurred = image.filter(ImageFilter.GaussianBlur(radius=16))
-                buffer = BytesIO()
-                blurred.save(buffer, format='JPEG')
-                buffer.seek(0)
-                file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
-                self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
+                # For CloudinaryField, we need to get the image data
+                if hasattr(self.profile_photo, 'url'):
+                    # Create a blurred version
+                    img = Image.open(self.profile_photo.url)
+                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                    
+                    # Save to a BytesIO object
+                    buffer = BytesIO()
+                    blurred_img.save(buffer, format='JPEG')
+                    buffer.seek(0)
+                    
+                    # Create a ContentFile and save to blurred_profile_photo
+                    self.blurred_profile_photo.save(
+                        f'blurred_{self.profile_photo.public_id}.jpg',
+                        ContentFile(buffer.getvalue()),
+                        save=False
+                    )
             except Exception as e:
-                print(f"[Blurred Photo] Error generating blurred image: {e}")
+                print(f"Error generating blurred photo: {e}")
+        
         super().save(*args, **kwargs)
 
     def update_streak(self):
+        """Update daily streak"""
         today = timezone.now().date()
-        if self.streak_last_updated == today:
-            return  # already updated
-        elif self.streak_last_updated == today - timezone.timedelta(days=1):
-            self.daily_streak += 1
-        else:
-            self.daily_streak = 1  # reset streak
-        self.streak_last_updated = today
-        self.save()
+        if self.last_checkin_date != today:
+            if self.last_checkin_date and (today - self.last_checkin_date).days == 1:
+                self.daily_streak += 1
+            else:
+                self.daily_streak = 1
+            self.last_checkin_date = today
+            self.save()
 
 class XPHistory(models.Model):
     EARN = 'earn'
@@ -137,9 +176,11 @@ class XPHistory(models.Model):
     reason = models.CharField(max_length=255)
     timestamp = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        ordering = ['-timestamp']
+
     def __str__(self):
-        return f"{self.user.username} {self.change_type} {self.amount} XP at {self.timestamp}"
-    
+        return f"{self.user.username} {self.change_type}ed {self.amount} XP"
 
 class Block(models.Model):
     blocker = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="blocks_sent")
@@ -150,7 +191,7 @@ class Block(models.Model):
         unique_together = ('blocker', 'blocked')
 
     def __str__(self):
-        return f"{self.blocker} blocked {self.blocked} at {self.created_at}"
+        return f"{self.blocker.username} blocked {self.blocked.username}"
 
 class Report(models.Model):
     reporter = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="reports_sent")
@@ -163,7 +204,7 @@ class Report(models.Model):
         unique_together = ('reporter', 'reported')
 
     def __str__(self):
-        return f"{self.reporter} reported {self.reported} for {self.reason} at {self.created_at}"
+        return f"{self.reporter.username} reported {self.reported.username}"
 
 class XPTransaction(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='xp_transactions')
@@ -171,24 +212,18 @@ class XPTransaction(models.Model):
     reason = models.CharField(max_length=255)
     timestamp = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        ordering = ['-timestamp']
+
     def __str__(self):
-        return f"{self.user.username} {self.xp_amount:+d} XP for {self.reason} at {self.timestamp}"
-
-#  class Notification(models.Model):
-#     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='notifications')
-#     message = models.CharField(max_length=255)
-#     is_read = models.BooleanField(default=False)
-#     created_at = models.DateTimeField(auto_now_add=True)
-
-#     def __str__(self):
-#         return f"To {self.user.username}: {self.message[:30]}..."
+        return f"{self.user.username}: {self.xp_amount} XP - {self.reason}"
 
 class XPConfig(models.Model):
     key = models.CharField(max_length=100, unique=True)
     value = models.IntegerField()
 
     def __str__(self):
-        return self.key
+        return f"{self.key}: {self.value}"
 
 class College(models.Model):
     TIER_CHOICES = [
@@ -202,13 +237,26 @@ class College(models.Model):
     tier = models.CharField(max_length=10, choices=TIER_CHOICES, blank=True, null=True)
     email_domain = models.CharField(max_length=255, blank=True, null=True)  # 🆕 Add this
 
+    class Meta:
+        ordering = ['name']
 
     def __str__(self):
         return self.name
 
 class Photo(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='extra_photos')
-    image = models.ImageField(upload_to='extra_photos/')
+    
+    # Use CloudinaryField for extra photos
+    image = CloudinaryField(
+        'extra_photos',
+        folder='extra_photos',
+        transformation={
+            'width': 800,
+            'height': 800,
+            'crop': 'fill',
+            'quality': 'auto:good'
+        }
+    )
     uploaded_at = models.DateTimeField(auto_now_add=True)
     order = models.PositiveIntegerField(default=0)
 
@@ -216,7 +264,7 @@ class Photo(models.Model):
         ordering = ['order', 'uploaded_at']
 
     def __str__(self):
-        return f"{self.user.username}'s photo {self.id}"
+        return f"Photo {self.id} for {self.user.username}"
 
 class CollegeDomain(models.Model):
     domain = models.CharField(max_length=100, unique=True, db_index=True)
@@ -224,19 +272,21 @@ class CollegeDomain(models.Model):
     is_verified = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def __str__(self):
-        return f"{self.domain} ({self.college_name})"
-
     class Meta:
         ordering = ['domain']
+
+    def __str__(self):
+        return f"{self.domain} -> {self.college_name}"
 
 class EmailOTP(models.Model):
     email = models.EmailField(unique=True)
     code = models.CharField(max_length=6)
     created_at = models.DateTimeField(auto_now_add=True)
     is_verified = models.BooleanField(default=False)
+
     def is_expired(self):
-        return self.created_at < timezone.now() - timezone.timedelta(minutes=10)
+        from django.utils import timezone
+        return (timezone.now() - self.created_at).total_seconds() > 300  # 5 minutes
 
 class PendingCollegeRequest(models.Model):
     email_domain = models.CharField(max_length=100)
@@ -254,48 +304,40 @@ class CustomCollegeSubmission(models.Model):
     submitted_by = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='college_submissions')
     submitted_at = models.DateTimeField(auto_now_add=True)
     is_approved = models.BooleanField(default=False)  # True when added to main College model
-    
+
     class Meta:
         unique_together = ['college_name', 'submitted_by']  # Prevent duplicate submissions
         ordering = ['-submitted_at']
-    
+
     def __str__(self):
         return f"{self.college_name} (submitted by {self.submitted_by.username})"
-    
+
     @classmethod
     def should_add_to_colleges(cls, college_name):
-        """
-        Check if a college should be added to the main College model
-        Returns True if 2+ different users have submitted this college
-        """
-        normalized_name = normalize_college_name(college_name)
-        submissions = cls.objects.filter(
-            college_name__iexact=college_name,
-            is_approved=False
-        ).values('submitted_by').distinct()
+        """Check if a college should be added to the main College model"""
+        # Normalize the college name
+        normalized_name = college_name.strip().title()
         
-        return submissions.count() >= 2
-    
+        # Check if it already exists in main College model
+        if College.objects.filter(name__iexact=normalized_name).exists():
+            return False
+        
+        # Count submissions for this college name (case-insensitive)
+        submission_count = cls.objects.filter(
+            college_name__iexact=normalized_name
+        ).count()
+        
+        return submission_count >= 2
+
     @classmethod
     def approve_college(cls, college_name):
-        """
-        Add college to main College model and mark submissions as approved
-        """
-        from .models import College
+        """Add a college to the main College model"""
+        normalized_name = college_name.strip().title()
         
         # Create the college
-        college, created = College.objects.get_or_create(
-            name=college_name,
-            defaults={'city': 'Mumbai'}
-        )
+        college = College.objects.create(name=normalized_name)
         
-        if created:
-            # Mark all submissions as approved
-            cls.objects.filter(
-                college_name__iexact=college_name
-            ).update(is_approved=True)
-            
-            print(f"✅ Added {college_name} to colleges after 2+ submissions")
-            return college
+        # Mark all submissions as approved
+        cls.objects.filter(college_name__iexact=normalized_name).update(is_approved=True)
         
         return college

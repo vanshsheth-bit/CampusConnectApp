@@ -27,6 +27,8 @@ from django.db import models
 import random
 from django.core.mail import send_mail
 from django.contrib.auth.password_validation import validate_password
+import cloudinary
+import cloudinary.uploader
 
 
 
@@ -884,7 +886,7 @@ class UserProfileView(APIView):
         print(f"🔄 Profile update request for user {user.id}")
         print(f"📁 Files received: {list(request.FILES.keys())}")
         print(f"📝 Data received: {list(request.data.keys())}")
-
+        
         # Handle extra photos upload
         extra_photos = request.FILES.getlist('extra_photos')
         if extra_photos:
@@ -892,28 +894,47 @@ class UserProfileView(APIView):
             max_order = Photo.objects.filter(user=user).aggregate(
                 models.Max('order')
             )['order__max'] or 0
-
+            
             for i, photo_file in enumerate(extra_photos):
-                print(f"📸 Saving extra photo {i+1}: {photo_file.name}")
-                photo = Photo.objects.create(
-                    user=user,
-                    image=photo_file,
-                    order=max_order + i + 1
-                )
-                print(f"✅ Extra photo saved: {photo.image.url}")
-
+                print(f"📷 Saving extra photo {i+1}: {photo_file.name}")
+                try:
+                    photo = Photo.objects.create(
+                        user=user,
+                        image=photo_file,  # CloudinaryField will handle the upload
+                        order=max_order + i + 1
+                    )
+                    print(f"✅ Extra photo saved with URL: {photo.image.url}")
+                    print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in str(photo.image.url) else 'Local'}")
+                except Exception as e:
+                    print(f"❌ Error saving extra photo: {e}")
+        
         # Handle photo deletion
         delete_photo_ids = request.data.getlist('delete_photo_ids')
         if delete_photo_ids:
             print(f"🗑️ Deleting {len(delete_photo_ids)} photos: {delete_photo_ids}")
-            Photo.objects.filter(user=user, id__in=delete_photo_ids).delete()
-
+            
+            # Get photos to delete and remove from Cloudinary
+            photos_to_delete = Photo.objects.filter(user=user, id__in=delete_photo_ids)
+            for photo in photos_to_delete:
+                try:
+                    if photo.image:
+                        # Delete from Cloudinary
+                        public_id = photo.image.public_id
+                        cloudinary.uploader.destroy(public_id)
+                        print(f"🗑️ Deleted photo from Cloudinary: {public_id}")
+                except Exception as e:
+                    print(f"⚠️ Could not delete photo from Cloudinary: {e}")
+            
+            # Delete from database
+            photos_to_delete.delete()
+        
         # Handle profile photo
         if 'profile_photo' in request.FILES:
-            print(f"📸 Processing profile photo: {request.FILES['profile_photo'].name}")
-            # Don't modify request.data directly, handle in serializer
-
+            print(f"📷 Processing profile photo: {request.FILES['profile_photo'].name}")
+        
+        # Update user profile
         serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
+        
         if serializer.is_valid():
             print("✅ Serializer is valid, saving...")
             user = serializer.save()
@@ -922,16 +943,21 @@ class UserProfileView(APIView):
             # Debug: Check what was saved
             print(f"📸 Profile photo after save: {user.profile_photo}")
             if user.profile_photo:
-                print(f"📸 Profile photo URL: {user.profile_photo.url}")
-                print(f"📸 Profile photo path: {user.profile_photo.path}")
+                profile_url = str(user.profile_photo.url)
+                print(f"🔗 Profile photo URL: {profile_url}")
+                print(f"🔍 Profile photo URL type: {'Cloudinary' if 'cloudinary.com' in profile_url else 'Local'}")
             
             # Debug: Check extra photos
             extra_photos = Photo.objects.filter(user=user)
-            print(f"📸 Extra photos count: {extra_photos.count()}")
+            print(f"📷 Extra photos count: {extra_photos.count()}")
             for photo in extra_photos:
-                print(f"📸 Extra photo: {photo.image.url}")
+                photo_url = str(photo.image.url)
+                print(f"📸 Extra photo: {photo_url}")
+                print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in photo_url else 'Local'}")
             
-            return Response(serializer.data, status=status.HTTP_200_OK)
+            # Get fresh serialized data to ensure URLs are correct
+            response_serializer = UserProfileSerializer(user, context={'request': request})
+            return Response(response_serializer.data, status=status.HTTP_200_OK)
         else:
             print(f"❌ Serializer errors: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

@@ -6,6 +6,9 @@ This file contains production-specific settings with proper security.
 import os
 from pathlib import Path
 from .settings import *  # Import base settings
+import cloudinary
+import cloudinary.uploader
+import cloudinary.api
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -183,6 +186,16 @@ print(f"  API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
 # Use Cloudinary for media storage if configured, otherwise use local storage
 if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
     print("✅ Using Cloudinary for media storage")
+    
+    # Configure Cloudinary
+    cloudinary.config(
+        cloud_name=CLOUDINARY_CLOUD_NAME,
+        api_key=CLOUDINARY_API_KEY,
+        api_secret=CLOUDINARY_API_SECRET,
+        secure=True  # Use HTTPS URLs
+    )
+    
+    # Cloudinary storage settings
     CLOUDINARY_STORAGE = {
         'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
         'API_KEY': CLOUDINARY_API_KEY,
@@ -190,27 +203,36 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         'STATIC_TAG': 'static',
         'MEDIA_TAG': 'media',
         'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
+        'SECURE': True,  # Use HTTPS URLs
     }
+    
+    # Set Cloudinary as the default file storage
     DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
-    MEDIA_URL = '/media/'
+    
+    # Media URL will be handled by Cloudinary
+    MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
+    
     print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
     print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
     
     # Test Cloudinary connection
     try:
-        import cloudinary
-        cloudinary.config(
-            cloud_name=CLOUDINARY_CLOUD_NAME,
-            api_key=CLOUDINARY_API_KEY,
-            api_secret=CLOUDINARY_API_SECRET
-        )
+        # Test the connection by calling the API
+        cloudinary.api.ping()
         print("✅ Cloudinary connection test successful")
     except Exception as e:
         print(f"❌ Cloudinary connection test failed: {e}")
+        
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
     print(f"  Missing: CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, API_KEY={bool(CLOUDINARY_API_KEY)}, API_SECRET={bool(CLOUDINARY_API_SECRET)}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Add Cloudinary to installed apps if not already there
+if 'cloudinary_storage' not in INSTALLED_APPS:
+    INSTALLED_APPS.insert(0, 'cloudinary_storage')
+if 'cloudinary' not in INSTALLED_APPS:
+    INSTALLED_APPS.insert(1, 'cloudinary')
 
 # Auto-populate colleges on startup - moved to apps.py
