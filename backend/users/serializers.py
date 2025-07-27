@@ -169,7 +169,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     college_name = serializers.CharField(source='college.name', read_only=True)
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
-    profile_photo = serializers.SerializerMethodField()
+    profile_photo = serializers.ImageField(required=False, allow_null=True)
     college_id_photo = serializers.SerializerMethodField()
     
     class Meta:
@@ -185,19 +185,24 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'password': {'write_only': True},
         }
     
-    def get_profile_photo(self, obj):
-        if obj.profile_photo:
+    def to_representation(self, instance):
+        """Custom representation to return Cloudinary URLs"""
+        data = super().to_representation(instance)
+        
+        # Handle profile photo URL
+        if instance.profile_photo:
             try:
-                # When Cloudinary is configured, obj.profile_photo.url returns the Cloudinary URL directly
-                url = obj.profile_photo.url
+                url = instance.profile_photo.url
                 print(f"📸 Profile photo URL generated: {url}")
-                return url
+                data['profile_photo'] = url
             except Exception as e:
                 print(f"❌ Error generating profile photo URL: {e}")
-                return None
+                data['profile_photo'] = None
         else:
-            print(f"📸 No profile photo for user {obj.id}")
-        return None
+            print(f"📸 No profile photo for user {instance.id}")
+            data['profile_photo'] = None
+        
+        return data
     
     def get_college_id_photo(self, obj):
         if obj.college_id_photo:
@@ -212,20 +217,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         else:
             print(f"📸 No college ID photo for user {obj.id}")
         return None
-
-    def update(self, instance, validated_data):
-        # Handle profile photo upload
-        if 'profile_photo' in self.context.get('request').FILES:
-            instance.profile_photo = self.context['request'].FILES['profile_photo']
-            print(f"📸 Profile photo updated: {instance.profile_photo}")
-        
-        # Update other fields
-        for field in ['bio', 'hobbies', 'gender', 'intent', 'year', 'branch']:
-            if field in validated_data:
-                setattr(instance, field, validated_data[field])
-        
-        instance.save()
-        return instance
 
 # ✅ KEEPING THIS AT THE END — NEEDED BY MANAGEMENT COMMAND
 class CollegeSerializer(serializers.ModelSerializer):
