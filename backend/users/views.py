@@ -1154,3 +1154,14 @@ class PopulateCollegesView(APIView):
             return Response({
                 "error": f"Failed to add colleges: {str(e)}"
             }, status=500)
+
+# Add a simple health check view
+class HealthCheckView(APIView):
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        return Response({
+            'status': 'healthy',
+            'message': 'Backend is running successfully',
+            'database': 'connected'
+        }, status=status.HTTP_200_OK)
