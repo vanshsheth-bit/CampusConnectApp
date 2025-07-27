@@ -15,6 +15,7 @@ def initialize_default_xp_configs():
         'xp_half_reveal': 100,
         'xp_full_reveal': 200,
         'xp_swipe_boost': 25,
+        'xp_boost_profile': 75,  # Cost to boost profile for 1 hour
         'xp_who_liked_reveal': 50,  # New: Cost to reveal who liked you
     }
     
