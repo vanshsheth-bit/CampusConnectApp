@@ -407,8 +407,10 @@ export default function SignupScreen() {
                   items={genderItems}
                   setOpen={setGenderOpen}
                   setValue={(callback) => {
-                    const newValue = callback(formData.gender);
-                    setFormData(prev => ({ ...prev, gender: newValue }));
+                    if (typeof callback === 'function') {
+                      const newValue = callback(formData.gender);
+                      handleChange("gender", newValue);
+                    }
                   }}
                   setItems={() => {}}
                   placeholder="Select Gender"
@@ -425,11 +427,13 @@ export default function SignupScreen() {
                   items={intentItems}
                   setOpen={setIntentOpen}
                   setValue={(callback) => {
-                    const newValue = callback(formData.intent);
-                    setFormData(prev => ({ ...prev, intent: newValue }));
+                    if (typeof callback === 'function') {
+                      const newValue = callback(formData.intent);
+                      handleChange("intent", newValue);
+                    }
                   }}
                   setItems={() => {}}
-                  placeholder="What are you looking for?"
+                  placeholder="Select intent"
                   style={styles.dropdown}
                   dropDownContainerStyle={styles.dropdownContainer}
                   listMode="SCROLLVIEW"
@@ -443,13 +447,17 @@ export default function SignupScreen() {
                   items={collegeItems}
                   setOpen={setCollegeOpen}
                   setValue={(callback) => {
-                    const newValue = callback(formData.college);
-                    setFormData(prev => ({ 
-                      ...prev, 
-                      college: newValue,
-                      college_name: newValue === "other" ? "" : prev.college_name
-                    }));
-                    setShowCustomCollege(newValue === "other");
+                    if (typeof callback === 'function') {
+                      const newValue = callback(formData.college);
+                      handleChange("college", newValue);
+                      if (newValue === "other") {
+                        setShowCustomCollege(true);
+                        handleChange("college_name", "");
+                      } else {
+                        setShowCustomCollege(false);
+                        handleChange("college_name", "");
+                      }
+                    }
                   }}
                   setItems={setCollegeItems}
                   placeholder="Select College"
@@ -458,8 +466,8 @@ export default function SignupScreen() {
                   style={styles.dropdown}
                   dropDownContainerStyle={styles.dropdownContainer}
                   listMode="MODAL"
-                  onChangeSearchText={(text) => setFormData(prev => ({ ...prev, college_name: text }))}
-                  onSelectItem={() => setFormData(prev => ({ ...prev, college_name: "" }))}
+                  onChangeSearchText={(text) => handleChange("college_name", text)}
+                  onSelectItem={() => handleChange("college_name", "")}
                 />
               </View>
 
