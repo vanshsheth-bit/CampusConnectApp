@@ -1,0 +1,1 @@
+web: cd backend && python manage.py migrate && python manage.py collectstatic --noinput && daphne campusconnect.asgi:application -b 0.0.0.0 -p $PORT 
