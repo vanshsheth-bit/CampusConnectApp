@@ -55,6 +55,7 @@ export default function SignupScreen() {
   ]);
 
   const [collegeItems, setCollegeItems] = useState<{ label: string; value: string }[]>([]);
+  const [showCustomCollege, setShowCustomCollege] = useState(false);
   const [genderItems] = useState([
     { label: "Male", value: "M" },
     { label: "Female", value: "F" },
@@ -72,6 +73,8 @@ export default function SignupScreen() {
         const res = await api.get("/users/colleges/");
         console.log("✅ Colleges API response:", res.data);
         const items = res.data.map((c: any) => ({ label: c.name, value: String(c.id) }));
+        // Add "Other" option for custom college
+        items.push({ label: "Other (Enter your college)", value: "other" });
         console.log("📋 Mapped college items:", items.slice(0, 3));
         setCollegeItems(items);
       } catch (error: any) {
@@ -179,6 +182,7 @@ export default function SignupScreen() {
     if (!confirmPassword) newErrors.confirmPassword = "Confirm your password.";
     if (!gender) newErrors.gender = "Gender is required.";
     if (!college && !college_name) newErrors.college = "College is required.";
+    if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
     if (!intent) newErrors.intent = "Intent is required.";
     if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
     if (!year) newErrors.year = "Year is required.";
@@ -327,7 +331,15 @@ export default function SignupScreen() {
                   value={formData.college}
                   items={collegeItems}
                   setOpen={setCollegeOpen}
-                  setValue={(cb) => handleChange("college", cb(formData.college))}
+                  setValue={(cb) => {
+                    const value = cb(formData.college);
+                    handleChange("college", value);
+                    if (value === "other") {
+                      setShowCustomCollege(true);
+                    } else {
+                      setShowCustomCollege(false);
+                    }
+                  }}
                   setItems={setCollegeItems}
                   placeholder="Select College"
                   searchable
@@ -339,6 +351,15 @@ export default function SignupScreen() {
                   onSelectItem={() => handleChange("college_name", "")}
                 />
               </View>
+
+              {showCustomCollege && (
+                <TextInput
+                  placeholder="Enter your college name"
+                  value={formData.college_name}
+                  onChangeText={(text) => handleChange("college_name", text)}
+                  style={styles.input}
+                />
+              )}
 
               <TextInput
                 placeholder="Referral Code (optional)"
