@@ -47,6 +47,14 @@ CORS_ALLOWED_ORIGINS = [
     "https://campusconnect.com",
     "https://www.campusconnect.com",
     "https://api.campusconnect.com",
+    "https://campusconnect-hp1w.onrender.com",
+]
+
+# CSRF settings for production
+CSRF_TRUSTED_ORIGINS = [
+    "https://campusconnect-hp1w.onrender.com",
+    "https://campusconnect.com",
+    "https://www.campusconnect.com",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
