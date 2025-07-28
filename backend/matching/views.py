@@ -157,11 +157,16 @@ class SwipeProfileView(APIView):
                 queryset = queryset.filter(intent=user_intent)
                 print(f"🔍 Debug - Fallback filter (user's intent: {user_intent}): {queryset.count()} users")
 
-        # 6. Same college filter - Fix the boolean parsing and logic
-        if same_college:
-            # Handle different ways boolean might be passed
-            is_same_college = str(same_college).lower() in ['true', '1', 'yes', 'on']
-            
+        # 6. Same college filter - Robust boolean parsing
+        def parse_bool(val):
+            if isinstance(val, bool):
+                return val
+            if val is None:
+                return False
+            return str(val).strip().lower() in ['true', '1', 'yes', 'on']
+
+        if same_college is not None:
+            is_same_college = parse_bool(same_college)
             if is_same_college:
                 if user.college_name:
                     queryset = queryset.filter(college_name=user.college_name)
