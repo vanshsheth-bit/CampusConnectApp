@@ -25,6 +25,37 @@ from .serializers import (
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from matching.models import ChatMessage
+import logging
+from django.urls import reverse
+from django.http import JsonResponse
+
+logger = logging.getLogger(__name__)
+
+def debug_urls(request):
+    """Debug view to check URL patterns in production"""
+    try:
+        swipe_url = reverse('swipe_profile')
+        return JsonResponse({
+            'status': 'success',
+            'swipe_profile_url': swipe_url,
+            'resolved': True
+        })
+    except Exception as e:
+        return JsonResponse({
+            'status': 'error',
+            'error': str(e),
+            'resolved': False
+        })
+
+def debug_user_intents(user, queryset):
+    """Debug helper to log intent matching"""
+    logger.info(f"Current user: {user.username}, Intent: {user.intent}, College: {user.college_name}")
+    
+    # Log all users in queryset with their intents
+    for u in queryset[:10]:  # First 10 for debugging
+        logger.info(f"Available user: {u.username}, Intent: {u.intent}, College: {u.college_name}")
+    
+    return queryset
 
 def build_absolute_url(relative_url):
     """Convert relative URL to absolute URL"""
@@ -100,21 +131,47 @@ class SwipeProfileView(APIView):
         queryset = queryset.filter(gender=gender)
         print(f"🔍 Debug - After gender filter ({gender}): {queryset.count()} users")
 
-        # 5. Intent filter - Show users with matching intent OR no intent filter if not specified
+        # 5. Intent filter - Show users with COMPATIBLE intents
         if intent:
+            # If specific intent is requested, show users with that intent
             queryset = queryset.filter(intent=intent)
-            print(f"🔍 Debug - After intent filter ({intent}): {queryset.count()} users")
+            print(f"🔍 Debug - After intent filter (requested: {intent}): {queryset.count()} users")
         else:
-            # If no intent specified, show users with same intent as current user
-            queryset = queryset.filter(intent=user.intent)
-            print(f"🔍 Debug - After intent filter (user's intent: {user.intent}): {queryset.count()} users")
+            # Default behavior: show users with compatible intents
+            user_intent = user.intent
+            
+            if user_intent == 'DATING':
+                # Dating users should see other DATING users
+                queryset = queryset.filter(intent='DATING')
+                print(f"🔍 Debug - Dating user seeing DATING users: {queryset.count()} users")
+            elif user_intent == 'FRIEND':
+                # Friends should see other FRIEND users
+                queryset = queryset.filter(intent='FRIEND')
+                print(f"🔍 Debug - Friend user seeing FRIEND users: {queryset.count()} users")
+            elif user_intent == 'BOTH':
+                # Users with BOTH intent can see everyone
+                queryset = queryset.filter(intent__in=['DATING', 'FRIEND', 'BOTH'])
+                print(f"🔍 Debug - BOTH user seeing all intents: {queryset.count()} users")
+            else:
+                # Fallback: show users with same intent
+                queryset = queryset.filter(intent=user_intent)
+                print(f"🔍 Debug - Fallback filter (user's intent: {user_intent}): {queryset.count()} users")
 
-        # 6. Same college filter - Only filter by college if same_college=true
-        if same_college and same_college.lower() == 'true':
-            queryset = queryset.filter(college_name=user.college_name)
-            print(f"🔍 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+        # 6. Same college filter - Fix the boolean parsing and logic
+        if same_college:
+            # Handle different ways boolean might be passed
+            is_same_college = str(same_college).lower() in ['true', '1', 'yes', 'on']
+            
+            if is_same_college:
+                if user.college_name:
+                    queryset = queryset.filter(college_name=user.college_name)
+                    print(f"🏫 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+                else:
+                    print(f"⚠️ Debug - User has no college_name, cannot filter by college")
+            else:
+                print(f"🌍 Debug - Same college filter disabled, showing all colleges")
         else:
-            print(f"🔍 Debug - No college filter applied, showing all colleges")
+            print(f"🌍 Debug - No college filter parameter, showing all colleges")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
@@ -139,7 +196,10 @@ class SwipeProfileView(APIView):
             matched_ids.add(match.user2_id)
         queryset = queryset.exclude(id__in=matched_ids)
         print(f"🔍 Debug - After match filter: {queryset.count()} users")
-
+        
+        # Add debug logging for intent matching
+        queryset = debug_user_intents(user, queryset)
+        
         # After all filters, prioritize boosted users
         now = timezone.now()
         boosted_users = queryset.filter(profile_boost_until__gt=now)

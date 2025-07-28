@@ -2,10 +2,11 @@ from django.urls import path
 from .views import (
     SwipeProfileView, SwipeActionView, MatchesListView, UnlockHintView, SwipeRefreshView,
     WhoLikedYouListView, WhoLikedYouDetailView, RevealWhoLikedYouView, RevealAllWhoLikedYouView,
-    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView
+    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView, debug_urls
 )
 
 urlpatterns = [
+    path('debug-urls/', debug_urls, name='debug_urls'),
     path('swipe/profile/', SwipeProfileView.as_view(), name='swipe_profile'),
     path('swipe/action/', SwipeActionView.as_view(), name='swipe_action'),
     path('swipe/refresh/', SwipeRefreshView.as_view(), name='swipe_refresh'),

@@ -73,69 +73,18 @@ def serve_media_file(request, path):
         print(f"❌ Error serving media file {path}: {e}")
         raise Http404("File not found")
 
-# Import URL patterns directly to ensure they work
-try:
-    from users.urls import urlpatterns as users_urlpatterns
-    print(f"✅ users.urls imported successfully - {len(users_urlpatterns)} patterns")
-except Exception as e:
-    print(f"❌ users.urls import failed: {e}")
-    users_urlpatterns = []
-
-try:
-    from matching.urls import urlpatterns as matching_urlpatterns
-    print(f"✅ matching.urls imported successfully - {len(matching_urlpatterns)} patterns")
-except Exception as e:
-    print(f"❌ matching.urls import failed: {e}")
-    matching_urlpatterns = []
-
-try:
-    from notifications.urls import urlpatterns as notifications_urlpatterns
-    print(f"✅ notifications.urls imported successfully - {len(notifications_urlpatterns)} patterns")
-except Exception as e:
-    print(f"❌ notifications.urls import failed: {e}")
-    notifications_urlpatterns = []
-
-try:
-    from chat.urls import urlpatterns as chat_urlpatterns
-    print(f"✅ chat.urls imported successfully - {len(chat_urlpatterns)} patterns")
-except Exception as e:
-    print(f"❌ chat.urls import failed: {e}")
-    chat_urlpatterns = []
-
-try:
-    from payments.urls import urlpatterns as payments_urlpatterns
-    print(f"✅ payments.urls imported successfully - {len(payments_urlpatterns)} patterns")
-except Exception as e:
-    print(f"❌ payments.urls import failed: {e}")
-    payments_urlpatterns = []
-
-# Build URL patterns directly without include()
 urlpatterns = [
     path('', api_root, name='api_root'),
     path('admin/', admin.site.urls),
+    # Use proper module imports instead of variables
+    path('api/users/', include('users.urls')),
+    path('api/matching/', include('matching.urls')),
+    path('api/notifications/', include('notifications.urls')),
+    path('api/chat/', include('chat.urls')),
+    path('api/payments/', include('payments.urls')),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
-    path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
+    path('api-auth/', include('rest_framework.urls')),
 ]
-
-# Add user URLs directly
-for pattern in users_urlpatterns:
-    urlpatterns.append(path(f'api/users/{pattern.pattern}', pattern.callback, name=f'users_{pattern.name}' if hasattr(pattern, 'name') else None))
-
-# Add matching URLs directly
-for pattern in matching_urlpatterns:
-    urlpatterns.append(path(f'api/matching/{pattern.pattern}', pattern.callback, name=f'matching_{pattern.name}' if hasattr(pattern, 'name') else None))
-
-# Add notification URLs directly
-for pattern in notifications_urlpatterns:
-    urlpatterns.append(path(f'api/notifications/{pattern.pattern}', pattern.callback, name=f'notifications_{pattern.name}' if hasattr(pattern, 'name') else None))
-
-# Add chat URLs directly
-for pattern in chat_urlpatterns:
-    urlpatterns.append(path(f'api/chat/{pattern.pattern}', pattern.callback, name=f'chat_{pattern.name}' if hasattr(pattern, 'name') else None))
-
-# Add payment URLs directly
-for pattern in payments_urlpatterns:
-    urlpatterns.append(path(f'api/payments/{pattern.pattern}', pattern.callback, name=f'payments_{pattern.name}' if hasattr(pattern, 'name') else None))
 
 # Debug: Print URL patterns for troubleshooting
 print(f"🔍 URL Debug - Total patterns: {len(urlpatterns)}")
