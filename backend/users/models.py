@@ -157,37 +157,48 @@ class CustomUser(AbstractUser):
         # Always generate blurred profile photo if profile_photo is set
         if self.profile_photo and not self.blurred_profile_photo:
             try:
-                if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
-                    # For CloudinaryField, we need to download the image from URL
-                    import requests
-                    response = requests.get(self.profile_photo.url)
-                    response.raise_for_status()
-                    
-                    # Open image from downloaded content
-                    img = Image.open(BytesIO(response.content))
-                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    
-                    # Save to a BytesIO object
-                    buffer = BytesIO()
-                    blurred_img.save(buffer, format='JPEG')
-                    buffer.seek(0)
-                    
-                    # Create a ContentFile and save to blurred_profile_photo
-                    file_name = f'blurred_{self.profile_photo.public_id}.jpg' if hasattr(self.profile_photo, 'public_id') else f'blurred_{self.pk}.jpg'
+                # Try to generate blurred photo with PIL if available
+                try:
+                    if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
+                        # For CloudinaryField, we need to download the image from URL
+                        import requests
+                        response = requests.get(self.profile_photo.url)
+                        response.raise_for_status()
+                        
+                        # Open image from downloaded content
+                        img = Image.open(BytesIO(response.content))
+                        blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                        
+                        # Save to a BytesIO object
+                        buffer = BytesIO()
+                        blurred_img.save(buffer, format='JPEG')
+                        buffer.seek(0)
+                        
+                        # Create a ContentFile and save to blurred_profile_photo
+                        file_name = f'blurred_{self.profile_photo.public_id}.jpg' if hasattr(self.profile_photo, 'public_id') else f'blurred_{self.pk}.jpg'
+                        self.blurred_profile_photo.save(
+                            file_name,
+                            ContentFile(buffer.getvalue()),
+                            save=False
+                        )
+                    elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
+                        # For regular ImageField
+                        img = Image.open(self.profile_photo.path)
+                        blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                        buffer = BytesIO()
+                        blurred_img.save(buffer, format='JPEG')
+                        buffer.seek(0)
+                        file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
+                        self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
+                except (ImportError, Exception) as pil_error:
+                    # Fallback: create a simple placeholder if PIL/requests not available
+                    print(f"PIL/requests not available, creating placeholder: {pil_error}")
+                    placeholder_data = b'\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\x0f\x00\x00\x01\x00\x01\x00\x18\xdd\x8d\xb4\x1c\x00\x00\x00\x00IEND\xaeB`\x82'
                     self.blurred_profile_photo.save(
-                        file_name,
-                        ContentFile(buffer.getvalue()),
+                        f'blurred_placeholder_{self.pk}.png',
+                        ContentFile(placeholder_data),
                         save=False
                     )
-                elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
-                    # For regular ImageField
-                    img = Image.open(self.profile_photo.path)
-                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    buffer = BytesIO()
-                    blurred_img.save(buffer, format='JPEG')
-                    buffer.seek(0)
-                    file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
-                    self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
                 import traceback
