@@ -87,26 +87,40 @@ class SwipeProfileView(APIView):
         intent = params.get('intent')
         same_college = params.get('same_college')
 
+        print(f"🔍 Debug - User: {user.username}, Gender: {user.gender}, Intent: {user.intent}, College: {user.college_name}")
+        print(f"🔍 Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
+
         # 3. Start with all users except self and only verified
         queryset = CustomUser.objects.exclude(id=user.id).filter(is_verified=True)
+        print(f"🔍 Debug - After verified filter: {queryset.count()} users")
 
         # 4. Default gender filter (show opposite gender if not specified)
         if not gender:
             gender = 'F' if user.gender == 'M' else 'M'
         queryset = queryset.filter(gender=gender)
+        print(f"🔍 Debug - After gender filter ({gender}): {queryset.count()} users")
 
-        # 5. Intent filter
-        query_intent = intent if intent else user.intent
-        queryset = queryset.filter(intent=query_intent)
+        # 5. Intent filter - Show users with matching intent OR no intent filter if not specified
+        if intent:
+            queryset = queryset.filter(intent=intent)
+            print(f"🔍 Debug - After intent filter ({intent}): {queryset.count()} users")
+        else:
+            # If no intent specified, show users with same intent as current user
+            queryset = queryset.filter(intent=user.intent)
+            print(f"🔍 Debug - After intent filter (user's intent: {user.intent}): {queryset.count()} users")
 
-        # 6. Same college filter
-        if not same_college or same_college.lower() == 'true':
+        # 6. Same college filter - Only filter by college if same_college=true
+        if same_college and same_college.lower() == 'true':
             queryset = queryset.filter(college_name=user.college_name)
+            print(f"🔍 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+        else:
+            print(f"🔍 Debug - No college filter applied, showing all colleges")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
+        print(f"🔍 Debug - After block filter: {queryset.count()} users")
 
         # 8. Exclude already swiped today
         today = timezone.now().date()
@@ -115,6 +129,7 @@ class SwipeProfileView(APIView):
             timestamp__date=today
         ).values_list("target_id", flat=True)
         queryset = queryset.exclude(id__in=today_swiped_ids)
+        print(f"🔍 Debug - After today swipe filter: {queryset.count()} users")
 
         # 9. Exclude already matched users
         matched_ids = set()
@@ -123,6 +138,7 @@ class SwipeProfileView(APIView):
             matched_ids.add(match.user1_id)
             matched_ids.add(match.user2_id)
         queryset = queryset.exclude(id__in=matched_ids)
+        print(f"🔍 Debug - After match filter: {queryset.count()} users")
 
         # After all filters, prioritize boosted users
         now = timezone.now()
@@ -130,6 +146,11 @@ class SwipeProfileView(APIView):
         other_users = queryset.exclude(id__in=boosted_users.values_list('id', flat=True))
         # Combine boosted users first, then others
         queryset = list(boosted_users) + list(other_users)
+        
+        print(f"🔍 Debug - Final available users: {len(queryset)}")
+        for i, u in enumerate(queryset[:5]):  # Show first 5 users
+            print(f"  {i+1}. {u.username} ({u.college_name}) - Intent: {u.intent}, Gender: {u.gender}")
+        
         if not queryset:
             print("🛑 No profiles found in queryset")
             return Response({
@@ -138,6 +159,7 @@ class SwipeProfileView(APIView):
 
         # Pick a profile
         profile_user = random.choice(queryset)
+        print(f"🎯 Selected user: {profile_user.username} ({profile_user.college_name}) - Intent: {profile_user.intent}")
 
         # Get extra photos with absolute URLs
         extra_photos = []
