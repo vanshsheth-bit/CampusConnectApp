@@ -986,6 +986,8 @@ class HalfRevealHintView(APIView):
         
         # Return half-revealed information
         return Response({
+            'initial': target_user.username[0].upper() if target_user.username else '?',
+            'blurred_profile_photo': target_user.blurred_profile_photo.url if target_user.blurred_profile_photo else None,
             'year': target_user.year or 'Not specified',
             'branch': target_user.branch or 'Not specified',
             'college_name': target_user.college_name,
