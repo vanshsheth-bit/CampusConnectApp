@@ -109,17 +109,33 @@ except Exception as e:
     print(f"❌ payments.urls import failed: {e}")
     payments_urlpatterns = []
 
+# Build URL patterns directly without include()
 urlpatterns = [
     path('', api_root, name='api_root'),
     path('admin/', admin.site.urls),
-    path('api/users/', include(users_urlpatterns)),
-    path('api/matching/', include(matching_urlpatterns)),
-    path('api/notifications/', include(notifications_urlpatterns)),
-    path('api/chat/', include(chat_urlpatterns)),
-    path('api/payments/', include(payments_urlpatterns)),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
     path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
 ]
+
+# Add user URLs directly
+for pattern in users_urlpatterns:
+    urlpatterns.append(path(f'api/users/{pattern.pattern}', pattern.callback, name=f'users_{pattern.name}' if hasattr(pattern, 'name') else None))
+
+# Add matching URLs directly
+for pattern in matching_urlpatterns:
+    urlpatterns.append(path(f'api/matching/{pattern.pattern}', pattern.callback, name=f'matching_{pattern.name}' if hasattr(pattern, 'name') else None))
+
+# Add notification URLs directly
+for pattern in notifications_urlpatterns:
+    urlpatterns.append(path(f'api/notifications/{pattern.pattern}', pattern.callback, name=f'notifications_{pattern.name}' if hasattr(pattern, 'name') else None))
+
+# Add chat URLs directly
+for pattern in chat_urlpatterns:
+    urlpatterns.append(path(f'api/chat/{pattern.pattern}', pattern.callback, name=f'chat_{pattern.name}' if hasattr(pattern, 'name') else None))
+
+# Add payment URLs directly
+for pattern in payments_urlpatterns:
+    urlpatterns.append(path(f'api/payments/{pattern.pattern}', pattern.callback, name=f'payments_{pattern.name}' if hasattr(pattern, 'name') else None))
 
 # Debug: Print URL patterns for troubleshooting
 print(f"🔍 URL Debug - Total patterns: {len(urlpatterns)}")
