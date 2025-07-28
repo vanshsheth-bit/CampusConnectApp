@@ -28,6 +28,8 @@ from django.db import models
 import random
 from django.core.mail import send_mail
 from django.contrib.auth.password_validation import validate_password
+from django.http import JsonResponse
+from django.contrib.admin.views.decorators import staff_member_required
 
 # Conditionally import Cloudinary based on settings
 try:
@@ -1328,3 +1330,14 @@ class HealthCheckView(APIView):
             'message': 'Backend is running successfully',
             'database': 'connected'
         }, status=status.HTTP_200_OK)
+
+@staff_member_required
+def run_blur_generation(request):
+    from users.models import CustomUser
+    count = 0
+    for user in CustomUser.objects.all():
+        if user.profile_photo:
+            user.blurred_profile_photo.delete(save=False)
+            user.save()
+            count += 1
+    return JsonResponse({'status': 'ok', 'blurred_photos_generated': count})
