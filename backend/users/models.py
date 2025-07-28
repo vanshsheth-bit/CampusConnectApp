@@ -165,6 +165,9 @@ class CustomUser(AbstractUser):
                     
                     # Open image from downloaded content
                     img = Image.open(BytesIO(response.content))
+                    # Convert image to RGB mode if it's not already in a compatible mode
+                    if img.mode not in ('RGB', 'RGBA'):
+                        img = img.convert('RGB')
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
                     
                     # Save to a BytesIO object
@@ -182,6 +185,9 @@ class CustomUser(AbstractUser):
                 elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
                     # For regular ImageField
                     img = Image.open(self.profile_photo.path)
+                    # Convert image to RGB mode if it's not already in a compatible mode
+                    if img.mode not in ('RGB', 'RGBA'):
+                        img = img.convert('RGB')
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
                     buffer = BytesIO()
                     blurred_img.save(buffer, format='JPEG')
@@ -190,6 +196,7 @@ class CustomUser(AbstractUser):
                     self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
+                print(f"Image details - Mode: {img.mode if 'img' in locals() else 'Unknown'}, Size: {img.size if 'img' in locals() else 'Unknown'}")
                 import traceback
                 traceback.print_exc()
         super().save(*args, **kwargs)
