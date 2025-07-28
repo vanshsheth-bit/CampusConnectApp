@@ -155,19 +155,27 @@ class CustomUser(AbstractUser):
                     self.referral_code = code
                     break
         # Always generate blurred profile photo if profile_photo is set
-        if self.profile_photo:
+        if self.profile_photo and not self.blurred_profile_photo:
             try:
                 if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
-                    # For CloudinaryField, we need to get the image data
-                    img = Image.open(self.profile_photo.url)
+                    # For CloudinaryField, we need to download the image from URL
+                    import requests
+                    response = requests.get(self.profile_photo.url)
+                    response.raise_for_status()
+                    
+                    # Open image from downloaded content
+                    img = Image.open(BytesIO(response.content))
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                    
                     # Save to a BytesIO object
                     buffer = BytesIO()
                     blurred_img.save(buffer, format='JPEG')
                     buffer.seek(0)
+                    
                     # Create a ContentFile and save to blurred_profile_photo
+                    file_name = f'blurred_{self.profile_photo.public_id}.jpg' if hasattr(self.profile_photo, 'public_id') else f'blurred_{self.pk}.jpg'
                     self.blurred_profile_photo.save(
-                        f'blurred_{self.profile_photo.public_id}.jpg',
+                        file_name,
                         ContentFile(buffer.getvalue()),
                         save=False
                     )
@@ -182,6 +190,8 @@ class CustomUser(AbstractUser):
                     self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
+                import traceback
+                traceback.print_exc()
         super().save(*args, **kwargs)
 
     def update_streak(self):
