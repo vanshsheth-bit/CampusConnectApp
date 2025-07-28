@@ -51,6 +51,7 @@ const SwipeScreen: React.FC = () => {
       let params: any = {};
       if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
       if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
+      if (filterSameCollege !== null) params.same_college = filterSameCollege;
       let response;
       if (Object.keys(params).length > 0) {
         response = await swipeAPI.getNextProfile(params);

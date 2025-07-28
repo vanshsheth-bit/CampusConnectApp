@@ -168,32 +168,44 @@ export default function YourProfileScreen() {
   };
 
   const pickProfilePhoto = async () => {
-    if (!(await requestPermission())) return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (!result.canceled) setProfilePhoto(result.assets[0].uri);
+    try {
+      if (!(await requestPermission())) return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        setProfilePhoto(result.assets[0].uri);
+      }
+    } catch (error) {
+      console.error('Error picking profile photo:', error);
+      Alert.alert('Error', 'Failed to pick profile photo. Please try again.');
+    }
   };
 
   const pickGalleryPhotos = async () => {
-    if (!(await requestPermission())) return;
-    const remaining = 6 - extraPhotos.length;
-    if (remaining <= 0) {
-      Alert.alert('Limit reached', 'You can upload up to 6 photos.');
-      return;
-    }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      allowsMultipleSelection: true,
-      selectionLimit: remaining,
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-    if (!result.canceled) {
-      const newPhotos = result.assets.map((a) => a.uri);
-      setExtraPhotos([...extraPhotos, ...newPhotos]);
+    try {
+      if (!(await requestPermission())) return;
+      const remaining = 6 - extraPhotos.length;
+      if (remaining <= 0) {
+        Alert.alert('Limit reached', 'You can upload up to 6 photos.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        allowsMultipleSelection: true,
+        selectionLimit: remaining,
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets) {
+        const newPhotos = result.assets.map((a) => a.uri);
+        setExtraPhotos([...extraPhotos, ...newPhotos]);
+      }
+    } catch (error) {
+      console.error('Error picking gallery photos:', error);
+      Alert.alert('Error', 'Failed to pick photos. Please try again.');
     }
   };
 
@@ -226,6 +238,7 @@ export default function YourProfileScreen() {
       form.append('intent', intent);
       form.append('year', year || '');
       form.append('branch', branch || '');
+      form.append('college_name', college || '');
       if (profilePhoto?.startsWith('file://')) {
         form.append('profile_photo', {
           uri: profilePhoto,
