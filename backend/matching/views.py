@@ -120,7 +120,8 @@ class SwipeProfileView(APIView):
         # Default to user's saved preference if param is missing
         if same_college is None:
             same_college = user.filter_same_college
-        print(f"\ud83d\udd0d Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
+        # Remove emoji from debug print
+        print(f"Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
 
         print(f"🔍 Debug - User: {user.username}, Gender: {user.gender}, Intent: {user.intent}, College: {user.college_name}")
         print(f"🔍 Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
