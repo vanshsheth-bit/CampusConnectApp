@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import api from '../utils/api';
+import api, { API_BASE_URL } from '../utils/api';
 import { getProfileImageSource, getImageUrl } from '../utils/imageUtils';
 import { swipeAPI } from '../utils/swipe-api';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,7 +32,7 @@ interface PublicProfile {
   branch?: string | null;
 }
 
-const API_BASE_URL = 'http://localhost:8000';
+
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
 function getAbsoluteUrl(url: string | null | undefined): string | undefined {

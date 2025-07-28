@@ -1004,7 +1004,8 @@ class HalfRevealHintView(APIView):
                     else:
                         blurred_url = target_user.blurred_profile_photo.url
                     # Check file existence for local storage
-                    if not settings.CLOUDINARY_AVAILABLE and hasattr(target_user.blurred_profile_photo, 'path'):
+                    cloudinary_available = hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE is not None
+                    if not cloudinary_available and hasattr(target_user.blurred_profile_photo, 'path'):
                         blurred_exists = os.path.exists(target_user.blurred_profile_photo.path)
             except Exception as e:
                 print(f"Error building absolute URL for blurred photo: {e}")
