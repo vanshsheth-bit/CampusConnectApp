@@ -1,6 +1,6 @@
 from django.urls import path
 from .views import RegisterView, LoginView
-from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ExpoPushTokenView, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_blur_generation
+from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ExpoPushTokenView, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration
 
 urlpatterns = [
     path('health/', HealthCheckView.as_view(), name='health_check'),
@@ -43,7 +43,11 @@ urlpatterns += [
 ]
 
 urlpatterns += [
-    path('run-blur-generation/', run_blur_generation, name='run_blur_generation'),
+    path('run-matching-migration/', run_matching_migration, name='run_matching_migration'),
 ]
+
+# urlpatterns += [
+#     path('run-blur-generation/', run_blur_generation, name='run_blur_generation'),
+# ]
 
 

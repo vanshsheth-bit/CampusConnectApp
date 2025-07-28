@@ -30,6 +30,7 @@ from django.core.mail import send_mail
 from django.contrib.auth.password_validation import validate_password
 from django.http import JsonResponse
 from django.contrib.admin.views.decorators import staff_member_required
+from django.core.management import call_command
 
 # Conditionally import Cloudinary based on settings
 try:
@@ -1332,12 +1333,10 @@ class HealthCheckView(APIView):
         }, status=status.HTTP_200_OK)
 
 @staff_member_required
-def run_blur_generation(request):
-    from users.models import CustomUser
-    count = 0
-    for user in CustomUser.objects.all():
-        if user.profile_photo:
-            user.blurred_profile_photo.delete(save=False)
-            user.save()
-            count += 1
-    return JsonResponse({'status': 'ok', 'blurred_photos_generated': count})
+def run_matching_migration(request):
+    try:
+        call_command('makemigrations', 'matching')
+        call_command('migrate', 'matching')
+        return JsonResponse({'status': 'ok', 'message': 'Migration applied for matching app.'})
+    except Exception as e:
+        return JsonResponse({'status': 'error', 'error': str(e)})
