@@ -153,10 +153,6 @@ class SwipeProfileView(APIView):
                 # Friends should see other FRIEND users
                 queryset = queryset.filter(intent='FRIEND')
                 print(f"🔍 Debug - Friend user seeing FRIEND users: {queryset.count()} users")
-            elif user_intent == 'STUDY':
-                # Study partners should see other STUDY users
-                queryset = queryset.filter(intent='STUDY')
-                print(f"🔍 Debug - Study user seeing STUDY users: {queryset.count()} users")
             elif user_intent == 'BOTH':
                 # Users with BOTH intent can see everyone
                 queryset = queryset.filter(intent__in=['DATING', 'FRIEND', 'BOTH'])
@@ -778,6 +774,16 @@ class RevealWhoLikedYouView(APIView):
                 if not match.is_unlocked:
                     match.is_unlocked = True
                     match.save()
+                
+                # Update revealed_users XP data for both users (for full reveal logic)
+                for u, other in [(user, who_liked.liker), (who_liked.liker, user)]:
+                    xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+                    revealed_users = xp_data.get('revealed_users', [])
+                    if other.id not in revealed_users:
+                        revealed_users.append(other.id)
+                        xp_data['revealed_users'] = revealed_users
+                        u.set_xp_data(xp_data)
+                        u.save()
             except Match.DoesNotExist:
                 pass
             
@@ -810,6 +816,16 @@ class RevealWhoLikedYouView(APIView):
                 if not match.is_unlocked:
                     match.is_unlocked = True
                     match.save()
+                
+                # Update revealed_users XP data for both users (for full reveal logic)
+                for u, other in [(user, who_liked.liker), (who_liked.liker, user)]:
+                    xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+                    revealed_users = xp_data.get('revealed_users', [])
+                    if other.id not in revealed_users:
+                        revealed_users.append(other.id)
+                        xp_data['revealed_users'] = revealed_users
+                        u.set_xp_data(xp_data)
+                        u.save()
             except Match.DoesNotExist:
                 pass
             
@@ -884,6 +900,46 @@ class RevealAllWhoLikedYouView(APIView):
                     like.liker,
                     f"👀 {user.username} just revealed your like!"
                 )
+                
+                # Check if there's a match and update revealed_users for both users
+                user_ids = sorted([user.id, like.liker.id])
+                try:
+                    match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+                    if not match.is_unlocked:
+                        match.is_unlocked = True
+                        match.save()
+                    
+                    # Update revealed_users XP data for both users
+                    for u, other in [(user, like.liker), (like.liker, user)]:
+                        xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+                        revealed_users = xp_data.get('revealed_users', [])
+                        if other.id not in revealed_users:
+                            revealed_users.append(other.id)
+                            xp_data['revealed_users'] = revealed_users
+                            u.set_xp_data(xp_data)
+                            u.save()
+                except Match.DoesNotExist:
+                    pass
+                
+                # Check if there's a match and update revealed_users for both users
+                user_ids = sorted([user.id, like.liker.id])
+                try:
+                    match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+                    if not match.is_unlocked:
+                        match.is_unlocked = True
+                        match.save()
+                    
+                    # Update revealed_users XP data for both users
+                    for u, other in [(user, like.liker), (like.liker, user)]:
+                        xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+                        revealed_users = xp_data.get('revealed_users', [])
+                        if other.id not in revealed_users:
+                            revealed_users.append(other.id)
+                            xp_data['revealed_users'] = revealed_users
+                            u.set_xp_data(xp_data)
+                            u.save()
+                except Match.DoesNotExist:
+                    pass
             
             return Response({
                 'message': f'Revealed {hidden_likes.count()} likes! {total_xp_cost} XP deducted.',
@@ -942,7 +998,7 @@ def accept_like(request):
         match.is_unlocked = True
         match.save()
 
-    # Optionally, update revealed_users XP data for both users (for full reveal logic)
+    # Update revealed_users XP data for both users (for full reveal logic)
     for u, other in [(user, liker), (liker, user)]:
         xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
         revealed_users = xp_data.get('revealed_users', [])

@@ -39,12 +39,6 @@ function getAbsoluteUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;
   if (url.startsWith('http')) return url;
   if (url.startsWith('/media/')) return API_BASE_URL + url;
-  // Handle case where URL doesn't have /media/ prefix but is a relative path
-  if (!url.startsWith('/') && !url.startsWith('http')) {
-    const fullUrl = `${API_BASE_URL}/media/${url}`;
-    console.log('DEBUG getAbsoluteUrl (adding media prefix):', { original: url, full: fullUrl });
-    return fullUrl;
-  }
   return url;
 }
 
@@ -132,6 +126,7 @@ const UserProfileDetailScreen: React.FC = () => {
     setSubmitting(true);
     try {
       await swipeAPI.acceptLike(userId);
+      DeviceEventEmitter.emit('refreshAfterReveal');
       const photo = profile?.profile_photo || profile?.college_id_photo || null;
       navigation.navigate('Chat', { userId, username: profile?.username, photo });
     } catch (error: any) {

@@ -334,12 +334,6 @@ const WhoLikedYouScreen: React.FC = () => {
       console.log('DEBUG getAbsoluteUrl:', { original: url, full: fullUrl, apiBase: API_BASE_URL });
       return fullUrl;
     }
-    // Handle case where URL doesn't have /media/ prefix but is a relative path
-    if (!url.startsWith('/') && !url.startsWith('http')) {
-      const fullUrl = `${API_BASE_URL}/media/${url}`;
-      console.log('DEBUG getAbsoluteUrl (adding media prefix):', { original: url, full: fullUrl });
-      return fullUrl;
-    }
     return url;
   }
 

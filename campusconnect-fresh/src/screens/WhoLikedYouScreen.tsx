@@ -106,37 +106,6 @@ const WhoLikedYouScreen: React.FC = () => {
     );
   };
 
-  const handleHalfReveal = async (targetUserId: number, item?: any) => {
-    if (!targetUserId || isNaN(Number(targetUserId))) {
-      console.log('DEBUG invalid targetUserId for half reveal:', targetUserId, item);
-      Alert.alert('Error', 'Invalid user for half reveal.');
-      return;
-    }
-    try {
-      setRevealing(true);
-      const res = await halfRevealHint(targetUserId);
-      console.log('DEBUG half reveal response:', res.data);
-      
-      // Handle both possible property names from backend
-      const blurredPhoto = res.data.blurred_profile_photo || res.data.blurred_photo_url;
-      
-      setHalfInfo({ 
-        initial: res.data.initial, 
-        blurred_profile_photo: blurredPhoto 
-      });
-      setModalType('half');
-    } catch (err: any) {
-      console.error('DEBUG half reveal error:', err);
-      Alert.alert('Error', err?.response?.data?.error || 'Failed to half reveal.');
-    } finally {
-      setRevealing(false);
-    }
-          },
-        },
-      ]
-    );
-  };
-
   const renderHiddenLike = ({ item }: { item: any }) => (
     <View style={styles.hiddenLikeCard}>
       <View style={styles.hiddenLikeContent}>

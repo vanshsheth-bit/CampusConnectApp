@@ -24,16 +24,3 @@ api.interceptors.request.use(async (config) => {
 });
 
 export default api;
-
-export async function fetchBlockedUsers() {
-  const res = await api.get('/users/blocked-users/');
-  return res.data.blocked_users;
-}
-
-export async function unlockHint(target_user_id: number) {
-  return api.post('/matching/unlock/', { target_user_id }, { headers: { 'Content-Type': 'application/json' } });
-}
-
-export async function halfRevealHint(target_user_id: number) {
-  return api.post('/matching/half-reveal-hint/', { target_user_id }, { headers: { 'Content-Type': 'application/json' } });
-}

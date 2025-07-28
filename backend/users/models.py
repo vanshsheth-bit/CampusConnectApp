@@ -196,7 +196,6 @@ class CustomUser(AbstractUser):
                     self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
-                print(f"Image details - Mode: {img.mode if 'img' in locals() else 'Unknown'}, Size: {img.size if 'img' in locals() else 'Unknown'}")
                 import traceback
                 traceback.print_exc()
         super().save(*args, **kwargs)
