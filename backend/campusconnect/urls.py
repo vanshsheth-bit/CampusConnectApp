@@ -85,6 +85,11 @@ urlpatterns = [
     path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
 ]
 
+# Debug: Print URL patterns for troubleshooting
+print(f"🔍 URL Debug - Total patterns: {len(urlpatterns)}")
+for i, pattern in enumerate(urlpatterns):
+    print(f"  {i+1}. {pattern.pattern} -> {pattern.callback}")
+
 # Serve media files in both development and production
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

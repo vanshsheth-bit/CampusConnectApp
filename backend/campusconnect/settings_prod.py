@@ -25,11 +25,16 @@ ALLOWED_HOSTS = [
     '127.0.0.1',
     '.onrender.com',
     'campusconnect-hp1w.onrender.com',
+    'campusconnect-backend-366k.onrender.com',  # Add the current Render URL
 ]
 
 # Add the Render hostname if available
 if 'RENDER_EXTERNAL_HOSTNAME' in os.environ:
     ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
+
+# Debug: Print current hostname for troubleshooting
+print(f"🔍 Production Debug - ALLOWED_HOSTS: {ALLOWED_HOSTS}")
+print(f"🔍 Production Debug - RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
 
 # Remove debugging print statements for production
 # print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
