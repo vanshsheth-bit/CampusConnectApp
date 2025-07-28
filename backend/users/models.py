@@ -154,21 +154,17 @@ class CustomUser(AbstractUser):
                 if not CustomUser.objects.filter(referral_code=code).exists():
                     self.referral_code = code
                     break
-        
-        # Generate blurred profile photo if profile_photo is set and changed
-        if self.profile_photo and hasattr(self, '_state') and self._state.adding:
-            # Only generate blurred photo for new uploads
+        # Always generate blurred profile photo if profile_photo is set
+        if self.profile_photo:
             try:
                 if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
                     # For CloudinaryField, we need to get the image data
                     img = Image.open(self.profile_photo.url)
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    
                     # Save to a BytesIO object
                     buffer = BytesIO()
                     blurred_img.save(buffer, format='JPEG')
                     buffer.seek(0)
-                    
                     # Create a ContentFile and save to blurred_profile_photo
                     self.blurred_profile_photo.save(
                         f'blurred_{self.profile_photo.public_id}.jpg',
@@ -179,16 +175,13 @@ class CustomUser(AbstractUser):
                     # For regular ImageField
                     img = Image.open(self.profile_photo.path)
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    
                     buffer = BytesIO()
                     blurred_img.save(buffer, format='JPEG')
                     buffer.seek(0)
-                    
                     file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
                     self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
                 print(f"Error generating blurred photo: {e}")
-        
         super().save(*args, **kwargs)
 
     def update_streak(self):
