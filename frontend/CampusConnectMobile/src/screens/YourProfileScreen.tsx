@@ -37,7 +37,6 @@ interface ProfileResponse {
   email: string;
   bio: string;
   gender: string;
-  intent: string;
   hobbies: string;
   profile_photo: string;
   extra_photos: Array<{
@@ -66,7 +65,6 @@ export default function YourProfileScreen() {
   const [fullName, setFullName] = useState('');
   const [bio, setBio] = useState('');
   const [gender, setGender] = useState('');
-  const [intent, setIntent] = useState('');
   const [hobbies, setHobbies] = useState('');
   const [email, setEmail] = useState('');
   const [year, setYear] = useState('');
@@ -75,9 +73,7 @@ export default function YourProfileScreen() {
   const [referralCode, setReferralCode] = useState<string | null>(null);
   const [isVerified, setIsVerified] = useState(false);
   const [genderOpen, setGenderOpen] = useState(false);
-  const [intentOpen, setIntentOpen] = useState(false);
   const [genderOptions, setGenderOptions] = useState<{ label: string; value: string }[]>([]);
-  const [intentOptions, setIntentOptions] = useState<{ label: string; value: string }[]>([]);
   const [missingFields, setMissingFields] = useState<{ [key: string]: boolean }>({});
   const [referralCopied, setReferralCopied] = useState(false);
 
@@ -97,7 +93,6 @@ export default function YourProfileScreen() {
     try {
       const res = await api.get('/users/choices/');
       setGenderOptions(res.data.gender_choices);
-      setIntentOptions(res.data.intent_choices);
     } catch (err) {
       console.error('Failed to fetch dropdown choices:', err);
     }
@@ -122,7 +117,6 @@ export default function YourProfileScreen() {
       setFullName(data.username);
       setBio(data.bio || '');
       setGender(data.gender);
-      setIntent(data.intent);
       setHobbies(data.hobbies || '');
       setEmail(data.email);
       setYear(data.year || '');
@@ -222,7 +216,6 @@ export default function YourProfileScreen() {
     const errors: { [key: string]: boolean } = {
       fullName: !fullName.trim(),
       gender: !gender,
-      intent: !intent,
     };
     setMissingFields(errors);
     if (Object.values(errors).some(Boolean)) {
@@ -235,7 +228,6 @@ export default function YourProfileScreen() {
       form.append('bio', bio || '');
       form.append('hobbies', hobbies || '');
       form.append('gender', gender);
-      form.append('intent', intent);
       form.append('year', year || '');
       form.append('branch', branch || '');
       form.append('college_name', college || '');
@@ -369,7 +361,6 @@ export default function YourProfileScreen() {
                 items={genderOptions}
                 setOpen={(open) => {
                   setGenderOpen(open);
-                  setIntentOpen(false);
                 }}
                 setValue={val => setGender(val)}
                 setItems={setGenderOptions}
@@ -382,29 +373,7 @@ export default function YourProfileScreen() {
               />
             </View>
           </View>
-          {/* Intent Dropdown */}
-          <View style={[stylesRef.infoRow, { zIndex: 1, marginBottom: intentOpen ? 120 : 14 }]}> 
-            <Text style={stylesRef.infoLabel}>Intent</Text>
-            <View style={{ flex: 1, zIndex: 1 }}>
-              <DropDownPicker
-                open={intentOpen}
-                value={intent}
-                items={intentOptions}
-                setOpen={(open) => {
-                  setIntentOpen(open);
-                  setGenderOpen(false);
-                }}
-                setValue={val => setIntent(val)}
-                setItems={setIntentOptions}
-                placeholder="Select Intent"
-                style={stylesRef.dropdown}
-                textStyle={{ color: '#1a1a2e' }}
-                listMode="FLATLIST"
-                containerStyle={{ zIndex: 1 }}
-                dropDownContainerStyle={{ backgroundColor: '#fff', zIndex: 1, position: 'absolute', width: '100%', top: 44 }}
-              />
-            </View>
-          </View>
+
           {/* College Email (read-only) */}
           <View style={stylesRef.infoRow}>
             <Text style={stylesRef.infoLabel}>College Email</Text>
