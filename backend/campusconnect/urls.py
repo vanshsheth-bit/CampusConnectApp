@@ -73,22 +73,63 @@ def serve_media_file(request, path):
         print(f"❌ Error serving media file {path}: {e}")
         raise Http404("File not found")
 
+# Test URL includes with error handling
+def safe_include(url_module):
+    """Safely include URL patterns with error handling"""
+    try:
+        return include(url_module)
+    except Exception as e:
+        print(f"❌ Error including {url_module}: {e}")
+        return None
+
 urlpatterns = [
     path('', api_root, name='api_root'),
     path('admin/', admin.site.urls),
-    path('api/users/', include('users.urls')),
-    path('api/matching/', include('matching.urls')),
-    path('api/notifications/', include('notifications.urls')),
-    path('api/chat/', include('chat.urls')),
-    path('api/payments/', include('payments.urls')),
+    path('api/users/', safe_include('users.urls')),
+    path('api/matching/', safe_include('matching.urls')),
+    path('api/notifications/', safe_include('notifications.urls')),
+    path('api/chat/', safe_include('chat.urls')),
+    path('api/payments/', safe_include('payments.urls')),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
-    path('api-auth/', include('rest_framework.urls')),  # DRF browsable API
+    path('api-auth/', safe_include('rest_framework.urls')),  # DRF browsable API
 ]
 
 # Debug: Print URL patterns for troubleshooting
 print(f"🔍 URL Debug - Total patterns: {len(urlpatterns)}")
 for i, pattern in enumerate(urlpatterns):
     print(f"  {i+1}. {pattern.pattern} -> {pattern.callback}")
+    
+# Test individual URL imports
+print(f"\n🔍 Testing individual URL imports:")
+try:
+    from users.urls import urlpatterns as users_urls
+    print(f"✅ users.urls imported successfully - {len(users_urls)} patterns")
+except Exception as e:
+    print(f"❌ users.urls import failed: {e}")
+
+try:
+    from matching.urls import urlpatterns as matching_urls
+    print(f"✅ matching.urls imported successfully - {len(matching_urls)} patterns")
+except Exception as e:
+    print(f"❌ matching.urls import failed: {e}")
+
+try:
+    from notifications.urls import urlpatterns as notifications_urls
+    print(f"✅ notifications.urls imported successfully - {len(notifications_urls)} patterns")
+except Exception as e:
+    print(f"❌ notifications.urls import failed: {e}")
+
+try:
+    from chat.urls import urlpatterns as chat_urls
+    print(f"✅ chat.urls imported successfully - {len(chat_urls)} patterns")
+except Exception as e:
+    print(f"❌ chat.urls import failed: {e}")
+
+try:
+    from payments.urls import urlpatterns as payments_urls
+    print(f"✅ payments.urls imported successfully - {len(payments_urls)} patterns")
+except Exception as e:
+    print(f"❌ payments.urls import failed: {e}")
 
 # Serve media files in both development and production
 if settings.DEBUG:
