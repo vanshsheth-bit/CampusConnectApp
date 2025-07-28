@@ -486,9 +486,12 @@ class UnlockHintView(APIView):
         if user.id == target_user.id:
             return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
         # Check if already unlocked
-        # UnlockHint is a Django model and has a default manager 'objects'
         if UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
-            return Response({'error': 'You have already unlocked this user.'}, status=status.HTTP_400_BAD_REQUEST)
+            # Already unlocked: just return the hint info, do not deduct XP
+            return Response({
+                'year': target_user.year,
+                'branch': target_user.branch,
+            }, status=status.HTTP_200_OK)
         # Check XP
         if user.xp < 50:
             return Response({'error': 'Insufficient XP to unlock.'}, status=status.HTTP_400_BAD_REQUEST)
