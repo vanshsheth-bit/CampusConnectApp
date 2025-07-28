@@ -193,7 +193,7 @@ class PhotoSerializer(serializers.ModelSerializer):
 
 class UserProfileSerializer(serializers.ModelSerializer):
     extra_photos = PhotoSerializer(many=True, read_only=True)
-    college_name = serializers.CharField(source='college.name', read_only=True)
+    college_name = serializers.SerializerMethodField()
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
     
@@ -213,7 +213,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'password': {'write_only': True},
         }
-    
+
+    def get_college_name(self, obj):
+        if obj.college:
+            return obj.college.name
+        return obj.college_name or ""
+
     def to_representation(self, instance):
         """Custom representation to ensure proper URLs are returned"""
         data = super().to_representation(instance)
