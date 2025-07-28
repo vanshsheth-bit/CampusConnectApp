@@ -272,9 +272,9 @@ const WhoLikedYouScreen: React.FC = () => {
               <Text style={{ color: '#6366f1', fontWeight: 'bold' }}>Hint Unlocked!</Text>
               <Text style={{ color: '#374151' }}>Year: {item.year || 'N/A'}</Text>
               <Text style={{ color: '#374151' }}>Branch: {item.branch || 'N/A'}</Text>
-            </View>
-          )}
         </View>
+          )}
+      </View>
       </View>
       <View style={themedStyles.unlockOptions}>
         <TouchableOpacity
@@ -332,6 +332,12 @@ const WhoLikedYouScreen: React.FC = () => {
     if (url.startsWith('/media/')) {
       const fullUrl = API_BASE_URL + url;
       console.log('DEBUG getAbsoluteUrl:', { original: url, full: fullUrl, apiBase: API_BASE_URL });
+      return fullUrl;
+    }
+    // Handle case where URL doesn't have /media/ prefix but is a relative path
+    if (!url.startsWith('/') && !url.startsWith('http')) {
+      const fullUrl = `${API_BASE_URL}/media/${url}`;
+      console.log('DEBUG getAbsoluteUrl (adding media prefix):', { original: url, full: fullUrl });
       return fullUrl;
     }
     return url;

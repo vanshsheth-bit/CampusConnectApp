@@ -17,7 +17,15 @@ export const getImageUrl = (imagePath: string | null | undefined): string | null
   }
 
   // If it's a relative path without leading slash, assume it needs /media/ prefix
-  return `${API_BASE_URL}/media/${imagePath}`;
+  // This handles the case where the backend returns a path without the /media/ prefix
+  if (!imagePath.startsWith('/')) {
+    const fullUrl = `${API_BASE_URL}/media/${imagePath}`;
+    console.log('DEBUG getImageUrl (adding media prefix):', { original: imagePath, full: fullUrl });
+    return fullUrl;
+  }
+  
+  // Fallback for any other case
+  return `${API_BASE_URL}${imagePath}`;
 };
 
 export const getProfileImageSource = (imagePath: string | null | undefined) => {

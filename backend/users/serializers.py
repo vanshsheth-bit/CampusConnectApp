@@ -213,7 +213,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             'password': {'write_only': True},
         }
-
+    
     def get_college_name(self, obj):
         if obj.college:
             return obj.college.name

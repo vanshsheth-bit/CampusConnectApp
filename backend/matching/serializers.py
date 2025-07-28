@@ -69,7 +69,7 @@ class WhoLikedYouSerializer(serializers.ModelSerializer):
     liker_hobbies = serializers.CharField(source='liker.hobbies', read_only=True)
     liker = serializers.PrimaryKeyRelatedField(source='liker.id', read_only=True)
     hint_revealed = serializers.BooleanField(read_only=True)
-
+    
     class Meta:
         model = WhoLikedYou
         fields = [
@@ -78,7 +78,7 @@ class WhoLikedYouSerializer(serializers.ModelSerializer):
             'is_revealed', 'revealed_at', 'unlock_method', 'created_at',
             'hint_revealed',
         ]
-
+    
     def get_liker_profile_photo(self, obj):
         """Return profile photo URL if revealed, else fallback to college_id_photo if available"""
         if obj.is_revealed:
@@ -87,7 +87,7 @@ class WhoLikedYouSerializer(serializers.ModelSerializer):
             elif obj.liker.college_id_photo:
                 return obj.liker.college_id_photo.url
         return None
-
+    
     def to_representation(self, instance):
         """Custom representation to hide liker identity if not revealed"""
         data = super().to_representation(instance)

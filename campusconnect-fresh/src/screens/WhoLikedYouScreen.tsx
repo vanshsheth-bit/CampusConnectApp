@@ -1,5 +1,5 @@
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
-import { API_BASE_URL } from '../utils/api';
+import { API_BASE_URL, halfRevealHint } from '../utils/api';
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -28,6 +28,8 @@ const WhoLikedYouScreen: React.FC = () => {
   const [revealing, setRevealing] = useState(false);
   const [summary, setSummary] = useState<WhoLikedYouResponse | null>(null);
   const [details, setDetails] = useState<WhoLikedYouDetailResponse | null>(null);
+  const [modalType, setModalType] = useState<'half' | null>(null);
+  const [halfInfo, setHalfInfo] = useState<{ initial?: string; blurred_profile_photo?: string } | null>(null);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -104,6 +106,37 @@ const WhoLikedYouScreen: React.FC = () => {
     );
   };
 
+  const handleHalfReveal = async (targetUserId: number, item?: any) => {
+    if (!targetUserId || isNaN(Number(targetUserId))) {
+      console.log('DEBUG invalid targetUserId for half reveal:', targetUserId, item);
+      Alert.alert('Error', 'Invalid user for half reveal.');
+      return;
+    }
+    try {
+      setRevealing(true);
+      const res = await halfRevealHint(targetUserId);
+      console.log('DEBUG half reveal response:', res.data);
+      
+      // Handle both possible property names from backend
+      const blurredPhoto = res.data.blurred_profile_photo || res.data.blurred_photo_url;
+      
+      setHalfInfo({ 
+        initial: res.data.initial, 
+        blurred_profile_photo: blurredPhoto 
+      });
+      setModalType('half');
+    } catch (err: any) {
+      console.error('DEBUG half reveal error:', err);
+      Alert.alert('Error', err?.response?.data?.error || 'Failed to half reveal.');
+    } finally {
+      setRevealing(false);
+    }
+          },
+        },
+      ]
+    );
+  };
+
   const renderHiddenLike = ({ item }: { item: any }) => (
     <View style={styles.hiddenLikeCard}>
       <View style={styles.hiddenLikeContent}>
@@ -158,6 +191,12 @@ const WhoLikedYouScreen: React.FC = () => {
     if (!url) return undefined;
     if (url.startsWith('http')) return url;
     if (url.startsWith('/media/')) return API_BASE_URL + url;
+    // Handle case where URL doesn't have /media/ prefix but is a relative path
+    if (!url.startsWith('/') && !url.startsWith('http')) {
+      const fullUrl = `${API_BASE_URL}/media/${url}`;
+      console.log('DEBUG getAbsoluteUrl (adding media prefix):', { original: url, full: fullUrl });
+      return fullUrl;
+    }
     return url;
   }
 
