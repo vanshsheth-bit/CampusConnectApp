@@ -982,9 +982,22 @@ class HalfRevealHintView(APIView):
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
         # Return half-revealed information
+        # Build absolute URL for blurred photo
+        blurred_url = None
+        request = self.request if hasattr(self, 'request') else request
+        if target_user.blurred_profile_photo:
+            try:
+                if hasattr(target_user.blurred_profile_photo, 'url'):
+                    if hasattr(request, 'build_absolute_uri'):
+                        blurred_url = request.build_absolute_uri(target_user.blurred_profile_photo.url)
+                    else:
+                        blurred_url = target_user.blurred_profile_photo.url
+            except Exception as e:
+                print(f"Error building absolute URL for blurred photo: {e}")
+        print(f"[HalfReveal] User: {target_user.username}, Blurred URL: {blurred_url}")
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
-            'blurred_profile_photo': target_user.blurred_profile_photo.url if target_user.blurred_profile_photo else None,
+            'blurred_profile_photo': blurred_url,
             'year': target_user.year or 'Not specified',
             'branch': target_user.branch or 'Not specified',
             'college_name': target_user.college_name,
