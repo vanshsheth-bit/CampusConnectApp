@@ -991,6 +991,7 @@ class HalfRevealHintView(APIView):
         # Return half-revealed information
         # Build absolute URL for blurred photo
         blurred_url = None
+        blurred_exists = None  # Always initialize
         request = self.request if hasattr(self, 'request') else request
         if target_user.blurred_profile_photo:
             try:
