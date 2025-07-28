@@ -153,6 +153,10 @@ class SwipeProfileView(APIView):
                 # Friends should see other FRIEND users
                 queryset = queryset.filter(intent='FRIEND')
                 print(f"🔍 Debug - Friend user seeing FRIEND users: {queryset.count()} users")
+            elif user_intent == 'STUDY':
+                # Study partners should see other STUDY users
+                queryset = queryset.filter(intent='STUDY')
+                print(f"🔍 Debug - Study user seeing STUDY users: {queryset.count()} users")
             elif user_intent == 'BOTH':
                 # Users with BOTH intent can see everyone
                 queryset = queryset.filter(intent__in=['DATING', 'FRIEND', 'BOTH'])
