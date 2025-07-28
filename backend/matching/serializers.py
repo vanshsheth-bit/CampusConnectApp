@@ -62,24 +62,23 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         return None
 
 class WhoLikedYouSerializer(serializers.ModelSerializer):
-    """
-    Serializer for WhoLikedYou model
-    """
     liker_username = serializers.CharField(source='liker.username', read_only=True)
     liker_profile_photo = serializers.SerializerMethodField()
     liker_college_name = serializers.CharField(source='liker.college_name', read_only=True)
     liker_bio = serializers.CharField(source='liker.bio', read_only=True)
     liker_hobbies = serializers.CharField(source='liker.hobbies', read_only=True)
     liker = serializers.PrimaryKeyRelatedField(source='liker.id', read_only=True)
-    
+    hint_revealed = serializers.BooleanField(read_only=True)
+
     class Meta:
         model = WhoLikedYou
         fields = [
             'id', 'liker', 'liker_username', 'liker_profile_photo', 
             'liker_college_name', 'liker_bio', 'liker_hobbies',
-            'is_revealed', 'revealed_at', 'unlock_method', 'created_at'
+            'is_revealed', 'revealed_at', 'unlock_method', 'created_at',
+            'hint_revealed',
         ]
-    
+
     def get_liker_profile_photo(self, obj):
         """Return profile photo URL if revealed, else fallback to college_id_photo if available"""
         if obj.is_revealed:
@@ -88,7 +87,7 @@ class WhoLikedYouSerializer(serializers.ModelSerializer):
             elif obj.liker.college_id_photo:
                 return obj.liker.college_id_photo.url
         return None
-    
+
     def to_representation(self, instance):
         """Custom representation to hide liker identity if not revealed"""
         data = super().to_representation(instance)

@@ -495,8 +495,15 @@ class UnlockHintView(APIView):
         # Deduct XP and create UnlockHint
         user.xp -= 50
         user.save()
-        # UnlockHint is a Django model and has a default manager 'objects'
         UnlockHint.objects.create(unlocker=user, unlocked=target_user)
+        # Set hint_revealed=True for the relevant WhoLikedYou entry
+        from matching.models import WhoLikedYou
+        try:
+            who_liked = WhoLikedYou.objects.get(liked_user=user, liker=target_user)
+            who_liked.hint_revealed = True
+            who_liked.save()
+        except WhoLikedYou.DoesNotExist:
+            pass
         return Response({
             'message': f'Unlocked hint for {target_user.username}. 50 XP deducted.',
             'remaining_xp': user.xp,
@@ -992,9 +999,12 @@ class HalfRevealHintView(APIView):
                         blurred_url = request.build_absolute_uri(target_user.blurred_profile_photo.url)
                     else:
                         blurred_url = target_user.blurred_profile_photo.url
+                    # Check file existence for local storage
+                    if not settings.CLOUDINARY_AVAILABLE and hasattr(target_user.blurred_profile_photo, 'path'):
+                        blurred_exists = os.path.exists(target_user.blurred_profile_photo.path)
             except Exception as e:
                 print(f"Error building absolute URL for blurred photo: {e}")
-        print(f"[HalfReveal] User: {target_user.username}, Blurred URL: {blurred_url}")
+        print(f"[HalfReveal DEBUG] User: {target_user.username}, Blurred URL: {blurred_url}, Exists: {blurred_exists}")
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,

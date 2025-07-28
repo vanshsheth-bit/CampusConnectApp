@@ -256,7 +256,6 @@ const WhoLikedYouScreen: React.FC = () => {
             <Text style={themedStyles.questionMarkText}>?</Text>
           </View>
         </View>
-        
         <View style={themedStyles.hiddenLikeInfo}>
           <Text style={themedStyles.hiddenLikeTitle}>Someone liked you!</Text>
           <Text style={themedStyles.hiddenLikeSubtitle}>
@@ -267,9 +266,16 @@ const WhoLikedYouScreen: React.FC = () => {
               minute: '2-digit'
             })}
           </Text>
+          {/* Show hint if revealed */}
+          {item.hint_revealed && (
+            <View style={{ marginTop: 8, backgroundColor: '#eef2ff', borderRadius: 8, padding: 8 }}>
+              <Text style={{ color: '#6366f1', fontWeight: 'bold' }}>Hint Unlocked!</Text>
+              <Text style={{ color: '#374151' }}>Year: {item.year || 'N/A'}</Text>
+              <Text style={{ color: '#374151' }}>Branch: {item.branch || 'N/A'}</Text>
+            </View>
+          )}
         </View>
       </View>
-
       <View style={themedStyles.unlockOptions}>
         <TouchableOpacity
           style={[themedStyles.unlockButton, themedStyles.xpUnlockButton]}

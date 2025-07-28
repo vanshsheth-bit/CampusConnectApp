@@ -94,6 +94,7 @@ class WhoLikedYou(models.Model):
         ('payment', 'Payment Unlock'),
     ], null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    hint_revealed = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ('liked_user', 'liker')
