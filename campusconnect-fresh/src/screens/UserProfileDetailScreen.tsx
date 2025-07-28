@@ -4,7 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useRoute, useNavigation } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import api from '../utils/api';
+import api, { API_BASE_URL } from '../utils/api';
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
 import { swipeAPI } from '../utils/swipe-api';
 
@@ -25,7 +25,7 @@ interface PublicProfile {
   college_id_photo?: string | null;
 }
 
-const API_BASE_URL = 'http://localhost:8000';
+
 
 function getAbsoluteUrl(url: string | null | undefined): string | undefined {
   if (!url) return undefined;

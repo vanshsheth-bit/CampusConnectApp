@@ -1,4 +1,5 @@
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
+import { API_BASE_URL } from '../utils/api';
 import React, { useState, useEffect } from "react";
 import {
   View,
@@ -152,7 +153,7 @@ const WhoLikedYouScreen: React.FC = () => {
     </View>
   );
 
-  const API_BASE_URL = 'http://localhost:8000';
+
   function getAbsoluteUrl(url: string | null | undefined): string | undefined {
     if (!url) return undefined;
     if (url.startsWith('http')) return url;
