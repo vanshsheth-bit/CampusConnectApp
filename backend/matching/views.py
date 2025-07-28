@@ -977,13 +977,10 @@ class HalfRevealHintView(APIView):
         except CustomUser.DoesNotExist:
             return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
         
-        # Check if there's a match
-        user_ids = sorted([user.id, target_user.id])
-        try:
-            match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
-        except Match.DoesNotExist:
-            return Response({'error': 'You are not matched with this user.'}, status=status.HTTP_400_BAD_REQUEST)
-        
+        # Allow half reveal if the target user has liked the current user
+        from matching.models import WhoLikedYou
+        if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
+            return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
         # Return half-revealed information
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
