@@ -145,6 +145,8 @@ class CustomUser(AbstractUser):
         return UnlockHint.objects.filter(unlocker=self, unlocked=other_user).exists()
 
     def save(self, *args, **kwargs):
+        if self.college and (not self.college_name or self.college_name != self.college.name):
+            self.college_name = self.college.name
         if not self.referral_code:
             # Ensure uniqueness
             while True:

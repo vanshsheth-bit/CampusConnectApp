@@ -935,7 +935,7 @@ class UserProfileView(APIView):
             max_order = Photo.objects.filter(user=user).aggregate(
                 models.Max('order')
             )['order__max'] or 0
-            
+            upload_errors = []
             for i, photo_file in enumerate(extra_photos):
                 print(f"📷 Saving extra photo {i+1}: {photo_file.name}")
                 try:
@@ -951,6 +951,12 @@ class UserProfileView(APIView):
                         print(f"🔍 Extra photo URL type: Local storage")
                 except Exception as e:
                     print(f"❌ Error saving extra photo: {e}")
+                    upload_errors.append(str(e))
+            if upload_errors:
+                return Response({
+                    'error': 'One or more photos could not be uploaded.',
+                    'details': upload_errors
+                }, status=status.HTTP_400_BAD_REQUEST)
         
         # Handle photo deletion
         delete_photo_ids = request.data.getlist('delete_photo_ids')
