@@ -321,12 +321,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             from matching.models import ChatMessage
             
             # Mark all unseen messages from chat partner to user as read
+            logger.info(f"[mark_messages_as_read] user={user.id}, chat_partner_id={self.chat_partner_id}, match_id={self.match_id}")
             updated = await database_sync_to_async(ChatMessage.objects.filter(
                 sender_id=self.chat_partner_id,
                 receiver=user,
                 match_id=self.match_id,
                 is_read=False
             ).update)(is_read=True, status='read')
+            logger.info(f"[mark_messages_as_read] Marked {updated} messages as read for user={user.id} in match_id={self.match_id}")
             
             # Get all messages that were just marked as read
             read_messages = await database_sync_to_async(list)(ChatMessage.objects.filter(
@@ -335,6 +337,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 match_id=self.match_id,
                 status='read'
             ).order_by('-timestamp')[:10])  # Limit to recent messages
+            logger.info(f"[mark_messages_as_read] Most recent read messages: {[msg.id for msg in read_messages]}")
             
             # Broadcast read status updates
             for msg in read_messages:

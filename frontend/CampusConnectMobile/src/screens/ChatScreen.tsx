@@ -60,21 +60,25 @@ const ChatScreen = () => {
     });
     // Listen for refresh after reading a chat
     const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
+      console.log('[ChatScreen] refreshAfterRead event received, refreshing matches');
       fetchMatches();
     });
     return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); };
   }, []);
 
   const fetchMatches = async () => {
+    console.log('[ChatScreen] fetchMatches called');
     setLoading(true);
     try {
       const res = await api.get("/matching/matches/");
       console.log('API /matching/matches/ response:', res.data.matches);
       const matchesList = res.data.matches || [];
       setMatches(matchesList);
-      // Update unreadChatUsersCount in context
-      const unreadUsers = matchesList.filter((m: any) => m.unread_count && m.unread_count > 0).length;
+      setLoading(false);
+      // Calculate unreadChatUsersCount and update context
+      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
       setUnreadChatUsersCount(unreadUsers);
+      console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
     } catch (err) {
       setMatches([]);
     } finally {
