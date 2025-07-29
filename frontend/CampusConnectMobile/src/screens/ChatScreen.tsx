@@ -7,6 +7,7 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../context/ThemeContext';
+import { useNotifications } from '../context/NotificationsContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import dayjs from 'dayjs';
 
@@ -24,6 +25,7 @@ function formatChatTimestamp(isoString: string) {
 }
 
 const ChatScreen = () => {
+  const { setUnreadChatUsersCount } = useNotifications();
   const [matches, setMatches] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [blockedUsers, setBlockedUsers] = useState<number[]>([]);
@@ -64,7 +66,11 @@ const ChatScreen = () => {
     try {
       const res = await api.get("/matching/matches/");
       console.log('API /matching/matches/ response:', res.data.matches);
-      setMatches(res.data.matches || []);
+      const matchesList = res.data.matches || [];
+      setMatches(matchesList);
+      // Update unreadChatUsersCount in context
+      const unreadUsers = matchesList.filter((m: any) => m.unread_count && m.unread_count > 0).length;
+      setUnreadChatUsersCount(unreadUsers);
     } catch (err) {
       setMatches([]);
     } finally {
