@@ -196,7 +196,31 @@ const ChatRoomScreen: React.FC = () => {
           switch (data.type) {
             case 'chat_message':
               console.log('[WebSocket] Adding new message to chat');
-              setMessages(prev => [...prev, data.message]);
+              
+              // Check if this is a response to our optimistic message
+              if (data.temp_id) {
+                // Replace the optimistic message with the real one
+                setMessages(prev => prev.map(msg => 
+                  msg.id === data.temp_id || msg.id === data.message.id
+                    ? data.message // Replace with the real message
+                    : msg
+                ));
+              } else {
+                // Check if this message already exists (to prevent duplicates)
+                setMessages(prev => {
+                  // Check if we already have this message
+                  const messageExists = prev.some(msg => 
+                    msg.id === data.message.id || 
+                    (msg.message === data.message.message && 
+                     msg.sender === data.message.sender &&
+                     Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
+                  );
+                  
+                  // Only add if it doesn't exist
+                  return messageExists ? prev : [...prev, data.message];
+                });
+              }
+              
               // Mark message as delivered if we're the receiver
               if (data.message.receiver === currentUserId) {
                 markMessageAsDelivered(data.message.id);
@@ -324,25 +348,35 @@ const ChatRoomScreen: React.FC = () => {
     setInput('');
     setSending(true);
     
+    // Generate a unique temporary ID for this message to track it
+    const tempMessageId = `temp-${Date.now()}`;
+    
     try {
       // Check if WebSocket is connected and working
       if (ws.current && ws.current.readyState === 1) {
         console.log('[WebSocket] Sending message via WebSocket');
-        // Send via WebSocket for real-time delivery
-        ws.current.send(JSON.stringify({ message: messageText }));
         
-        // Optimistically add message to UI (will be replaced by server response)
+        // Optimistically add message to UI with a temporary ID
         const optimisticMessage = {
-          id: Date.now(), // Temporary ID
+          id: tempMessageId, // Temporary ID to identify this message
           sender: currentUserId,
           receiver: userId,
           message: messageText,
           timestamp: new Date().toISOString(),
           status: 'sent',
           match_id: matchId,
-          is_read: false
+          is_read: false,
+          _isOptimistic: true // Flag to identify optimistic messages
         };
+        
         setMessages(prev => [...prev, optimisticMessage]);
+        
+        // Send via WebSocket for real-time delivery
+        // Include the temp ID so we can match the response
+        ws.current.send(JSON.stringify({ 
+          message: messageText,
+          temp_id: tempMessageId 
+        }));
         
       } else {
         console.log('[WebSocket] WebSocket not available, using REST API fallback');
@@ -382,6 +416,9 @@ const ChatRoomScreen: React.FC = () => {
       Alert.alert('Error', errorMessage);
       // Restore the message text if sending failed
       setInput(messageText);
+      
+      // Remove the optimistic message if there was an error
+      setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
     } finally {
       setSending(false);
     }
@@ -861,4 +898,4 @@ const stylesDark = StyleSheet.create({
   lastSeenText: { color: '#a1a1aa', fontSize: 13, fontStyle: 'italic' },
 });
 
-export default ChatRoomScreen; 
+export default ChatRoomScreen;

@@ -998,7 +998,17 @@ def accept_like(request):
         match.is_unlocked = True
         match.save()
 
-    # Update revealed_users XP data for both users (for full reveal logic)
+    # Optionally, update revealed_users XP data for both users (for full reveal logic)
+    for u, other in [(user, liker), (liker, user)]:
+        xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
+        revealed_users = xp_data.get('revealed_users', [])
+        if other.id not in revealed_users:
+            revealed_users.append(other.id)
+            xp_data['revealed_users'] = revealed_users
+            u.set_xp_data(xp_data)
+            u.save()
+
+    # Optionally, update revealed_users XP data for both users (for full reveal logic)
     for u, other in [(user, liker), (liker, user)]:
         xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
         revealed_users = xp_data.get('revealed_users', [])

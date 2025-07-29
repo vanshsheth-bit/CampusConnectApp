@@ -11,7 +11,8 @@ import XPScreen from "../screens/XPScreen";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from '../context/ThemeContext';
-import { View, StyleSheet, Platform } from 'react-native';
+import { useNotifications } from '../context/NotificationsContext';
+import { View, StyleSheet, Platform, Text } from 'react-native';
 
 const Tab = createBottomTabNavigator();
 
@@ -29,21 +30,53 @@ const CustomTabBarBackground = () => (
 const BottomTabNavigator = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
+  const { unreadCount } = useNotifications();
+  
+  // Custom tab bar icon with badge
+  const renderTabBarIcon = (route: {name: string}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
+    let iconName = "home-outline";
+    if (route.name === "Home") iconName = "home";
+    else if (route.name === "Chat") iconName = "chatbubble-ellipses-outline";
+    else if (route.name === "Profile") iconName = "person-outline";
+    else if (route.name === "WhoLikedYou") iconName = "eye-outline";
+    else if (route.name === "XP") iconName = "star-outline";
+    
+    return (
+      <View style={{ width: 24, height: 24, alignItems: 'center' }}>
+        <Ionicons name={iconName} size={size} color={focused ? '#a21caf' : color} />
+        {route.name === "Chat" && unreadCount > 0 && (
+          <View style={{
+            position: 'absolute',
+            right: -6,
+            top: -5,
+            backgroundColor: '#ef4444',
+            borderRadius: 10,
+            width: unreadCount > 9 ? 20 : 16,
+            height: 16,
+            justifyContent: 'center',
+            alignItems: 'center',
+            borderWidth: 1.5,
+            borderColor: theme === 'dark' ? '#23232b' : '#fff',
+          }}>
+            <Text style={{
+              color: '#fff',
+              fontSize: 10,
+              fontWeight: 'bold',
+            }}>
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </Text>
+          </View>
+        )}
+      </View>
+    );
+  };
+  
   return (
     <Tab.Navigator
       initialRouteName="Home"
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarIcon: ({ color, size, focused }) => {
-          let iconName = "home-outline";
-          if (route.name === "Home") iconName = "home";
-          // else if (route.name === "Matches") iconName = "heart";
-          else if (route.name === "Chat") iconName = "chatbubble-ellipses-outline";
-          else if (route.name === "Profile") iconName = "person-outline";
-          else if (route.name === "WhoLikedYou") iconName = "eye-outline";
-          else if (route.name === "XP") iconName = "star-outline";
-          return <Ionicons name={iconName} size={size} color={focused ? '#a21caf' : color} />;
-        },
+        tabBarIcon: (props) => renderTabBarIcon(route, props),
         tabBarActiveTintColor: '#a21caf',
         tabBarInactiveTintColor: theme === 'dark' ? '#a1a1aa' : '#9ca3af',
         tabBarStyle: [

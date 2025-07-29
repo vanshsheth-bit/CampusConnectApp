@@ -126,7 +126,6 @@ const UserProfileDetailScreen: React.FC = () => {
     setSubmitting(true);
     try {
       await swipeAPI.acceptLike(userId);
-      DeviceEventEmitter.emit('refreshAfterReveal');
       const photo = profile?.profile_photo || profile?.college_id_photo || null;
       navigation.navigate('Chat', { userId, username: profile?.username, photo });
     } catch (error: any) {
@@ -529,4 +528,4 @@ const stylesDark = StyleSheet.create({
   buttonText: { ...styles.buttonText },
 });
 
-export default UserProfileDetailScreen;
+export default UserProfileDetailScreen; 
