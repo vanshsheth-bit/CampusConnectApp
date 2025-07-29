@@ -18,6 +18,8 @@ interface NotificationsContextType {
   addNotification: (notif: Notification) => void;
   unreadChatUsersCount: number;
   setUnreadChatUsersCount: (count: number) => void;
+  unreadLikedByCount: number;
+  setUnreadLikedByCount: (count: number) => void;
 }
 
 const NotificationsContext = createContext<NotificationsContextType | undefined>(undefined);
@@ -26,6 +28,7 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatUsersCount, setUnreadChatUsersCount] = useState(0);
+  const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
 
   const fetchNotifications = async () => {
     try {
@@ -76,7 +79,7 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   }, []);
 
   return (
-    <NotificationsContext.Provider value={{ notifications, unreadCount, fetchNotifications, markAsRead, addNotification, unreadChatUsersCount, setUnreadChatUsersCount }}>
+    <NotificationsContext.Provider value={{ notifications, unreadCount, fetchNotifications, markAsRead, addNotification, unreadChatUsersCount, setUnreadChatUsersCount, unreadLikedByCount, setUnreadLikedByCount }}>
       {children}
     </NotificationsContext.Provider>
   );

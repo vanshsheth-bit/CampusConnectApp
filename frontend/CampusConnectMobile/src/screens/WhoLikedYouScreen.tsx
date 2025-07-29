@@ -1,5 +1,6 @@
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
 import React, { useState, useEffect } from "react";
+import { useNotifications } from '../context/NotificationsContext';
 import {
   View,
   Text,
@@ -46,6 +47,8 @@ const WhoLikedYouScreen: React.FC = () => {
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
+  const { setUnreadLikedByCount } = useNotifications();
+
   useEffect(() => {
     fetchWhoLikedYou();
     fetchBlocked();
@@ -91,6 +94,10 @@ const WhoLikedYouScreen: React.FC = () => {
       
       setSummary(summaryResponse.data);
       setDetails(detailsResponse.data);
+      // Update badge count for hidden likes (unread liked-by)
+      if (summaryResponse.data && typeof summaryResponse.data.hidden_count === 'number') {
+        setUnreadLikedByCount(summaryResponse.data.hidden_count);
+      }
     } catch (error) {
       console.error("Error fetching who liked you:", error);
       Alert.alert("Error", "Failed to load who liked you data.");
