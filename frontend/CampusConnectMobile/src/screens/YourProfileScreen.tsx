@@ -59,7 +59,8 @@ export default function YourProfileScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
-  const [extraPhotos, setExtraPhotos] = useState<string[]>([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string}>>([]);
+  const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
   const [photoData, setPhotoData] = useState<Array<{id: number, image: string}>>([]);
   const [deletedPhotoIds, setDeletedPhotoIds] = useState<number[]>([]);
   const [fullName, setFullName] = useState('');
@@ -106,13 +107,11 @@ export default function YourProfileScreen() {
         extra_photos_count: data.extra_photos?.length,
         extra_photos: data.extra_photos?.map(p => p.image)
       });
-      
       // Show alert with image URLs for debugging
       Alert.alert(
         'Debug Info', 
         `Profile Photo: ${data.profile_photo || 'None'}\nExtra Photos: ${data.extra_photos?.length || 0}`
       );
-      
       setProfile(data);
       setFullName(data.username);
       setBio(data.bio || '');
@@ -124,26 +123,16 @@ export default function YourProfileScreen() {
       setCollege(data.college_name || '');
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
-      
       // Only use server URLs, not local file paths
       const profilePhotoUrl = data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '';
-      console.log('📸 Setting profile photo URL:', profilePhotoUrl);
       setProfilePhoto(profilePhotoUrl);
-      
+      // Set uploadedPhotos from server
       const photos = (data.extra_photos || []).map(photo => ({
         id: photo.id,
         image: photo.image
-      }));
-      setPhotoData(photos);
-      
-      // Only use server URLs for extra photos
-      const validPhotoUrls = photos
-        .map(photo => photo.image)
-        .filter(uri => uri && uri.trim() !== '' && uri.startsWith('http') && !uri.includes('fallback'))
-        .slice(0, 6);
-      
-      console.log('📸 Setting extra photos URLs:', validPhotoUrls);
-      setExtraPhotos(validPhotoUrls);
+      })).filter(photo => photo.image && photo.image.startsWith('http'));
+      setUploadedPhotos(photos.slice(0, 6));
+      setPendingPhotos([]); // Clear pending after fetch
       setDeletedPhotoIds([]);
     } catch (error) {
       console.error('Profile fetch error:', error);
@@ -182,7 +171,7 @@ export default function YourProfileScreen() {
   const pickGalleryPhotos = async () => {
     try {
       if (!(await requestPermission())) return;
-      const remaining = 6 - extraPhotos.length;
+      const remaining = 6 - (uploadedPhotos.length + pendingPhotos.length);
       if (remaining <= 0) {
         Alert.alert('Limit reached', 'You can upload up to 6 photos.');
         return;
@@ -195,7 +184,7 @@ export default function YourProfileScreen() {
       });
       if (!result.canceled && result.assets) {
         const newPhotos = result.assets.map((a) => a.uri);
-        setExtraPhotos([...extraPhotos, ...newPhotos]);
+        setPendingPhotos([...pendingPhotos, ...newPhotos]);
       }
     } catch (error) {
       console.error('Error picking gallery photos:', error);
@@ -204,11 +193,17 @@ export default function YourProfileScreen() {
   };
 
   const removePhoto = (photoUrl: string) => {
-    const photoToRemove = photoData.find(photo => photo.image === photoUrl);
+    // Remove from pendingPhotos if local
+    if (photoUrl.startsWith('file://')) {
+      setPendingPhotos(pendingPhotos.filter(u => u !== photoUrl));
+      return;
+    }
+    // Remove from uploadedPhotos if server
+    const photoToRemove = uploadedPhotos.find(photo => photo.image === photoUrl);
     if (photoToRemove) {
       setDeletedPhotoIds(prev => [...prev, photoToRemove.id]);
+      setUploadedPhotos(uploadedPhotos.filter(photo => photo.image !== photoUrl));
     }
-    setExtraPhotos(extraPhotos.filter((u) => u !== photoUrl));
   };
 
   // Save profile
@@ -238,7 +233,7 @@ export default function YourProfileScreen() {
           type: 'image/jpeg',
         } as any);
       }
-      extraPhotos.forEach((uri) => {
+      pendingPhotos.forEach((uri) => {
         if (uri.startsWith('file://')) {
           form.append('extra_photos', {
             uri,
@@ -253,8 +248,8 @@ export default function YourProfileScreen() {
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      
-      // Always navigate to Swipe screen after successful profile update
+      // After upload, refresh profile state from server
+      await fetchProfile();
       Alert.alert(
         'Profile Updated! 🎉', 
         'Your profile has been saved successfully.',
@@ -455,22 +450,28 @@ export default function YourProfileScreen() {
         <View style={stylesRef.card}>
           <View style={stylesRef.galleryHeaderRow}>
             <Text style={stylesRef.cardTitle}>Photo Gallery</Text>
-            {extraPhotos.length < 6 && (
+            {(uploadedPhotos.length + pendingPhotos.length) < 6 && (
               <TouchableOpacity onPress={pickGalleryPhotos}>
                 <Ionicons name="add-circle" size={24} color="#6366f1" />
               </TouchableOpacity>
             )}
           </View>
           <View style={stylesRef.galleryGrid}>
-            {extraPhotos.map((uri, idx) => (
-              <View key={uri} style={stylesRef.galleryThumbWrap}>
-                <Image source={{ uri: uri.startsWith('http') ? uri : require('../assets/placeholder-profile.png') }} style={stylesRef.galleryThumb} />
-                <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
-                  <Ionicons name="close-circle" size={20} color="#ef4444" />
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
+  {[...uploadedPhotos.map(p => p.image), ...pendingPhotos].map((uri, idx) => (
+    <View key={uri + idx} style={stylesRef.galleryThumbWrap}>
+      {uri.startsWith('file://') ? (
+        <Image source={{ uri }} style={stylesRef.galleryThumb} />
+      ) : uri.startsWith('http') ? (
+        <Image source={{ uri }} style={stylesRef.galleryThumb} />
+      ) : (
+        <Image source={require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
+      )}
+      <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
+        <Ionicons name="close-circle" size={20} color="#ef4444" />
+      </TouchableOpacity>
+    </View>
+  ))}
+</View>
         </View>
 
         {/* Save Button */}
