@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, DeviceEventEmitter, BackHandler } from 'react-native';
+import { DeviceEventEmitter, View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, BackHandler } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { getProfileImageSource } from '../utils/imageUtils';
@@ -36,8 +36,23 @@ const ChatRoomScreen: React.FC = () => {
   // Debug: Track mount/unmount
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
+    // Mark all messages as read when chat is opened (WhatsApp-like)
+    const markAllAsRead = () => {
+      if (ws.current && ws.current.readyState === 1) {
+        ws.current.send(JSON.stringify({ type: 'read' }));
+      } else {
+        // If WebSocket not ready, try after a short delay
+        setTimeout(() => {
+          if (ws.current && ws.current.readyState === 1) {
+            ws.current.send(JSON.stringify({ type: 'read' }));
+          }
+        }, 500);
+      }
+    };
+    markAllAsRead();
     return () => {
       console.log('ChatRoomScreen unmounted');
+      DeviceEventEmitter.emit('refreshAfterRead');
     };
   }, []);
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();

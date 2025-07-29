@@ -58,7 +58,11 @@ const ChatScreen = () => {
     const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => {
       fetchMatches();
     });
-    return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); };
+    // Listen for refresh after reading a chat
+    const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
+      fetchMatches();
+    });
+    return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); };
   }, []);
 
   const fetchMatches = async () => {
