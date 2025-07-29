@@ -267,13 +267,13 @@ const WhoLikedYouScreen: React.FC = () => {
             })}
           </Text>
           {/* Show hint if revealed */}
-          {item.hint_revealed && (
+          {/*{item.hint_revealed && (
             <View style={{ marginTop: 8, backgroundColor: '#eef2ff', borderRadius: 8, padding: 8 }}>
               <Text style={{ color: '#6366f1', fontWeight: 'bold' }}>Hint Unlocked!</Text>
               <Text style={{ color: '#374151' }}>Year: {item.year || 'N/A'}</Text>
               <Text style={{ color: '#374151' }}>Branch: {item.branch || 'N/A'}</Text>
         </View>
-          )}
+          )}*/}
       </View>
       </View>
       <View style={themedStyles.unlockOptions}>
