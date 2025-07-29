@@ -549,27 +549,21 @@ const WhoLikedYouScreen: React.FC = () => {
             <Text style={themedStyles.overlayText}>Initial: {halfInfo.initial || '?'}</Text>
             {halfInfo.blurred_profile_photo ? (
               (() => {
-                const url = getAbsoluteUrl(halfInfo.blurred_profile_photo);
-                console.log('DEBUG loading blurred photo:', {
-                  original: halfInfo.blurred_profile_photo,
-                  absolute: url
-                });
-                return (
+                const imageSource = getProfileImageSource(halfInfo.blurred_profile_photo);
+                return imageSource ? (
                   <Image
-                    source={url ? { uri: url } : require('../assets/placeholder-profile.png')}
+                    source={imageSource}
                     style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12 }}
-                    onError={(error) => {
-                      console.log('Failed to load blurred photo:', {
-                        url,
-                        error: error.nativeEvent
-                      });
+                    onError={() => {
+                      console.log('Failed to load blurred blurred_profile_photo:', halfInfo.blurred_profile_photo);
                     }}
-                    onLoad={() => {
-                      console.log('Successfully loaded blurred photo:', url);
-                    }}
-                    defaultSource={require('../assets/placeholder-profile.png')}
                     resizeMode="cover"
+                    defaultSource={require('../assets/placeholder-profile.png')}
                   />
+                ) : (
+                  <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
+                    <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
+                  </View>
                 );
               })()
             ) : (
