@@ -358,9 +358,25 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   // Mark message as delivered
   const markMessageAsDelivered = async (messageId: number) => {
     try {
-      await api.post('/chat/mark-delivered/', { message_id: messageId });
-    } catch (err) {
-      console.log('Error marking message as delivered:', err);
+      console.log('[markMessageAsDelivered] Called with messageId:', messageId);
+      const payload = { message_id: messageId };
+      console.log('[markMessageAsDelivered] Payload:', payload);
+      const response = await api.post('/chat/mark-delivered/', payload);
+      console.log('[markMessageAsDelivered] Success:', response.data);
+      // Refresh badge counts after marking as delivered
+      if (typeof refreshBadgeCounts === 'function') {
+        await refreshBadgeCounts();
+        console.log('[markMessageAsDelivered] Called refreshBadgeCounts after marking delivered');
+      }
+    } catch (err: any) {
+      if (err.response) {
+        console.error('[markMessageAsDelivered] Error response:', err.response.data);
+        if (err.response.status === 400) {
+          console.warn('[markMessageAsDelivered] 400 Bad Request: Check if backend expects match_id instead of message_id');
+        }
+      } else {
+        console.error('[markMessageAsDelivered] Error:', err);
+      }
     }
   };
 

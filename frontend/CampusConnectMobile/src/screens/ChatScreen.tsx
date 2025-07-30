@@ -1,5 +1,6 @@
 // ChatScreen.tsx
 import React, { useEffect, useState } from "react";
+import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter } from "react-native";
 import api, { fetchBlockedUsers } from "../utils/api";
 import { getProfileImageSource } from '../utils/imageUtils';
@@ -65,6 +66,14 @@ const ChatScreen = () => {
     });
     return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); };
   }, []);
+
+  // Refetch matches when ChatScreen gains focus (to update badges/previews)
+  useFocusEffect(
+    React.useCallback(() => {
+      console.log('[ChatScreen] useFocusEffect: screen focused, refreshing matches');
+      fetchMatches();
+    }, [])
+  );
 
   const fetchMatches = async () => {
     console.log('[ChatScreen] fetchMatches called');
