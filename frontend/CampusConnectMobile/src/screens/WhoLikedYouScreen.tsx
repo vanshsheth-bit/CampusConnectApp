@@ -574,29 +574,36 @@ fetchXPData(); // Refresh XP
           <View style={themedStyles.overlayContent}>
             <Text style={themedStyles.overlayText}>Initial: {halfInfo.initial || '?'}</Text>
             {halfInfo.blurred_profile_photo ? (
-              (() => {
-                const imageSource = getProfileImageSource(halfInfo.blurred_profile_photo);
-                return imageSource ? (
-                  <Image
-                    source={imageSource}
-                    style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12 }}
-                    onError={() => {
-                      console.log('Failed to load blurred blurred_profile_photo:', halfInfo.blurred_profile_photo);
-                    }}
-                    resizeMode="cover"
-                    defaultSource={require('../assets/placeholder-profile.png')}
-                  />
-                ) : (
-                  <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
-                    <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
-                  </View>
-                );
-              })()
-            ) : (
-              <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
-                <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
-              </View>
-            )}
+  (() => {
+    // Always use getAbsoluteUrl and log for debugging
+    const absoluteUrl = getAbsoluteUrl(halfInfo.blurred_profile_photo);
+    console.log('[HalfRevealModal] Rendering blurred_profile_photo:', halfInfo.blurred_profile_photo, 'absoluteUrl:', absoluteUrl);
+    if (absoluteUrl) {
+      return (
+        <Image
+          source={{ uri: absoluteUrl }}
+          style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12 }}
+          onError={(e) => {
+            console.log('[HalfRevealModal] Failed to load blurred_profile_photo:', halfInfo.blurred_profile_photo, 'absoluteUrl:', absoluteUrl, 'error:', e.nativeEvent);
+          }}
+          resizeMode="cover"
+          defaultSource={require('../assets/placeholder-profile.png')}
+        />
+      );
+    } else {
+      console.log('[HalfRevealModal] No valid URL for blurred_profile_photo:', halfInfo.blurred_profile_photo);
+      return (
+        <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
+          <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
+        </View>
+      );
+    }
+  })()
+) : (
+  <View style={{ width: 100, height: 100, borderRadius: 50, marginVertical: 12, backgroundColor: '#f3f4f6', justifyContent: 'center', alignItems: 'center' }}>
+    <Ionicons name="person" size={40} color={theme === 'dark' ? '#444' : '#9ca3af'} />
+  </View>
+)}
             <TouchableOpacity onPress={() => setModalType(null)} style={{ marginTop: 16 }}>
               <Text style={{ color: '#ec4899', fontWeight: 'bold', fontSize: 16 }}>Close</Text>
             </TouchableOpacity>
