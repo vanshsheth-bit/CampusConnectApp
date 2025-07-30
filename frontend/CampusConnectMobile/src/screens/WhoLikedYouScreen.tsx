@@ -51,7 +51,21 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
-  const { setUnreadLikedByCount } = useNotifications();
+  const { setUnreadLikedByCount, refreshBadgeCounts } = useNotifications();
+
+  // Navigation focus listener to always refresh badge counts
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', async () => {
+      try {
+        console.log('[WhoLikedYouScreen] Screen focused, refreshing badge counts');
+        await refreshBadgeCounts();
+        console.log('[WhoLikedYouScreen] Badge counts refreshed on focus');
+      } catch (err) {
+        console.error('[WhoLikedYouScreen] Error refreshing badge counts on focus:', err);
+      }
+    });
+    return unsubscribe;
+  }, [navigation, refreshBadgeCounts]);
 
   useEffect(() => {
     fetchWhoLikedYou();

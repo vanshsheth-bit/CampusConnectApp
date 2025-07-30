@@ -82,6 +82,20 @@ const ChatRoomScreen: React.FC = () => {
   const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
   const [lastSeen, setLastSeen] = useState<string | null>(null); // Placeholder for future
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  // Navigation focus listener to always refresh badge counts
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', async () => {
+      try {
+        console.log('[ChatRoomScreen] Screen focused, refreshing badge counts');
+        await refreshBadgeCounts();
+        console.log('[ChatRoomScreen] Badge counts refreshed on focus');
+      } catch (err) {
+        console.error('[ChatRoomScreen] Error refreshing badge counts on focus:', err);
+      }
+    });
+    return unsubscribe;
+  }, [navigation, refreshBadgeCounts]);
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [hasBlockedMe, setHasBlockedMe] = useState(false);
   const { theme } = useTheme();
