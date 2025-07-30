@@ -53,6 +53,24 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
 
   useEffect(() => {
     fetchNotifications();
+    // On app load: fetch badge counts for WhoLikedYou and Chat
+    const fetchBadgeCounts = async () => {
+      try {
+        // WhoLikedYou badge
+        const { swipeAPI } = await import('../utils/swipe-api');
+        const whoLikedRes = await swipeAPI.getWhoLikedYou();
+        setUnreadLikedByCount(whoLikedRes.data?.hidden_count || 0);
+        // Chat badge
+        const chatRes = await api.get('/matching/matches/');
+        const matchesList = chatRes.data.matches || [];
+        const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
+        setUnreadChatUsersCount(unreadUsers);
+      } catch (err) {
+        setUnreadLikedByCount(0);
+        setUnreadChatUsersCount(0);
+      }
+    };
+    fetchBadgeCounts();
     // WebSocket for real-time notifications
     let ws: WebSocket | null = null;
     (async () => {

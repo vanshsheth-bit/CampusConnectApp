@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { DeviceEventEmitter, View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, BackHandler } from 'react-native';
-import { Video } from 'expo-av';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { getProfileImageSource } from '../utils/imageUtils';
@@ -543,6 +542,8 @@ const ChatRoomScreen: React.FC = () => {
     } else {
       setSearchMatches([]);
       setSearchMatchIndex(-1);
+    }
+  }, [searchQuery, searchMode, messages]);
 
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
@@ -550,10 +551,7 @@ const ChatRoomScreen: React.FC = () => {
     const imageUrl = item.media && item.media_type === 'image'
       ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
       : null;
-    const videoUrl = item.media && item.media_type === 'video'
-      ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
-      : null;
-    const isMediaOnly = (imageUrl && !item.message) || (videoUrl && !item.message);
+    const isMediaOnly = (imageUrl && !item.message) || (item.media && item.media_type === 'video' && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     return (
       <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
@@ -594,30 +592,12 @@ const ChatRoomScreen: React.FC = () => {
               />
             </TouchableOpacity>
           ) : null}
-          {videoUrl ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: videoUrl, type: 'video' })}>
-              <Video
-                source={{ uri: videoUrl }}
-                style={{ width: 180, height: 180, borderRadius: 12, marginBottom: item.message ? 6 : 0, backgroundColor: '#000' }}
-                useNativeControls
-                resizeMode="cover"
-                shouldPlay={false}
-                onError={e => {
-                  console.log('Video load error:', e);
-                  console.log('Failed video URL:', videoUrl);
-                }}
-              />
-              <View style={{ position: 'absolute', top: 0, left: 0, width: 180, height: 180, justifyContent: 'center', alignItems: 'center' }}>
-                <Ionicons name="play-circle" size={48} color="#fff" style={{ opacity: 0.7 }} />
-              </View>
-            </TouchableOpacity>
-          ) : null}
           {item.message ? (
             <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
               {item.message}
             </Text>
           ) : null}
-        </View>
+          </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
           <Text style={{ fontSize: 11, color: '#A1A1AA', marginRight: 2 }}>
             {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
@@ -628,7 +608,9 @@ const ChatRoomScreen: React.FC = () => {
     );
   };
 
-// ... (rest of the code remains the same)
+  // --- UI rendering with Ready.AI structure ---
+  const themeClasses = {
+    bg: theme === 'dark' ? { backgroundColor: '#18181b' } : { backgroundColor: '#f8fafc' },
     header: theme === 'dark' ? { backgroundColor: '#23232b' } : { backgroundColor: '#fff' },
     text: theme === 'dark' ? { color: '#f3f4f6' } : { color: '#1f2937' },
     inputBg: theme === 'dark' ? { backgroundColor: '#23232b' } : { backgroundColor: '#fff' },
