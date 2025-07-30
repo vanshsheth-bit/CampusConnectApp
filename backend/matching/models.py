@@ -1,5 +1,6 @@
 from django.db import models
 from users.models import CustomUser
+from cloudinary_storage.storage import MediaCloudinaryStorage
 
 # Create your models here.
 
@@ -72,7 +73,7 @@ class ChatMessage(models.Model):
     match_id = models.IntegerField()
     is_read = models.BooleanField(default=False)
     status = models.CharField(max_length=12, default='sent', choices=[('sent', 'Sent'), ('delivered', 'Delivered'), ('read', 'Read')])
-    media = models.FileField(upload_to='chat_media/', blank=True, null=True)
+    media = models.FileField(upload_to='chat_media/', storage=MediaCloudinaryStorage(), blank=True, null=True)
     media_type = models.CharField(max_length=10, choices=[('image', 'Image'), ('video', 'Video')], blank=True, null=True)
 
     class Meta:
