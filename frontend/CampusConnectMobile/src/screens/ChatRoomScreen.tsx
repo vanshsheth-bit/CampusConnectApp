@@ -73,6 +73,7 @@ const ChatRoomScreen: React.FC = () => {
   const [photoReview, setPhotoReview] = useState<{ uri: string } | null>(null);
   const [mediaReview, setMediaReview] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
   const [menuVisible, setMenuVisible] = useState(false);
+const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState<number | null>(null);
@@ -625,6 +626,8 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
+  const isSelected = selectedMessageId === item.id;
+  
     const isMe = currentUserId && item.sender === currentUserId;
     
     // Handle media URLs properly
@@ -655,7 +658,14 @@ const ChatRoomScreen: React.FC = () => {
     });
     
     return (
-      <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+      <TouchableOpacity
+        onLongPress={() => {
+          setSelectedMessageId(item.id);
+          setMenuVisible(true);
+        }}
+        activeOpacity={0.95}
+        style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}
+      >
         <View style={[
           !isMediaOnly && {
             backgroundColor: isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6'),
@@ -754,7 +764,7 @@ const ChatRoomScreen: React.FC = () => {
           </Text>
           {isMe && <Tick status={item.status} />}
         </View>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -912,7 +922,30 @@ const ChatRoomScreen: React.FC = () => {
           />
             </>
         )}
-        {isTyping && typingUserId && typingUserId !== currentUserId && (
+        {/* Message menu for delete */}
+      <Menu
+        visible={menuVisible}
+        onDismiss={() => { setMenuVisible(false); setSelectedMessageId(null); }}
+        anchor={{ x: 200, y: 200 }} // Use a static anchor for now; can improve with dynamic position
+      >
+        <Menu.Item
+          onPress={async () => {
+            setMenuVisible(false);
+            if (selectedMessageId == null) return;
+            try {
+              await api.post('/chat/delete/', { message_id: selectedMessageId });
+              setMessages(prev => prev.filter(msg => msg.id !== selectedMessageId));
+              setSelectedMessageId(null);
+            } catch (err) {
+              Alert.alert('Error', 'Failed to delete message.');
+            }
+          }}
+          title="Delete Message"
+          leadingIcon="delete"
+        />
+      </Menu>
+
+{isTyping && typingUserId && typingUserId !== currentUserId && (
           <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
               <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
           </View>

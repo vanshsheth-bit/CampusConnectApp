@@ -152,6 +152,24 @@ class SendMessageView(APIView):
         return Response(serializer.data, status=201)
 
 
+class DeleteMessageView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        message_id = request.data.get('message_id')
+        if not message_id:
+            return Response({'error': 'message_id is required.'}, status=400)
+        try:
+            message = ChatMessage.objects.get(id=message_id)
+        except ChatMessage.DoesNotExist:
+            return Response({'error': 'Message not found.'}, status=404)
+        if message.sender != user:
+            return Response({'error': 'You can only delete your own messages.'}, status=403)
+        message.delete()
+        return Response({'status': 'deleted'}, status=200)
+
 class MarkMessageDeliveredView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
