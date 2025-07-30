@@ -28,8 +28,8 @@ import { useRef } from 'react';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
-const HINT_REVEAL_XP_COST = 3;
-const HALF_REVEAL_XP_COST = 7;
+const HINT_REVEAL_XP_COST = 5;
+const HALF_REVEAL_XP_COST = 20;
 
 const WhoLikedYouScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
@@ -278,10 +278,10 @@ fetchXPData(); // Refresh XP
   const renderHiddenLike = ({ item }: { item: any }) => (
     <View style={themedStyles.hiddenLikeCard}>
   {/* User XP Display */}
-  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, justifyContent: 'flex-end' }}>
+  {/*<View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, justifyContent: 'flex-end' }}>
     <Ionicons name="diamond" size={18} color="#f59e42" style={{ marginRight: 4 }} />
     <Text style={{ color: '#f59e42', fontWeight: 'bold', fontSize: 16 }}>Your XP: {currentXP !== null ? currentXP : '--'}</Text>
-  </View>
+  </View>*/}
       <View style={themedStyles.hiddenLikeContent}>
         <View style={themedStyles.mysteryIconContainer}>
           <Ionicons name="person" size={40} color="#9ca3af" />

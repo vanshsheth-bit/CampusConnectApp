@@ -20,6 +20,8 @@ import { useTheme } from '../context/ThemeContext';
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 const XPScreen = () => {
+  const [refreshing, setRefreshing] = useState(false);
+
   const navigation = useNavigation<XPScreenNavigationProp>();
   const [currentXP, setCurrentXP] = useState<number | null>(null);
   const [showDetails, setShowDetails] = useState(false);
@@ -39,6 +41,12 @@ const XPScreen = () => {
     fetchXPData();
     fetchReferralCode();
   }, []);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([fetchXPData(), fetchReferralCode()]);
+    setRefreshing(false);
+  };
 
   const fetchXPData = async () => {
     setLoading(true);
@@ -385,8 +393,15 @@ const XPScreen = () => {
   return (
     <SafeAreaView style={themedStyles.container}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={theme === 'dark' ? '#18181b' : '#f8f9ff'} />
-      <View style={themedStyles.header}>
+      <View style={[themedStyles.header, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}> 
         <Text style={themedStyles.headerTitle}>XP & Rewards</Text>
+        <TouchableOpacity onPress={handleRefresh} disabled={refreshing} style={{ padding: 4 }}>
+          {refreshing ? (
+            <ActivityIndicator size="small" color={theme === 'dark' ? '#fff' : '#6366f1'} />
+          ) : (
+            <Text style={{ color: theme === 'dark' ? '#6366f1' : '#4f46e5', fontSize: 18, fontWeight: 'bold' }}>⟳</Text>
+          )}
+        </TouchableOpacity>
       </View>
       {loading ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>

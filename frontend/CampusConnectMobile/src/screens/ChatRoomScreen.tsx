@@ -20,6 +20,7 @@ import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, T
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
 import { FlatList } from 'react-native';
+import VideoPlayer from '../components/VideoPlayer';
 
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
@@ -446,6 +447,8 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update sendMediaMessage to upload to backend
   const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
+    console.log('[sendMediaMessage] Sending', type, 'with URI:', uri);
+
     try {
       const form = new FormData();
       form.append('receiver_id', String(userId));
@@ -547,11 +550,19 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
+    // Debug: Log message item for media
+    if (item.media || item.media_type) {
+      console.log('[renderItem] Message index', index, 'media:', item.media, 'media_type:', item.media_type);
+    }
+
     const isMe = currentUserId && item.sender === currentUserId;
     const imageUrl = item.media && item.media_type === 'image'
       ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
       : null;
-    const isMediaOnly = (imageUrl && !item.message) || (item.media && item.media_type === 'video' && !item.message);
+    const videoUrl = item.media && item.media_type === 'video'
+      ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
+      : null;
+    const isMediaOnly = ((imageUrl || videoUrl) && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     return (
       <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
@@ -590,6 +601,27 @@ const ChatRoomScreen: React.FC = () => {
                   console.log('Image loaded successfully:', imageUrl);
                 }}
               />
+            </TouchableOpacity>
+          ) : null}
+          {/* Show fallback if image/video missing but media_type present */}
+          {!imageUrl && item.media_type === 'image' && (
+            <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: '#eee', justifyContent: 'center', alignItems: 'center', marginBottom: item.message ? 6 : 0 }}>
+              <Text style={{ color: '#aaa' }}>Image not available</Text>
+            </View>
+          )}
+          {videoUrl ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: videoUrl, type: 'video' })}>
+              <VideoPlayer uri={videoUrl} paused style={{ width: 180, height: 180, borderRadius: 12, marginBottom: item.message ? 6 : 0 }} />
+            </TouchableOpacity>
+          ) : null}
+          {!videoUrl && item.media_type === 'video' && (
+            <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: '#222', justifyContent: 'center', alignItems: 'center', marginBottom: item.message ? 6 : 0 }}>
+              <Text style={{ color: '#aaa' }}>Video not available</Text>
+            </View>
+          )}
+          {videoUrl ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: videoUrl, type: 'video' })}>
+              <VideoPlayer uri={videoUrl} paused style={{ width: 180, height: 180, borderRadius: 12, marginBottom: item.message ? 6 : 0 }} />
             </TouchableOpacity>
           ) : null}
           {item.message ? (
