@@ -1,6 +1,7 @@
-import React from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { Video, ResizeMode } from 'expo-av';
+import React, { useEffect } from 'react';
+import { View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
+import Ionicons from 'react-native-vector-icons/Ionicons';
 
 interface VideoPlayerProps {
   uri: string;
@@ -11,6 +12,29 @@ interface VideoPlayerProps {
 const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) => {
   const videoRef = React.useRef<Video>(null);
   const [isLoading, setIsLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [playbackStatus, setPlaybackStatus] = React.useState<AVPlaybackStatus | null>(null);
+
+  // Reset loading state when URI changes
+  useEffect(() => {
+    setIsLoading(true);
+    setError(null);
+  }, [uri]);
+
+  const handlePlaybackStatusUpdate = (status: AVPlaybackStatus) => {
+    setPlaybackStatus(status);
+    if (status.isLoaded && !status.isBuffering) {
+      setIsLoading(false);
+    }
+  };
+
+  const handleRetry = () => {
+    setError(null);
+    setIsLoading(true);
+    if (videoRef.current) {
+      videoRef.current.loadAsync({ uri }, {}, false);
+    }
+  };
 
   return (
     <View style={[styles.container, style]}>
@@ -23,11 +47,26 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
         shouldPlay={!paused}
         onLoadStart={() => setIsLoading(true)}
         onLoad={() => setIsLoading(false)}
-        onError={e => console.log('Video error:', e)}
+        onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
+        onError={e => {
+          console.log('Video error:', e);
+          setError('Failed to load video');
+          setIsLoading(false);
+        }}
       />
       {isLoading && (
         <View style={styles.loadingOverlay}>
           <ActivityIndicator color="#6366f1" size="large" />
+          <Text style={styles.loadingText}>Loading video...</Text>
+        </View>
+      )}
+      {error && (
+        <View style={styles.errorOverlay}>
+          <Text style={styles.errorText}>{error}</Text>
+          <TouchableOpacity style={styles.retryButton} onPress={handleRetry}>
+            <Ionicons name="refresh" size={20} color="#fff" />
+            <Text style={styles.retryText}>Retry</Text>
+          </TouchableOpacity>
         </View>
       )}
     </View>
@@ -51,7 +90,40 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
+  },
+  loadingText: {
+    color: '#fff',
+    marginTop: 8,
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    padding: 16,
+  },
+  errorText: {
+    color: '#fff',
+    marginBottom: 12,
+    fontSize: 14,
+    textAlign: 'center',
+  },
+  retryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#6366f1',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  retryText: {
+    color: '#fff',
+    marginLeft: 6,
+    fontSize: 14,
+    fontWeight: '500',
   },
 });
 

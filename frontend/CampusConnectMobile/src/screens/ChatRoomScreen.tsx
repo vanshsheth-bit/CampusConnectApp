@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { DeviceEventEmitter, View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, BackHandler } from 'react-native';
+import { View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, DeviceEventEmitter, BackHandler } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { getProfileImageSource } from '../utils/imageUtils';
@@ -37,23 +37,8 @@ const ChatRoomScreen: React.FC = () => {
   // Debug: Track mount/unmount
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
-    // Mark all messages as read when chat is opened (WhatsApp-like)
-    const markAllAsRead = () => {
-      if (ws.current && ws.current.readyState === 1) {
-        ws.current.send(JSON.stringify({ type: 'read' }));
-      } else {
-        // If WebSocket not ready, try after a short delay
-        setTimeout(() => {
-          if (ws.current && ws.current.readyState === 1) {
-            ws.current.send(JSON.stringify({ type: 'read' }));
-          }
-        }, 500);
-      }
-    };
-    markAllAsRead();
     return () => {
       console.log('ChatRoomScreen unmounted');
-      DeviceEventEmitter.emit('refreshAfterRead');
     };
   }, []);
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
@@ -447,21 +432,110 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update sendMediaMessage to upload to backend
   const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
-    console.log('[sendMediaMessage] Sending', type, 'with URI:', uri);
-
     try {
+      console.log(`Sending ${type} message with URI:`, uri);
+      
+      // Create form data for the media upload
       const form = new FormData();
       form.append('receiver_id', String(userId));
       form.append('media_type', type);
-      // @ts-ignore
-      form.append('media', { uri, name: `media.${type === 'image' ? 'jpg' : 'mp4'}`, type: type === 'image' ? 'image/jpeg' : 'video/mp4' });
-      const res = await api.post('/chat/send/', form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      console.log('Send image response:', res.data); // Debug log
+      
+      // Generate a unique filename with timestamp
+      const timestamp = new Date().getTime();
+      const fileExtension = type === 'image' ? 
+        (uri.endsWith('.png') ? 'png' : 'jpg') : 
+        (uri.endsWith('.mov') ? 'mov' : 'mp4');
+      const mimeType = type === 'image' ? 
+        (uri.endsWith('.png') ? 'image/png' : 'image/jpeg') : 
+        (uri.endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
+      const fileName = `media_${timestamp}_${Math.floor(Math.random() * 1000)}.${fileExtension}`;
+      
+      console.log(`Preparing media upload: ${fileName} (${mimeType})`);
+      
+      // @ts-ignore - FormData typing in React Native
+      form.append('media', {
+        uri,
+        name: fileName,
+        type: mimeType
+      });
+      
+      console.log('Sending form data:', {
+        receiver_id: userId,
+        media_type: type,
+        fileName,
+        mimeType,
+        uri: uri.substring(0, 50) + '...' // Log truncated URI for debugging
+      });
+      
+      // Create a temporary optimistic message
+      const tempMessageId = `temp-${Date.now()}`;
+      const tempMessage = {
+        id: tempMessageId,
+        sender: currentUserId,
+        receiver: userId,
+        message: '',
+        media: uri,
+        media_type: type,
+        timestamp: new Date().toISOString(),
+        status: 'sending',
+        is_optimistic: true
+      };
+      
+      // Add optimistic message
+      setMessages(prev => [...prev, tempMessage]);
+      
+      console.log('Starting media upload to backend...');
+      
+      // Log the API base URL being used
+      console.log('API_BASE_URL:', API_BASE_URL);
+      console.log('Upload endpoint:', '/chat/send/');
+      
+      // Send the request with multipart/form-data content type
+      const res = await api.post('/chat/send/', form, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          'Accept': 'application/json'
+        },
+        timeout: 60000, // Increase timeout for large media files (1 minute)
+        onUploadProgress: (progressEvent) => {
+          const total = progressEvent.total || 0;
+          const percentCompleted = total > 0 ? Math.round((progressEvent.loaded * 100) / total) : 0;
+          console.log(`Upload progress: ${percentCompleted}%`);
+        }
+      });
+      
+      console.log('Media upload response:', res.data);
+      
       if (res.data) {
-        setMessages((prev) => [...prev, res.data]);
+        // Replace the optimistic message with the real one
+        setMessages((prev) => prev.map(msg => 
+          msg.id === tempMessageId ? res.data : msg
+        ));
+        
+        // Emit event to refresh chat list
+        DeviceEventEmitter.emit('refreshAfterSend');
       }
-    } catch (err) {
-      Alert.alert('Error', 'Failed to send media.');
+    } catch (err: any) {
+      console.error('Error sending media message:', err);
+      let errorMessage = 'Failed to send media.';
+      
+      if (err.response) {
+        console.error('Error response:', err.response.data);
+        if (err.response.data && err.response.data.error) {
+          errorMessage = err.response.data.error;
+        }
+      } else if (err.message) {
+        if (err.message.includes('timeout')) {
+          errorMessage = 'Upload timed out. Please try with a smaller file or check your connection.';
+        } else {
+          errorMessage = err.message;
+        }
+      }
+      
+      // Remove any optimistic messages
+      setMessages(prev => prev.filter(msg => !msg.is_optimistic));
+      
+      Alert.alert('Error', errorMessage);
     }
   };
 
@@ -550,20 +624,20 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
-    // Debug: Log message item for media
-    if (item.media || item.media_type) {
-      console.log('[renderItem] Message index', index, 'media:', item.media, 'media_type:', item.media_type);
-    }
-
     const isMe = currentUserId && item.sender === currentUserId;
-    const imageUrl = item.media && item.media_type === 'image'
-      ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
+    // Handle both remote URLs and local file URIs for optimistic messages
+    const mediaUrl = item.media
+      ? (item.media?.startsWith('http') || item.media?.startsWith('file:') || item.is_optimistic 
+          ? item.media 
+          : API_BASE_URL + item.media)
       : null;
-    const videoUrl = item.media && item.media_type === 'video'
-      ? (item.media?.startsWith('http') ? item.media : API_BASE_URL + item.media)
-      : null;
-    const isMediaOnly = ((imageUrl || videoUrl) && !item.message);
+    const isImage = item.media_type === 'image';
+    const isVideo = item.media_type === 'video';
+    const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
+    
+    console.log('Rendering message:', { id: item.id, mediaUrl, mediaType: item.media_type });
+    
     return (
       <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
         <View style={[
@@ -582,10 +656,10 @@ const ChatRoomScreen: React.FC = () => {
             elevation: 1,
           },
         ]}>
-          {imageUrl ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: imageUrl, type: 'image' })}>
+          {mediaUrl && isImage ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
               <Image 
-                source={{ uri: imageUrl }} 
+                source={{ uri: mediaUrl }} 
                 style={{ 
                   width: 180, 
                   height: 180, 
@@ -595,35 +669,49 @@ const ChatRoomScreen: React.FC = () => {
                 resizeMode="cover"
                 onError={(error) => {
                   console.log('Image load error:', error);
-                  console.log('Failed URL:', imageUrl);
+                  console.log('Failed URL:', mediaUrl);
                 }}
                 onLoad={() => {
-                  console.log('Image loaded successfully:', imageUrl);
+                  console.log('Image loaded successfully:', mediaUrl);
                 }}
               />
             </TouchableOpacity>
           ) : null}
-          {/* Show fallback if image/video missing but media_type present */}
-          {!imageUrl && item.media_type === 'image' && (
-            <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: '#eee', justifyContent: 'center', alignItems: 'center', marginBottom: item.message ? 6 : 0 }}>
-              <Text style={{ color: '#aaa' }}>Image not available</Text>
-            </View>
-          )}
-          {videoUrl ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: videoUrl, type: 'video' })}>
-              <VideoPlayer uri={videoUrl} paused style={{ width: 180, height: 180, borderRadius: 12, marginBottom: item.message ? 6 : 0 }} />
+          
+          {mediaUrl && isVideo ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'video' })}>
+              <View style={{ 
+                width: 180, 
+                height: 180, 
+                borderRadius: 12,
+                marginBottom: item.message ? 6 : 0,
+                backgroundColor: '#18181b',
+                justifyContent: 'center',
+                alignItems: 'center',
+                overflow: 'hidden',
+                position: 'relative'
+              }}>
+                <VideoPlayer 
+                  uri={mediaUrl}
+                  style={{ 
+                    width: 180, 
+                    height: 180, 
+                    borderRadius: 12
+                  }}
+                />
+                <View style={{ 
+                  position: 'absolute', 
+                  backgroundColor: 'rgba(0,0,0,0.3)', 
+                  borderRadius: 20, 
+                  padding: 8,
+                  zIndex: 10
+                }}>
+                  <Ionicons name="play" size={24} color="#fff" />
+                </View>
+              </View>
             </TouchableOpacity>
           ) : null}
-          {!videoUrl && item.media_type === 'video' && (
-            <View style={{ width: 180, height: 180, borderRadius: 12, backgroundColor: '#222', justifyContent: 'center', alignItems: 'center', marginBottom: item.message ? 6 : 0 }}>
-              <Text style={{ color: '#aaa' }}>Video not available</Text>
-            </View>
-          )}
-          {videoUrl ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: videoUrl, type: 'video' })}>
-              <VideoPlayer uri={videoUrl} paused style={{ width: 180, height: 180, borderRadius: 12, marginBottom: item.message ? 6 : 0 }} />
-            </TouchableOpacity>
-          ) : null}
+          
           {item.message ? (
             <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
               {item.message}
@@ -829,10 +917,19 @@ const ChatRoomScreen: React.FC = () => {
                 {mediaPreview.type === 'image' ? (
                   <Image source={{ uri: mediaPreview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
                 ) : (
-                  <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }}>
-                    <MaterialCommunityIcons name="play-circle" size={80} color="#fff" />
-                    <Text style={{ color: '#fff', marginTop: 12 }}>Video preview (tap to close)</Text>
-                  </View>
+                  <View style={{ width: '90%', height: '60%', borderRadius: 16, overflow: 'hidden' }}>
+                  <VideoPlayer 
+                    uri={mediaPreview.uri} 
+                    style={{ width: '100%', height: '100%' }} 
+                    paused={false} 
+                  />
+                  {/* Add loading indicator for video */}
+                  <ActivityIndicator 
+                    style={{ position: 'absolute', top: '50%', left: '50%', marginLeft: -20, marginTop: -20 }} 
+                    size="large" 
+                    color="#6366f1" 
+                  />
+                </View>
                 )}
               </View>
             </TouchableWithoutFeedback>
@@ -848,7 +945,7 @@ const ChatRoomScreen: React.FC = () => {
                   const cropped = await ImageManipulator.manipulateAsync(photoReview.uri, [{ crop: { originX: 0, originY: 0, width: 300, height: 300 } }], { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG });
                   setPhotoReview({ uri: cropped.uri });
                 }} style={{ marginRight: 12 }} labelStyle={{ color: '#6C63FF' }}>Crop</Button>
-                <Button mode="outlined" onPress={() => setPhotoReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Retake</Button>
+                <Button mode="outlined" onPress={() => setPhotoReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Cancel</Button>
                 <Button mode="contained" onPress={() => { sendMediaMessage(photoReview.uri, 'image'); setPhotoReview(null); }} labelStyle={{ color: '#fff' }}>Send</Button>
               </View>
             </View>
@@ -860,9 +957,18 @@ const ChatRoomScreen: React.FC = () => {
               {mediaReview.type === 'image' ? (
                 <Image source={{ uri: mediaReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
               ) : (
-                <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#000', justifyContent: 'center', alignItems: 'center' }}>
-                  <MaterialCommunityIcons name="play-circle" size={80} color="#fff" />
-                  <Text style={{ color: '#fff', marginTop: 12 }}>Video preview</Text>
+                <View style={{ width: '90%', height: '60%', borderRadius: 16, overflow: 'hidden' }}>
+                  <VideoPlayer 
+                    uri={mediaReview.uri} 
+                    style={{ width: '100%', height: '100%' }} 
+                    paused={false} 
+                  />
+                  {/* Add loading indicator for video */}
+                  <ActivityIndicator 
+                    style={{ position: 'absolute', top: '50%', left: '50%', marginLeft: -20, marginTop: -20 }} 
+                    size="large" 
+                    color="#6366f1" 
+                  />
                 </View>
               )}
               <View style={{ flexDirection: 'row', marginTop: 24 }}>
@@ -872,7 +978,7 @@ const ChatRoomScreen: React.FC = () => {
                     setMediaReview({ uri: cropped.uri, type: 'image' });
                   }} style={{ marginRight: 12 }} labelStyle={{ color: '#6C63FF' }}>Crop</Button>
                 )}
-                <Button mode="outlined" onPress={() => setMediaReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Retake</Button>
+                <Button mode="outlined" onPress={() => setMediaReview(null)} style={{ marginRight: 12 }} labelStyle={{ color: '#A1A1AA' }}>Cancel</Button>
                 <Button mode="contained" onPress={() => { sendMediaMessage(mediaReview.uri, mediaReview.type); setMediaReview(null); }} labelStyle={{ color: '#fff' }}>Send</Button>
               </View>
             </View>
