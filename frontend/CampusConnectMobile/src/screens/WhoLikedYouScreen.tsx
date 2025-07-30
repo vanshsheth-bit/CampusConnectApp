@@ -28,8 +28,12 @@ import { useRef } from 'react';
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
+const HINT_REVEAL_XP_COST = 3;
+const HALF_REVEAL_XP_COST = 7;
+
 const WhoLikedYouScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
+const [currentXP, setCurrentXP] = useState<number | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [summary, setSummary] = useState<WhoLikedYouResponse | null>(null);
   const [details, setDetails] = useState<WhoLikedYouDetailResponse | null>(null);
@@ -52,6 +56,7 @@ const WhoLikedYouScreen: React.FC = () => {
   useEffect(() => {
     fetchWhoLikedYou();
     fetchBlocked();
+    fetchXPData();
     const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => {
       fetchWhoLikedYou();
       fetchBlocked();
@@ -106,7 +111,20 @@ const WhoLikedYouScreen: React.FC = () => {
     }
   };
 
-  const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment') => {
+  const fetchXPData = async () => {
+  try {
+    const xpRes = await api.get('/users/xp/status/');
+    if (xpRes.data && typeof xpRes.data.xp === 'number') {
+      setCurrentXP(xpRes.data.xp);
+    } else {
+      setCurrentXP(0);
+    }
+  } catch {
+    setCurrentXP(0);
+  }
+};
+
+const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment') => {
     try {
       setRevealing(true);
       const response = await swipeAPI.revealWhoLikedYou(likeId, unlockMethod);
@@ -168,6 +186,7 @@ const WhoLikedYouScreen: React.FC = () => {
         target_user_id: targetUserId,
       });
       Alert.alert('Success', res.data.message || `Revealed info for ${username}`);
+fetchXPData(); // Refresh XP
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.error || 'Failed to spend XP.');
     } finally {
@@ -186,6 +205,7 @@ const WhoLikedYouScreen: React.FC = () => {
       const res = await unlockHint(targetUserId);
       setHintInfo({ year: res.data.year, branch: res.data.branch });
       setModalType('hint');
+      fetchXPData(); // Refresh XP
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.error || 'Failed to reveal hint.');
     } finally {
@@ -211,6 +231,7 @@ const WhoLikedYouScreen: React.FC = () => {
         blurred_profile_photo: blurredPhoto 
       });
       setModalType('half');
+      fetchXPData(); // Refresh XP
     } catch (err: any) {
       console.error('DEBUG half reveal error:', err);
       Alert.alert('Error', err?.response?.data?.error || 'Failed to half reveal.');
@@ -256,6 +277,11 @@ const WhoLikedYouScreen: React.FC = () => {
 
   const renderHiddenLike = ({ item }: { item: any }) => (
     <View style={themedStyles.hiddenLikeCard}>
+  {/* User XP Display */}
+  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, justifyContent: 'flex-end' }}>
+    <Ionicons name="diamond" size={18} color="#f59e42" style={{ marginRight: 4 }} />
+    <Text style={{ color: '#f59e42', fontWeight: 'bold', fontSize: 16 }}>Your XP: {currentXP !== null ? currentXP : '--'}</Text>
+  </View>
       <View style={themedStyles.hiddenLikeContent}>
         <View style={themedStyles.mysteryIconContainer}>
           <Ionicons name="person" size={40} color="#9ca3af" />
@@ -313,21 +339,21 @@ const WhoLikedYouScreen: React.FC = () => {
           onPress={() => handleHintReveal(item.liker, item)}
           disabled={spending}
         >
-          <Text style={themedStyles.spendXPButtonText}>Reveal Hint</Text>
+          <Text style={themedStyles.spendXPButtonText}>Reveal Hint ({HINT_REVEAL_XP_COST} XP)</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[themedStyles.spendXPButton, { backgroundColor: '#f59e42' }]}
           onPress={() => handleHalfReveal(item.liker, item)}
           disabled={spending}
         >
-          <Text style={themedStyles.spendXPButtonText}>Half Reveal</Text>
+          <Text style={themedStyles.spendXPButtonText}>Half Reveal ({HALF_REVEAL_XP_COST} XP)</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={[themedStyles.spendXPButton, { backgroundColor: '#10b981' }]}
           onPress={() => handleRevealSingle(item.id, 'xp')}
           disabled={spending}
         >
-          <Text style={themedStyles.spendXPButtonText}>Full Reveal</Text>
+          <Text style={themedStyles.spendXPButtonText}>Full Reveal ({summary?.xp_cost ?? '--'} XP)</Text>
         </TouchableOpacity>
       </View>
     </View>
