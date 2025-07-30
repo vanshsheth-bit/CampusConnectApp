@@ -57,7 +57,14 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         if obj.media:
             url = obj.media.url
             if request is not None:
-                return request.build_absolute_uri(url)
+                abs_url = request.build_absolute_uri(url)
+                # Force HTTPS for production safety
+                if abs_url.startswith('http://'):
+                    abs_url = abs_url.replace('http://', 'https://', 1)
+                return abs_url
+            # For fallback, force HTTPS if needed
+            if url.startswith('http://'):
+                url = url.replace('http://', 'https://', 1)
             return url
         return None
 
