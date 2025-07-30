@@ -30,8 +30,16 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatUsersCount, setUnreadChatUsersCount] = useState(0);
   const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
+  // Debug: Log all badge state changes
+  useEffect(() => {
+    console.log('[NotificationsContext] unreadChatUsersCount changed:', unreadChatUsersCount);
+  }, [unreadChatUsersCount]);
+  useEffect(() => {
+    console.log('[NotificationsContext] unreadLikedByCount changed:', unreadLikedByCount);
+  }, [unreadLikedByCount]);
 
-  const fetchNotifications = async () => {
+  // Correct function declaration
+const fetchNotifications = async () => {
     try {
       const res = await api.get('/notifications/');
       setNotifications(res.data.notifications || []);
@@ -59,23 +67,45 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       // WhoLikedYou badge
       const { swipeAPI } = await import('../utils/swipe-api');
       const whoLikedRes = await swipeAPI.getWhoLikedYou();
+      console.log('[NotificationsContext] whoLikedRes.data:', whoLikedRes.data);
       const likedByCount = whoLikedRes.data?.hidden_count || 0;
-      setUnreadLikedByCount(likedByCount);
-      console.log(`[NotificationsContext] Updated unreadLikedByCount: ${likedByCount}`);
+      setUnreadLikedByCount((prev) => {
+        if (prev !== likedByCount) {
+          console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> ${likedByCount}`);
+        }
+        return likedByCount;
+      });
       // Chat badge
       const chatRes = await api.get('/matching/matches/');
+      console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
-      setUnreadChatUsersCount(unreadUsers);
-      console.log(`[NotificationsContext] Updated unreadChatUsersCount: ${unreadUsers}`);
+      setUnreadChatUsersCount((prev) => {
+        if (prev !== unreadUsers) {
+          console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
+        }
+        return unreadUsers;
+      });
+      console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
     } catch (err) {
       console.error('[NotificationsContext] Error refreshing badge counts:', err);
-      setUnreadLikedByCount(0);
-      setUnreadChatUsersCount(0);
+      setUnreadLikedByCount((prev) => {
+        if (prev !== 0) {
+          console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> 0 (error)`);
+        }
+        return 0;
+      });
+      setUnreadChatUsersCount((prev) => {
+        if (prev !== 0) {
+          console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> 0 (error)`);
+        }
+        return 0;
+      });
     }
   };
 
-  useEffect(() => {
+  // useEffect must come after function declarations so they are in scope
+  React.useEffect(() => {
     fetchNotifications();
     // Initial badge count fetch
     refreshBadgeCounts();
@@ -98,12 +128,6 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
           try {
             const data = JSON.parse(event.data);
             if (data.message) {
-              addNotification({
-                id: Date.now(),
-                message: data.message,
-                is_read: false,
-                created_at: new Date().toISOString(),
-              });
               // If it's a chat or like notification, refresh badge counts
               if (data.message.toLowerCase().includes('message') || data.message.toLowerCase().includes('chat')) {
                 refreshBadgeCounts();
@@ -124,8 +148,8 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       notifications, 
       unreadCount, 
       fetchNotifications, 
-      markAsRead, 
-      addNotification, 
+      markAsRead,
+      addNotification,
       unreadChatUsersCount, 
       setUnreadChatUsersCount, 
       unreadLikedByCount, 
@@ -141,4 +165,4 @@ export const useNotifications = () => {
   const ctx = useContext(NotificationsContext);
   if (!ctx) throw new Error('useNotifications must be used within NotificationsProvider');
   return ctx;
-}; 
+};

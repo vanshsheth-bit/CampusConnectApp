@@ -34,6 +34,7 @@ const BottomTabNavigator = () => {
 
   // Custom tab bar icon with badge
   const renderTabBarIcon = (route: {name: string}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
+    // Declare variables once only
     let iconName = "home-outline";
     if (route.name === "Home") iconName = "home";
     else if (route.name === "Chat") iconName = "chatbubble-ellipses-outline";
@@ -41,12 +42,14 @@ const BottomTabNavigator = () => {
     else if (route.name === "WhoLikedYou") iconName = "eye-outline";
     else if (route.name === "XP") iconName = "star-outline";
 
-    // Determine badge count based on route
     let badgeCount = 0;
     if (route.name === "Chat") {
       badgeCount = unreadChatUsersCount;
     } else if (route.name === "WhoLikedYou") {
       badgeCount = unreadLikedByCount;
+    }
+    if (route.name === "Chat" || route.name === "WhoLikedYou") {
+      console.log(`[BottomTabNavigator] Rendering badge for ${route.name}: badgeCount=${badgeCount}`);
     }
 
     return (
@@ -138,5 +141,7 @@ const styles = StyleSheet.create({
     opacity: 0.98,
   },
 });
+
+
 
 export default BottomTabNavigator;
