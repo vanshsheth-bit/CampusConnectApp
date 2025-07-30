@@ -34,18 +34,38 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
   return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? '✓✓' : '✓'}</Text>;
 };
 
+import { useNotifications } from '../context/NotificationsContext';
+
 const ChatRoomScreen: React.FC = () => {
-  // Debug: Track mount/unmount
-  useEffect(() => {
-    console.log('ChatRoomScreen mounted');
-    return () => {
-      console.log('ChatRoomScreen unmounted');
-    };
-  }, []);
+  // All hooks and variables declared here only ONCE
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
   const { matchId, userId, username, photo } = route.params;
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
+  const { refreshBadgeCounts } = useNotifications();
+  // ...rest of component logic remains unchanged
+
+
+  useEffect(() => {
+    console.log('ChatRoomScreen mounted');
+    return () => {
+      console.log('ChatRoomScreen unmounted');
+      // On exit, mark all messages as read for this match if there are any unread
+      if (matchId && messages.some(msg => !msg.is_read && msg.receiver === currentUserId)) {
+        (async () => {
+          try {
+            await api.post('/chat/mark-delivered/', { match_id: matchId });
+            await refreshBadgeCounts();
+            console.log('[ChatRoomScreen] Marked all messages as read and refreshed badge counts');
+          } catch (err) {
+            console.error('[ChatRoomScreen] Error marking messages as read on exit:', err);
+          }
+        })();
+      }
+    };
+  }, [matchId, messages, currentUserId]);
+  // (Removed duplicate block of declarations here)
+
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);

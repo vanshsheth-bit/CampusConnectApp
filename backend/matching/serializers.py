@@ -53,20 +53,28 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         fields = ['id', 'sender', 'receiver', 'message', 'timestamp', 'match_id', 'is_read', 'status', 'media', 'media_type']
 
     def get_media(self, obj):
-        request = self.context.get('request')
-        if obj.media:
-            url = obj.media.url
-            if request is not None:
-                abs_url = request.build_absolute_uri(url)
-                # Force HTTPS for production safety
-                if abs_url.startswith('http://'):
-                    abs_url = abs_url.replace('http://', 'https://', 1)
-                return abs_url
-            # For fallback, force HTTPS if needed
-            if url.startswith('http://'):
-                url = url.replace('http://', 'https://', 1)
-            return url
-        return None
+        try:
+            request = self.context.get('request')
+            if obj.media:
+                # Defensive: Cloudinary file may not have .url or may raise
+                url = getattr(obj.media, 'url', None)
+                if not url:
+                    return None
+                if request is not None:
+                    abs_url = request.build_absolute_uri(url)
+                    # Force HTTPS for production safety
+                    if abs_url.startswith('http://'):
+                        abs_url = abs_url.replace('http://', 'https://', 1)
+                    return abs_url
+                # For fallback, force HTTPS if needed
+                if url.startswith('http://'):
+                    url = url.replace('http://', 'https://', 1)
+                return url
+            return None
+        except Exception as e:
+            import logging
+            logging.error(f"[ChatMessageSerializer.get_media] Error: {e}")
+            return None
 
 class WhoLikedYouSerializer(serializers.ModelSerializer):
     liker_username = serializers.CharField(source='liker.username', read_only=True)
