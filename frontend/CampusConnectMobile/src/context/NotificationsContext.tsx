@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import api from '../utils/api';
-import { Platform } from 'react-native';
+import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface Notification {
@@ -20,6 +20,7 @@ interface NotificationsContextType {
   setUnreadChatUsersCount: (count: number) => void;
   unreadLikedByCount: number;
   setUnreadLikedByCount: (count: number) => void;
+  refreshBadgeCounts: () => Promise<void>;
 }
 
 const NotificationsContext = createContext<NotificationsContextType | undefined>(undefined);
@@ -51,26 +52,41 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     setUnreadCount((prev) => prev + 1);
   };
 
+  // Separate function to refresh badge counts
+  const refreshBadgeCounts = async () => {
+    try {
+      console.log('[NotificationsContext] Refreshing badge counts...');
+      // WhoLikedYou badge
+      const { swipeAPI } = await import('../utils/swipe-api');
+      const whoLikedRes = await swipeAPI.getWhoLikedYou();
+      const likedByCount = whoLikedRes.data?.hidden_count || 0;
+      setUnreadLikedByCount(likedByCount);
+      console.log(`[NotificationsContext] Updated unreadLikedByCount: ${likedByCount}`);
+      // Chat badge
+      const chatRes = await api.get('/matching/matches/');
+      const matchesList = chatRes.data.matches || [];
+      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
+      setUnreadChatUsersCount(unreadUsers);
+      console.log(`[NotificationsContext] Updated unreadChatUsersCount: ${unreadUsers}`);
+    } catch (err) {
+      console.error('[NotificationsContext] Error refreshing badge counts:', err);
+      setUnreadLikedByCount(0);
+      setUnreadChatUsersCount(0);
+    }
+  };
+
   useEffect(() => {
     fetchNotifications();
-    // On app load: fetch badge counts for WhoLikedYou and Chat
-    const fetchBadgeCounts = async () => {
-      try {
-        // WhoLikedYou badge
-        const { swipeAPI } = await import('../utils/swipe-api');
-        const whoLikedRes = await swipeAPI.getWhoLikedYou();
-        setUnreadLikedByCount(whoLikedRes.data?.hidden_count || 0);
-        // Chat badge
-        const chatRes = await api.get('/matching/matches/');
-        const matchesList = chatRes.data.matches || [];
-        const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
-        setUnreadChatUsersCount(unreadUsers);
-      } catch (err) {
-        setUnreadLikedByCount(0);
-        setUnreadChatUsersCount(0);
+    // Initial badge count fetch
+    refreshBadgeCounts();
+    // Listen for app state changes to refresh badges when app becomes active
+    const handleAppStateChange = (nextAppState: AppStateStatus) => {
+      if (nextAppState === 'active') {
+        console.log('[NotificationsContext] App became active, refreshing badge counts');
+        refreshBadgeCounts();
       }
     };
-    fetchBadgeCounts();
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
     // WebSocket for real-time notifications
     let ws: WebSocket | null = null;
     (async () => {
@@ -88,16 +104,34 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
                 is_read: false,
                 created_at: new Date().toISOString(),
               });
+              // If it's a chat or like notification, refresh badge counts
+              if (data.message.toLowerCase().includes('message') || data.message.toLowerCase().includes('chat')) {
+                refreshBadgeCounts();
+              }
             }
           } catch {}
         };
       }
     })();
-    return () => { if (ws) ws.close(); };
+    return () => { 
+      if (ws) ws.close(); 
+      subscription?.remove();
+    };
   }, []);
 
   return (
-    <NotificationsContext.Provider value={{ notifications, unreadCount, fetchNotifications, markAsRead, addNotification, unreadChatUsersCount, setUnreadChatUsersCount, unreadLikedByCount, setUnreadLikedByCount }}>
+    <NotificationsContext.Provider value={{ 
+      notifications, 
+      unreadCount, 
+      fetchNotifications, 
+      markAsRead, 
+      addNotification, 
+      unreadChatUsersCount, 
+      setUnreadChatUsersCount, 
+      unreadLikedByCount, 
+      setUnreadLikedByCount,
+      refreshBadgeCounts
+    }}>
       {children}
     </NotificationsContext.Provider>
   );

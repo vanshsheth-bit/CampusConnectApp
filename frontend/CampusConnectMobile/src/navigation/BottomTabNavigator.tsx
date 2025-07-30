@@ -30,8 +30,8 @@ const CustomTabBarBackground = () => (
 const BottomTabNavigator = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const { unreadCount } = useNotifications();
-  
+  const { unreadCount, unreadChatUsersCount, unreadLikedByCount } = useNotifications();
+
   // Custom tab bar icon with badge
   const renderTabBarIcon = (route: {name: string}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
     let iconName = "home-outline";
@@ -40,18 +40,26 @@ const BottomTabNavigator = () => {
     else if (route.name === "Profile") iconName = "person-outline";
     else if (route.name === "WhoLikedYou") iconName = "eye-outline";
     else if (route.name === "XP") iconName = "star-outline";
-    
+
+    // Determine badge count based on route
+    let badgeCount = 0;
+    if (route.name === "Chat") {
+      badgeCount = unreadChatUsersCount;
+    } else if (route.name === "WhoLikedYou") {
+      badgeCount = unreadLikedByCount;
+    }
+
     return (
       <View style={{ width: 24, height: 24, alignItems: 'center' }}>
         <Ionicons name={iconName} size={size} color={focused ? '#a21caf' : color} />
-        {route.name === "Chat" && unreadCount > 0 && (
+        {badgeCount > 0 && (
           <View style={{
             position: 'absolute',
             right: -6,
             top: -5,
             backgroundColor: '#ef4444',
             borderRadius: 10,
-            width: unreadCount > 9 ? 20 : 16,
+            width: badgeCount > 9 ? 20 : 16,
             height: 16,
             justifyContent: 'center',
             alignItems: 'center',
@@ -63,7 +71,7 @@ const BottomTabNavigator = () => {
               fontSize: 10,
               fontWeight: 'bold',
             }}>
-              {unreadCount > 9 ? '9+' : unreadCount}
+              {badgeCount > 9 ? '9+' : badgeCount}
             </Text>
           </View>
         )}
