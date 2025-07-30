@@ -17,8 +17,11 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
 
   // Reset loading state when URI changes
   useEffect(() => {
-    setIsLoading(true);
-    setError(null);
+    if (uri) {
+      console.log('VideoPlayer loading URI:', uri);
+      setIsLoading(true);
+      setError(null);
+    }
   }, [uri]);
 
   const handlePlaybackStatusUpdate = (status: AVPlaybackStatus) => {
@@ -49,7 +52,8 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
         onLoad={() => setIsLoading(false)}
         onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
         onError={e => {
-          console.log('Video error:', e);
+          console.error('Video playback error:', e);
+          console.error('Failed video URI:', uri);
           setError('Failed to load video');
           setIsLoading(false);
         }}

@@ -19,6 +19,7 @@ import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
+import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
 
@@ -625,18 +626,33 @@ const ChatRoomScreen: React.FC = () => {
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
     const isMe = currentUserId && item.sender === currentUserId;
-    // Handle both remote URLs and local file URIs for optimistic messages
-    const mediaUrl = item.media
-      ? (item.media?.startsWith('http') || item.media?.startsWith('file:') || item.is_optimistic 
-          ? item.media 
-          : API_BASE_URL + item.media)
-      : null;
+    
+    // Handle media URLs properly
+    let mediaUrl = null;
+    if (item.media) {
+      // For optimistic messages (local files)
+      if (item.is_optimistic || item.media.startsWith('file:')) {
+        mediaUrl = item.media;
+      } 
+      // For all other cases, use getImageUrl helper which handles both relative and absolute URLs
+      else {
+        mediaUrl = getImageUrl(item.media);
+      }
+    }
+    
     const isImage = item.media_type === 'image';
     const isVideo = item.media_type === 'video';
     const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     
-    console.log('Rendering message:', { id: item.id, mediaUrl, mediaType: item.media_type });
+    console.log('Rendering message:', { 
+      id: item.id, 
+      originalMedia: item.media,
+      processedMediaUrl: mediaUrl, 
+      mediaType: item.media_type,
+      isOptimistic: item.is_optimistic || false,
+      API_BASE_URL
+    });
     
     return (
       <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
@@ -658,23 +674,37 @@ const ChatRoomScreen: React.FC = () => {
         ]}>
           {mediaUrl && isImage ? (
             <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
-              <Image 
-                source={{ uri: mediaUrl }} 
-                style={{ 
-                  width: 180, 
-                  height: 180, 
-                  borderRadius: 12, 
-                  marginBottom: item.message ? 6 : 0
-                }} 
-                resizeMode="cover"
-                onError={(error) => {
-                  console.log('Image load error:', error);
-                  console.log('Failed URL:', mediaUrl);
-                }}
-                onLoad={() => {
-                  console.log('Image loaded successfully:', mediaUrl);
-                }}
-              />
+              <View style={{ 
+                width: 180, 
+                height: 180, 
+                borderRadius: 12,
+                marginBottom: item.message ? 6 : 0,
+                backgroundColor: '#18181b',
+                justifyContent: 'center',
+                alignItems: 'center',
+                overflow: 'hidden',
+                position: 'relative'
+              }}>
+                <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                <Image 
+                  source={{ uri: mediaUrl }} 
+                  style={{ 
+                    width: 180, 
+                    height: 180, 
+                    borderRadius: 12
+                  }} 
+                  resizeMode="cover"
+                  onError={(error) => {
+                    console.log('Image load error:', error.nativeEvent);
+                    console.log('Failed URL:', mediaUrl);
+                    console.log('Original media path:', item.media);
+                    console.log('API_BASE_URL:', API_BASE_URL);
+                  }}
+                  onLoad={() => {
+                    console.log('Image loaded successfully:', mediaUrl);
+                  }}
+                />
+              </View>
             </TouchableOpacity>
           ) : null}
           
@@ -692,13 +722,13 @@ const ChatRoomScreen: React.FC = () => {
                 position: 'relative'
               }}>
                 <VideoPlayer 
-                  uri={mediaUrl}
-                  style={{ 
-                    width: 180, 
-                    height: 180, 
-                    borderRadius: 12
-                  }}
-                />
+                   uri={mediaUrl}
+                   style={{ 
+                     width: 180, 
+                     height: 180, 
+                     borderRadius: 12
+                   }} 
+                 />
                 <View style={{ 
                   position: 'absolute', 
                   backgroundColor: 'rgba(0,0,0,0.3)', 
@@ -915,21 +945,30 @@ const ChatRoomScreen: React.FC = () => {
             <TouchableWithoutFeedback onPress={() => setMediaPreview(null)}>
               <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' }}>
                 {mediaPreview.type === 'image' ? (
-                  <Image source={{ uri: mediaPreview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+                  <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                    <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                    <Image 
+                      source={{ uri: mediaPreview.uri }} 
+                      style={{ width: '100%', height: '100%', borderRadius: 16 }} 
+                      resizeMode="contain" 
+                      onError={(error) => {
+                        console.log('Preview image load error:', error.nativeEvent);
+                        console.log('Failed preview URL:', mediaPreview.uri);
+                      }}
+                      onLoad={() => {
+                        console.log('Preview image loaded successfully:', mediaPreview.uri);
+                      }}
+                    />
+                  </View>
                 ) : (
-                  <View style={{ width: '90%', height: '60%', borderRadius: 16, overflow: 'hidden' }}>
-                  <VideoPlayer 
-                    uri={mediaPreview.uri} 
-                    style={{ width: '100%', height: '100%' }} 
-                    paused={false} 
-                  />
-                  {/* Add loading indicator for video */}
-                  <ActivityIndicator 
-                    style={{ position: 'absolute', top: '50%', left: '50%', marginLeft: -20, marginTop: -20 }} 
-                    size="large" 
-                    color="#6366f1" 
-                  />
-                </View>
+                  <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                    <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                    <VideoPlayer 
+                      uri={mediaPreview.uri} 
+                      style={{ width: '100%', height: '100%' }} 
+                      paused={false} 
+                    />
+                  </View>
                 )}
               </View>
             </TouchableWithoutFeedback>
@@ -938,7 +977,21 @@ const ChatRoomScreen: React.FC = () => {
         {photoReview && (
           <Modal visible transparent animationType="slide">
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
-              <Image source={{ uri: photoReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+              <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                <Image 
+                  source={{ uri: photoReview.uri }} 
+                  style={{ width: '100%', height: '100%', borderRadius: 16 }} 
+                  resizeMode="contain" 
+                  onError={(error) => {
+                    console.log('Photo review image load error:', error.nativeEvent);
+                    console.log('Failed photo review URL:', photoReview.uri);
+                  }}
+                  onLoad={() => {
+                    console.log('Photo review image loaded successfully:', photoReview.uri);
+                  }}
+                />
+              </View>
               <View style={{ flexDirection: 'row', marginTop: 24 }}>
                 <Button mode="outlined" onPress={async () => {
                   // Crop: open crop UI
@@ -955,19 +1008,28 @@ const ChatRoomScreen: React.FC = () => {
           <Modal visible transparent animationType="slide">
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
               {mediaReview.type === 'image' ? (
-                <Image source={{ uri: mediaReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
+                <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                  <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                  <Image 
+                    source={{ uri: mediaReview.uri }} 
+                    style={{ width: '100%', height: '100%', borderRadius: 16 }} 
+                    resizeMode="contain" 
+                    onError={(error) => {
+                      console.log('Media review image load error:', error.nativeEvent);
+                      console.log('Failed media review URL:', mediaReview.uri);
+                    }}
+                    onLoad={() => {
+                      console.log('Media review image loaded successfully:', mediaReview.uri);
+                    }}
+                  />
+                </View>
               ) : (
-                <View style={{ width: '90%', height: '60%', borderRadius: 16, overflow: 'hidden' }}>
+                <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
+                  <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
                   <VideoPlayer 
                     uri={mediaReview.uri} 
                     style={{ width: '100%', height: '100%' }} 
                     paused={false} 
-                  />
-                  {/* Add loading indicator for video */}
-                  <ActivityIndicator 
-                    style={{ position: 'absolute', top: '50%', left: '50%', marginLeft: -20, marginTop: -20 }} 
-                    size="large" 
-                    color="#6366f1" 
                   />
                 </View>
               )}
