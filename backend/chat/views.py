@@ -61,6 +61,8 @@ class SendMessageView(APIView):
 
         print(f"[DEBUG] SendMessageView - Sender: {sender.username}, Receiver ID: {receiver_id}")
         print(f"[DEBUG] Message: {message}, Media: {media}")
+        if media:
+            print(f"[DEBUG] Media file name: {media.name}, size: {media.size}")
 
         if not receiver_id or (not message and not media):
             print("[DEBUG] Missing required fields")
@@ -137,11 +139,15 @@ class SendMessageView(APIView):
                 status='sent'
             )
             print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
+            if chat_message.media:
+                print(f"[DEBUG] Media file saved at: {chat_message.media.path if hasattr(chat_message.media, 'path') else 'N/A'}")
+                print(f"[DEBUG] Media URL: {chat_message.media.url}")
         except Exception as e:
             print(f"[DEBUG] Error creating message: {e}")
             return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
 
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
+        print(f"[DEBUG] Serializer output: {serializer.data}")
         print("[DEBUG] Message sent successfully")
         return Response(serializer.data, status=201)
 
