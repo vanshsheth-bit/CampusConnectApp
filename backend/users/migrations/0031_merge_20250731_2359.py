@@ -6,7 +6,7 @@ from django.db import migrations
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('users', '000X_blurred_profile_photo_cloudinaryfield'),
+        ('users', '0029_convert_to_cloudinary_fields'),
         ('users', '0030_merge_20250728_0001'),
     ]
 

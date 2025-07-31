@@ -60,14 +60,8 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         if not obj.media:
             return None
         try:
-            # Case 1: CloudinaryField with public_id
-            if hasattr(obj.media, 'url') and hasattr(obj.media, 'public_id'):
-                url = obj.media.url
-                if url.startswith('http://'):
-                    url = url.replace('http://', 'https://', 1)
-                return url
-            # Case 2: Direct string URL (legacy or manual assignment)
-            elif isinstance(obj.media, str):
+            # Case 1: Direct string URL (Cloudinary public_id or absolute URL)
+            if isinstance(obj.media, str):
                 url = obj.media
                 # Fix double-URL bug: remove any /media/ prefix from Cloudinary URLs
                 if '/media/https://res.cloudinary.com/' in url:
@@ -84,7 +78,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                         if url.startswith('http://'):
                             url = url.replace('http://', 'https://', 1)
                 return url
-            # Case 3: FileField with .url attribute
+            # Case 2: CloudinaryField or FileField with .url
             elif hasattr(obj.media, 'url'):
                 url = obj.media.url
                 if '/media/https://res.cloudinary.com/' in url:
@@ -98,7 +92,11 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                 if url.startswith('http://'):
                     url = url.replace('http://', 'https://', 1)
                 return url
-            return None
+            # Unexpected type: log error and return None
+            else:
+                import logging
+                logging.error(f"[ChatMessageSerializer.get_media] Unexpected media type: {type(obj.media)} for message {obj.id}")
+                return None
         except Exception as e:
             import logging
             logging.error(f"[ChatMessageSerializer.get_media] Error processing media for message {obj.id}: {e}")
