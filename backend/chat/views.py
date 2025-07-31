@@ -58,20 +58,21 @@ class SendMessageView(APIView):
         message = request.data.get('message', '')
         media = request.FILES.get('media')
         media_type = request.data.get('media_type')
-
-        print(f"[DEBUG] SendMessageView - Sender: {sender.username}, Receiver ID: {receiver_id}")
-        print(f"[DEBUG] Message: {message}, Media: {media}")
-        if media:
-            print(f"[DEBUG] Media file name: {media.name}, size: {media.size}")
-
-        if not receiver_id or (not message and not media):
-            print("[DEBUG] Missing required fields")
-            return Response({'error': 'receiver_id and message or media are required.'}, status=400)
-
         try:
-            receiver = User.objects.get(id=receiver_id)
-            print(f"[DEBUG] Receiver found: {receiver.username}")
-        except User.DoesNotExist:
+            # Validate receiver
+            try:
+                receiver = CustomUser.objects.get(id=receiver_id)
+            except CustomUser.DoesNotExist:
+                return Response({'error': 'Receiver not found'}, status=404)
+            # Check if users are blocked
+            is_blocked_by_me = Block.objects.filter(blocker=sender, blocked=receiver).exists()
+            has_blocked_me = Block.objects.filter(blocker=receiver, blocked=sender).exists()
+            if is_blocked_by_me or has_blocked_me:
+                return Response({
+                    'detail': 'You cannot chat with this user.',
+                    'is_blocked_by_me': is_blocked_by_me,
+                    'has_blocked_me': has_blocked_me
+                }, status=403)
             print("[DEBUG] Receiver not found")
             return Response({'error': 'Receiver not found.'}, status=404)
 

@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { Video, ResizeMode, AVPlaybackStatus } from 'expo-av';
 import Ionicons from 'react-native-vector-icons/Ionicons';
@@ -12,16 +12,16 @@ interface VideoPlayerProps {
 const MAX_RETRIES = 5;
 const RETRY_DELAY_MS = 2000;
 
-const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) => {
-  const videoRef = React.useRef<Video>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [error, setError] = React.useState<string | null>(null);
-  const [playbackStatus, setPlaybackStatus] = React.useState<AVPlaybackStatus | null>(null);
-  const [attempts, setAttempts] = React.useState(0);
-  const retryTimeout = React.useRef<NodeJS.Timeout | null>(null);
+const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = false, style }) => {
+  const videoRef = useRef<Video>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [playbackStatus, setPlaybackStatus] = useState<AVPlaybackStatus | null>(null);
+  const [attempts, setAttempts] = useState(0);
+  const retryTimeout = useRef<NodeJS.Timeout | null>(null);
 
   // Reset loading state and attempts when URI changes
-  React.useEffect(() => {
+  useEffect(() => {
     if (uri) {
       console.log('VideoPlayer loading URI:', uri);
       setIsLoading(true);
