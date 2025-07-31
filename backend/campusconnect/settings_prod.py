@@ -204,16 +204,6 @@ try:
     if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
         print("✅ Using Cloudinary for media storage")
     else:
-        raise ValueError("Cloudinary credentials missing")
-except Exception as e:
-    print(f"❌ Cloudinary connection test failed: {e}")
-    print("⚠️ Falling back to local storage due to Cloudinary authentication error")
-
-# Use Cloudinary for media storage if configured, otherwise use local storage
-if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
-    print("✅ Using Cloudinary for media storage")
-    # Configure Cloudinary
-    try:
         cloudinary.config(
             cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
             api_key=CLOUDINARY_STORAGE.get('API_KEY'),
@@ -230,8 +220,6 @@ if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') an
             'CLOUD_NAME': CLOUDINARY_STORAGE.get('CLOUD_NAME'),
             'API_KEY': CLOUDINARY_STORAGE.get('API_KEY'),
             'API_SECRET': CLOUDINARY_STORAGE.get('API_SECRET'),
-            'API_KEY': CLOUDINARY_API_KEY,
-            'API_SECRET': CLOUDINARY_API_SECRET,
             'STATIC_TAG': 'static',
             'MEDIA_TAG': 'media',
             'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
@@ -244,7 +232,7 @@ if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') an
         # Media URL will be handled by Cloudinary
         MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
         
-        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
+        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
         print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
         
     except Exception as e:
