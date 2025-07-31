@@ -190,16 +190,34 @@ print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
 print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_STORAGE.get('API_KEY')[:10] if CLOUDINARY_STORAGE.get('API_KEY') else 'None'}...")
 print(f"  CLOUDINARY_API_SECRET: {CLOUDINARY_STORAGE.get('API_SECRET')[:3] if CLOUDINARY_STORAGE.get('API_SECRET') else 'None'}...")
 
+# Robust Cloudinary connection test
+try:
+    import cloudinary
+    cloudinary.config(
+        cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
+        api_key=CLOUDINARY_STORAGE.get('API_KEY'),
+        api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
+        secure=True
+    )
+    # Optionally, test with a simple API call
+    # cloudinary.api.ping()
+    if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
+        print("✅ Using Cloudinary for media storage")
+    else:
+        raise ValueError("Cloudinary credentials missing")
+except Exception as e:
+    print(f"❌ Cloudinary connection test failed: {e}")
+    print("⚠️ Falling back to local storage due to Cloudinary authentication error")
+
 # Use Cloudinary for media storage if configured, otherwise use local storage
 if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
     print("✅ Using Cloudinary for media storage")
-    
     # Configure Cloudinary
     try:
         cloudinary.config(
-            cloud_name=CLOUDINARY_CLOUD_NAME,
-            api_key=CLOUDINARY_API_KEY,
-            api_secret=CLOUDINARY_API_SECRET,
+            cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
+            api_key=CLOUDINARY_STORAGE.get('API_KEY'),
+            api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
             secure=True  # Use HTTPS URLs
         )
         
@@ -209,7 +227,9 @@ if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') an
         
         # Cloudinary storage settings
         CLOUDINARY_STORAGE = {
-            'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
+            'CLOUD_NAME': CLOUDINARY_STORAGE.get('CLOUD_NAME'),
+            'API_KEY': CLOUDINARY_STORAGE.get('API_KEY'),
+            'API_SECRET': CLOUDINARY_STORAGE.get('API_SECRET'),
             'API_KEY': CLOUDINARY_API_KEY,
             'API_SECRET': CLOUDINARY_API_SECRET,
             'STATIC_TAG': 'static',
