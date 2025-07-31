@@ -9,6 +9,36 @@ from .settings import *  # Import base settings
 import cloudinary
 import cloudinary.uploader
 import cloudinary.api
+from dotenv import load_dotenv
+load_dotenv()
+
+CLOUDINARY_STORAGE = {
+    'CLOUD_NAME': os.getenv('CLOUDINARY_CLOUD_NAME', ''),
+    'API_KEY': os.getenv('CLOUDINARY_API_KEY', ''),
+    'API_SECRET': os.getenv('CLOUDINARY_API_SECRET', ''),
+    'SECURE': True,
+}
+DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
+
+print("🔍 Cloudinary Debug:")
+print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
+print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_STORAGE.get('API_KEY')[:10] if CLOUDINARY_STORAGE.get('API_KEY') else 'None'}...")
+print(f"  CLOUDINARY_API_SECRET: {CLOUDINARY_STORAGE.get('API_SECRET')[:3] if CLOUDINARY_STORAGE.get('API_SECRET') else 'None'}...")
+
+try:
+    cloudinary.config(
+        cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
+        api_key=CLOUDINARY_STORAGE.get('API_KEY'),
+        api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
+        secure=True
+    )
+    if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
+        print("✅ Using Cloudinary for media storage")
+    else:
+        raise ValueError("Cloudinary credentials missing")
+except Exception as e:
+    print(f"❌ Cloudinary connection test failed: {e}")
+    print("⚠️ Falling back to local storage due to Cloudinary authentication error")
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -235,7 +265,7 @@ try:
         print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
         print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
         
-    except Exception as e:
+except Exception as e:
         print(f"❌ Cloudinary connection test failed: {e}")
         print("⚠️ Falling back to local storage due to Cloudinary authentication error")
         
