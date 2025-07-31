@@ -64,21 +64,30 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             # If media is a Cloudinary public_id (not a full URL)
             if isinstance(obj.media, str) and not obj.media.startswith(('http://', 'https://')):
                 public_id = obj.media
-                # For video, construct the correct Cloudinary video URL
-                if hasattr(obj, 'media_type') and obj.media_type == 'video':
-                    # https://res.cloudinary.com/<cloud_name>/video/upload/<public_id>
+                # Get cloud name from Django settings
+                from django.conf import settings
+                cloud_name = None
+                
+                # Try to get cloud name from CLOUDINARY_STORAGE settings
+                if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE:
+                    cloud_name = settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
+                
+                # Fallback to direct settings attribute
+                if not cloud_name:
+                    cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
+                
+                # Last fallback to environment variable
+                if not cloud_name:
                     import os
-                    from django.conf import settings
-                    cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None) or os.environ.get('CLOUDINARY_CLOUD_NAME')
-                    if cloud_name:
+                    cloud_name = os.environ.get('CLOUDINARY_CLOUD_NAME')
+                
+                if cloud_name:
+                    # For video, construct the correct Cloudinary video URL
+                    if hasattr(obj, 'media_type') and obj.media_type == 'video':
                         url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
                         return url
-                # For image or other resource, fallback to auto/upload
-                else:
-                    import os
-                    from django.conf import settings
-                    cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None) or os.environ.get('CLOUDINARY_CLOUD_NAME')
-                    if cloud_name:
+                    # For image or other resource, fallback to auto/upload
+                    else:
                         url = f"https://res.cloudinary.com/{cloud_name}/auto/upload/{public_id}"
                         return url
             # Case 1: Direct string URL (already absolute)
