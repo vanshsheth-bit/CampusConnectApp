@@ -48,22 +48,23 @@ const ChatRoomScreen: React.FC = () => {
 
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
+    // Mark all messages as read as soon as the chat is opened
+    if (matchId) {
+      (async () => {
+        try {
+          await api.post('/chat/mark-delivered/', { match_id: matchId });
+          await refreshBadgeCounts();
+          console.log('[ChatRoomScreen] Marked all messages as read and refreshed badge counts (on mount)');
+        } catch (err) {
+          console.error('[ChatRoomScreen] Error marking messages as read on mount:', err);
+        }
+      })();
+    }
     return () => {
       console.log('ChatRoomScreen unmounted');
-      // On exit, mark all messages as read for this match if there are any unread
-      if (matchId && messages.some(msg => !msg.is_read && msg.receiver === currentUserId)) {
-        (async () => {
-          try {
-            await api.post('/chat/mark-delivered/', { match_id: matchId });
-            await refreshBadgeCounts();
-            console.log('[ChatRoomScreen] Marked all messages as read and refreshed badge counts');
-          } catch (err) {
-            console.error('[ChatRoomScreen] Error marking messages as read on exit:', err);
-          }
-        })();
-      }
+      // (No need to mark as read again on unmount)
     };
-  }, [matchId, messages, currentUserId]);
+  }, [matchId, refreshBadgeCounts]);
   // (Removed duplicate block of declarations here)
 
   const [input, setInput] = useState('');
