@@ -279,7 +279,7 @@ except Exception as e:
         
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
-    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, CLOUDINARY_API_KEY={bool(CLOUDINARY_API_KEY)}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_API_SECRET)}")
+    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_STORAGE.get('CLOUD_NAME'))}, CLOUDINARY_API_KEY={bool(CLOUDINARY_STORAGE.get('API_KEY'))}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_STORAGE.get('API_SECRET'))}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
     DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
