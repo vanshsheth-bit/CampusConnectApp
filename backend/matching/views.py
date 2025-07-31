@@ -431,6 +431,11 @@ class MatchesListView(APIView):
                 info['last_message_time'] = last_msg.timestamp.isoformat()
                 info['last_message_sender_id'] = last_msg.sender_id
                 info['last_message_status'] = last_msg.status
+                # Add media and media_type for chat preview (if any)
+                from .serializers import ChatMessageSerializer
+                serializer = ChatMessageSerializer(last_msg, context={'request': request})
+                info['media'] = serializer.data.get('media')
+                info['media_type'] = serializer.data.get('media_type')
             else:
                 info['last_message'] = ''
                 info['last_message_time'] = ''
