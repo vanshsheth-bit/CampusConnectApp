@@ -399,7 +399,7 @@ const XPScreen = () => {
           {refreshing ? (
             <ActivityIndicator size="small" color={theme === 'dark' ? '#fff' : '#6366f1'} />
           ) : (
-            <Text style={{ color: theme === 'dark' ? '#6366f1' : '#4f46e5', fontSize: 18, fontWeight: 'bold' }}>⟳</Text>
+            <Text style={{ color: theme === 'dark' ? '#6366f1' : '#4f46e5', fontSize: 38, fontWeight: 'bold' }}>⟳</Text>
           )}
         </TouchableOpacity>
       </View>

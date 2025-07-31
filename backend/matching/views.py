@@ -1066,25 +1066,35 @@ class HalfRevealHintView(APIView):
         from matching.models import WhoLikedYou
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
-        # Return half-revealed information
-        # Build absolute URL for blurred photo
+        # --- Robust blurred photo delivery ---
+        from django.conf import settings
+        import traceback
+        fallback_url = getattr(settings, 'DEFAULT_BLURRED_PHOTO_URL', None) or 'https://res.cloudinary.com/demo/image/upload/v1700000000/blurred_default.jpg'
         blurred_url = None
-        blurred_exists = None  # Always initialize
+        blurred_exists = False
         request = self.request if hasattr(self, 'request') else request
-        if target_user.blurred_profile_photo:
-            try:
-                if hasattr(target_user.blurred_profile_photo, 'url'):
-                    if hasattr(request, 'build_absolute_uri'):
-                        blurred_url = request.build_absolute_uri(target_user.blurred_profile_photo.url)
-                    else:
-                        blurred_url = target_user.blurred_profile_photo.url
-                    # Check file existence for local storage
-                    cloudinary_available = hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE is not None
-                    if not cloudinary_available and hasattr(target_user.blurred_profile_photo, 'path'):
-                        blurred_exists = os.path.exists(target_user.blurred_profile_photo.path)
-            except Exception as e:
-                print(f"Error building absolute URL for blurred photo: {e}")
-        print(f"[HalfReveal DEBUG] User: {target_user.username}, Blurred URL: {blurred_url}, Exists: {blurred_exists}")
+        try:
+            # Always check and (re-)generate blurred photo if missing and profile photo exists
+            if target_user.profile_photo and not target_user.blurred_profile_photo:
+                try:
+                    target_user.save()  # triggers blurred photo generation in CustomUser.save()
+                except Exception as e:
+                    print(f"[HalfReveal PATCH] Error generating blurred photo: {e}")
+                    traceback.print_exc()
+            # Now check if blurred photo exists and get URL
+            if target_user.blurred_profile_photo and hasattr(target_user.blurred_profile_photo, 'url'):
+                if hasattr(request, 'build_absolute_uri'):
+                    blurred_url = request.build_absolute_uri(target_user.blurred_profile_photo.url)
+                else:
+                    blurred_url = target_user.blurred_profile_photo.url
+                blurred_exists = True
+            else:
+                blurred_url = fallback_url
+        except Exception as e:
+            print(f"[HalfReveal PATCH] Exception in blurred photo logic: {e}")
+            traceback.print_exc()
+            blurred_url = fallback_url
+        print(f"[HalfReveal PATCH DEBUG] User: {target_user.username}, Blurred URL: {blurred_url}, Exists: {blurred_exists}")
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,
