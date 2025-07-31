@@ -60,9 +60,15 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                 url = getattr(obj.media, 'url', None)
                 if not url:
                     return None
+                # If url is already absolute (starts with http/https), return as-is
+                if url.startswith('http://') or url.startswith('https://'):
+                    # Force HTTPS for production safety
+                    if url.startswith('http://'):
+                        url = url.replace('http://', 'https://', 1)
+                    return url
+                # Otherwise, use request.build_absolute_uri for relative URLs
                 if request is not None:
                     abs_url = request.build_absolute_uri(url)
-                    # Force HTTPS for production safety
                     if abs_url.startswith('http://'):
                         abs_url = abs_url.replace('http://', 'https://', 1)
                     return abs_url
