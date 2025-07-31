@@ -41,9 +41,14 @@ api.interceptors.request.use(async (config) => {
     config.headers.Authorization = `Token ${token}`;
   }
   
-  // Add content type for POST requests
+  // Only set Content-Type for POST requests if not uploading FormData
   if (config.method === 'post' && !config.headers['Content-Type']) {
-    config.headers['Content-Type'] = 'application/json';
+    // If data is FormData, let Axios set the Content-Type (it will add the correct boundary)
+    if (config.data && typeof config.data === 'object' && config.data instanceof FormData) {
+      // Do not set Content-Type
+    } else {
+      config.headers['Content-Type'] = 'application/json';
+    }
   }
   
   return config;
