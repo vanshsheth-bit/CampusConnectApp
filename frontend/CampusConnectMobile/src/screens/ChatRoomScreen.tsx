@@ -48,23 +48,36 @@ const ChatRoomScreen: React.FC = () => {
 
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
-    // Mark all messages as read as soon as the chat is opened
-    if (matchId) {
-      (async () => {
-        try {
-          await api.post('/chat/mark-delivered/', { match_id: matchId });
-          await refreshBadgeCounts();
-          console.log('[ChatRoomScreen] Marked all messages as read and refreshed badge counts (on mount)');
-        } catch (err) {
-          console.error('[ChatRoomScreen] Error marking messages as read on mount:', err);
+    // Mark all unread messages as delivered as soon as the chat is opened
+    (async () => {
+      try {
+        // Wait for messages and currentUserId to be available
+        if (!messages.length || !currentUserId) return;
+        const unreadMessages = messages.filter(
+          (msg) => !msg.is_read && msg.receiver === currentUserId
+        );
+        console.log('[ChatRoomScreen] Unread messages to mark delivered:', unreadMessages.map(m => m.id));
+        for (const msg of unreadMessages) {
+          try {
+            await api.post('/chat/mark-delivered/', { message_id: msg.id });
+            console.log(`[ChatRoomScreen] Marked message ${msg.id} as delivered`);
+          } catch (err) {
+            console.error(`[ChatRoomScreen] Error marking message ${msg.id} as delivered:`, err);
+          }
         }
-      })();
-    }
+        if (unreadMessages.length > 0) {
+          await refreshBadgeCounts();
+          console.log('[ChatRoomScreen] Called refreshBadgeCounts after marking delivered');
+        }
+      } catch (err) {
+        console.error('[ChatRoomScreen] Error in unread marking logic:', err);
+      }
+    })();
     return () => {
       console.log('ChatRoomScreen unmounted');
       // (No need to mark as read again on unmount)
     };
-  }, [matchId, refreshBadgeCounts]);
+  }, [messages, currentUserId, refreshBadgeCounts]);
   // (Removed duplicate block of declarations here)
 
   const [input, setInput] = useState('');
