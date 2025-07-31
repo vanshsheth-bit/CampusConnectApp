@@ -46,18 +46,17 @@ const ChatRoomScreen: React.FC = () => {
   // ...rest of component logic remains unchanged
 
 
+  // Only run unread marking logic when messages and currentUserId are both loaded
   useEffect(() => {
-    console.log('ChatRoomScreen mounted');
-    // Mark all unread messages as delivered as soon as the chat is opened
+    if (!messages.length || !currentUserId) return;
+    const unreadMessages = messages.filter(
+      (msg) => !msg.is_read && msg.receiver === currentUserId && typeof msg.id === 'number'
+    );
+    if (!unreadMessages.length) return;
     (async () => {
-      try {
-        // Wait for messages and currentUserId to be available
-        if (!messages.length || !currentUserId) return;
-        const unreadMessages = messages.filter(
-          (msg) => !msg.is_read && msg.receiver === currentUserId
-        );
-        console.log('[ChatRoomScreen] Unread messages to mark delivered:', unreadMessages.map(m => m.id));
-        for (const msg of unreadMessages) {
+      console.log('[ChatRoomScreen] Unread messages to mark delivered:', unreadMessages.map(m => m.id));
+      for (const msg of unreadMessages) {
+        if (typeof msg.id === 'number') {
           try {
             await api.post('/chat/mark-delivered/', { message_id: msg.id });
             console.log(`[ChatRoomScreen] Marked message ${msg.id} as delivered`);
@@ -65,18 +64,10 @@ const ChatRoomScreen: React.FC = () => {
             console.error(`[ChatRoomScreen] Error marking message ${msg.id} as delivered:`, err);
           }
         }
-        if (unreadMessages.length > 0) {
-          await refreshBadgeCounts();
-          console.log('[ChatRoomScreen] Called refreshBadgeCounts after marking delivered');
-        }
-      } catch (err) {
-        console.error('[ChatRoomScreen] Error in unread marking logic:', err);
       }
+      await refreshBadgeCounts();
+      console.log('[ChatRoomScreen] Called refreshBadgeCounts after marking delivered');
     })();
-    return () => {
-      console.log('ChatRoomScreen unmounted');
-      // (No need to mark as read again on unmount)
-    };
   }, [messages, currentUserId, refreshBadgeCounts]);
   // (Removed duplicate block of declarations here)
 

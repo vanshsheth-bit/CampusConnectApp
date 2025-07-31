@@ -144,7 +144,26 @@ const ChatScreen = () => {
             {isMine && item.last_message_status && (
               <Tick status={item.last_message_status} />
             )}
-            <Text style={themedStyles.lastMessage} numberOfLines={1}>{item.last_message || 'Say hi!'}</Text>
+            {(() => {
+  if (item.media && item.media_type === 'image') {
+    return (
+      <Text style={themedStyles.lastMessage} numberOfLines={1}>
+        <Text style={{fontSize:16}}>🖼️</Text> Photo
+      </Text>
+    );
+  } else if (item.media && item.media_type === 'video') {
+    return (
+      <Text style={themedStyles.lastMessage} numberOfLines={1}>
+        <Text style={{fontSize:16}}>🎬</Text> Video
+      </Text>
+    );
+  } else {
+    return (
+      <Text style={themedStyles.lastMessage} numberOfLines={1}>{item.last_message || 'Say hi!'}</Text>
+    );
+  }
+})()}
+
           </View>
         </View>
         <View style={themedStyles.rightCol}>
