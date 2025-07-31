@@ -375,11 +375,19 @@ fetchXPData(); // Refresh XP
 
   function getAbsoluteUrl(url: string | null | undefined): string | undefined {
     if (!url) return undefined;
-    if (url.startsWith('http')) return url;
+    // Force HTTPS for any http:// URL
+    if (url.startsWith('http://')) {
+      return url.replace('http://', 'https://');
+    }
+    if (url.startsWith('https://')) {
+      return url;
+    }
     if (url.startsWith('/media/')) {
       const fullUrl = API_BASE_URL + url;
-      console.log('DEBUG getAbsoluteUrl:', { original: url, full: fullUrl, apiBase: API_BASE_URL });
-      return fullUrl;
+      // Ensure HTTPS for API_BASE_URL too
+      const httpsFullUrl = fullUrl.startsWith('http://') ? fullUrl.replace('http://', 'https://') : fullUrl;
+      console.log('DEBUG getAbsoluteUrl:', { original: url, full: httpsFullUrl, apiBase: API_BASE_URL });
+      return httpsFullUrl;
     }
     return url;
   }
