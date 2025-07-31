@@ -9,36 +9,6 @@ from .settings import *  # Import base settings
 import cloudinary
 import cloudinary.uploader
 import cloudinary.api
-from dotenv import load_dotenv
-load_dotenv()
-
-CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.getenv('CLOUDINARY_CLOUD_NAME', ''),
-    'API_KEY': os.getenv('CLOUDINARY_API_KEY', ''),
-    'API_SECRET': os.getenv('CLOUDINARY_API_SECRET', ''),
-    'SECURE': True,
-}
-DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
-
-print("🔍 Cloudinary Debug:")
-print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
-print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_STORAGE.get('API_KEY')[:10] if CLOUDINARY_STORAGE.get('API_KEY') else 'None'}...")
-print(f"  CLOUDINARY_API_SECRET: {CLOUDINARY_STORAGE.get('API_SECRET')[:3] if CLOUDINARY_STORAGE.get('API_SECRET') else 'None'}...")
-
-try:
-    cloudinary.config(
-        cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
-        api_key=CLOUDINARY_STORAGE.get('API_KEY'),
-        api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
-        secure=True
-    )
-    if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
-        print("✅ Using Cloudinary for media storage")
-    else:
-        raise ValueError("Cloudinary credentials missing")
-except Exception as e:
-    print(f"❌ Cloudinary connection test failed: {e}")
-    print("⚠️ Falling back to local storage due to Cloudinary authentication error")
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -162,10 +132,9 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 # Media files - Use Cloudinary for production
 CLOUDINARY_STORAGE = {
-    'CLOUD_NAME': os.getenv('CLOUDINARY_CLOUD_NAME', ''),
-    'API_KEY': os.getenv('CLOUDINARY_API_KEY', ''),
-    'API_SECRET': os.getenv('CLOUDINARY_API_SECRET', ''),
-    'SECURE': True,
+    'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),
+    'API_KEY': os.environ.get('CLOUDINARY_API_KEY'),
+    'API_SECRET': os.environ.get('CLOUDINARY_API_SECRET'),
 }
 DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
 MEDIA_URL = '/media/'  # This will be ignored by Cloudinary, but kept for compatibility
@@ -215,29 +184,26 @@ RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 # Google OAuth settings
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 
-print(f"🔍 Cloudinary Debug:")
-print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
-print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_STORAGE.get('API_KEY')[:10] if CLOUDINARY_STORAGE.get('API_KEY') else 'None'}...")
-print(f"  CLOUDINARY_API_SECRET: {CLOUDINARY_STORAGE.get('API_SECRET')[:3] if CLOUDINARY_STORAGE.get('API_SECRET') else 'None'}...")
+# Cloudinary settings for media storage (FREE cloud storage)
+CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '')
+CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '')
+CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '')
 
-# Robust Cloudinary connection test
-try:
-    import cloudinary
-    cloudinary.config(
-        cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
-        api_key=CLOUDINARY_STORAGE.get('API_KEY'),
-        api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
-        secure=True
-    )
-    # Optionally, test with a simple API call
-    # cloudinary.api.ping()
-    if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
-        print("✅ Using Cloudinary for media storage")
-    else:
+print(f"🔍 Cloudinary Debug:")
+print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_CLOUD_NAME}")
+print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_API_KEY[:10] if CLOUDINARY_API_KEY else 'None'}...")
+print(f"  CLOUDINARY_API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
+
+# Use Cloudinary for media storage if configured, otherwise use local storage
+if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
+    print("✅ Using Cloudinary for media storage")
+    
+    # Configure Cloudinary
+    try:
         cloudinary.config(
-            cloud_name=CLOUDINARY_STORAGE.get('CLOUD_NAME'),
-            api_key=CLOUDINARY_STORAGE.get('API_KEY'),
-            api_secret=CLOUDINARY_STORAGE.get('API_SECRET'),
+            cloud_name=CLOUDINARY_CLOUD_NAME,
+            api_key=CLOUDINARY_API_KEY,
+            api_secret=CLOUDINARY_API_SECRET,
             secure=True  # Use HTTPS URLs
         )
         
@@ -247,9 +213,9 @@ try:
         
         # Cloudinary storage settings
         CLOUDINARY_STORAGE = {
-            'CLOUD_NAME': CLOUDINARY_STORAGE.get('CLOUD_NAME'),
-            'API_KEY': CLOUDINARY_STORAGE.get('API_KEY'),
-            'API_SECRET': CLOUDINARY_STORAGE.get('API_SECRET'),
+            'CLOUD_NAME': CLOUDINARY_CLOUD_NAME,
+            'API_KEY': CLOUDINARY_API_KEY,
+            'API_SECRET': CLOUDINARY_API_SECRET,
             'STATIC_TAG': 'static',
             'MEDIA_TAG': 'media',
             'INVALID_VIDEO_ERROR_MESSAGE': 'Please upload a valid video file.',
@@ -262,10 +228,10 @@ try:
         # Media URL will be handled by Cloudinary
         MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
         
-        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
+        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
         print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
         
-except Exception as e:
+    except Exception as e:
         print(f"❌ Cloudinary connection test failed: {e}")
         print("⚠️ Falling back to local storage due to Cloudinary authentication error")
         
@@ -279,7 +245,7 @@ except Exception as e:
         
 else:
     print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
-    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_STORAGE.get('CLOUD_NAME'))}, CLOUDINARY_API_KEY={bool(CLOUDINARY_STORAGE.get('API_KEY'))}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_STORAGE.get('API_SECRET'))}")
+    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, CLOUDINARY_API_KEY={bool(CLOUDINARY_API_KEY)}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_API_SECRET)}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
     DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
