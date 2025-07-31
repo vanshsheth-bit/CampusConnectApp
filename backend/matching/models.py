@@ -79,6 +79,35 @@ class ChatMessage(models.Model):
     class Meta:
         ordering = ['timestamp']
 
+    def save(self, *args, **kwargs):
+        # Only handle Cloudinary video upload for new video files
+        if self.media and self.media_type == 'video':
+            import cloudinary.uploader
+            from django.core.files.base import ContentFile
+            import os
+            # If already a Cloudinary URL, do not re-upload
+            if isinstance(self.media, str) and self.media.startswith('http'):
+                pass  # Already uploaded
+            else:
+                # Read file content
+                self.media.seek(0)
+                file_data = self.media.read()
+                file_name = os.path.basename(self.media.name)
+                try:
+                    upload_result = cloudinary.uploader.upload(
+                        ContentFile(file_data, name=file_name),
+                        resource_type="video",
+                        folder="chat_media/"
+                    )
+                    self.media = upload_result['secure_url']
+                except Exception as e:
+                    import traceback
+                    print(f"[ERROR] Cloudinary video upload failed: {e}")
+                    print(traceback.format_exc())
+                    raise
+        # For images, use normal FileField/CloudinaryStorage logic (no manual upload)
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.sender} to {self.receiver} at {self.timestamp}: {self.message[:30]}"
 
