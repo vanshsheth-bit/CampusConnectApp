@@ -149,7 +149,6 @@ class SendMessageView(APIView):
             )
             print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
             if chat_message.media:
-                print(f"[DEBUG] Media file saved at: {getattr(chat_message.media, 'path', 'N/A')}")
                 print(f"[DEBUG] Media URL: {chat_message.media.url}")
         except ValidationError as ve:
             print(f"[ERROR] ValidationError during media save: {ve}")
