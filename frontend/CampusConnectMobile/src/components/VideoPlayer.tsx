@@ -54,8 +54,14 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
         onError={e => {
           console.error('Video playback error:', e);
           console.error('Failed video URI:', uri);
-          setError('Failed to load video');
-          setIsLoading(false);
+          // If local file, don't treat as fatal error (optimistic/self-sent)
+          if (uri && uri.startsWith('file:')) {
+            setError(null);
+            setIsLoading(false);
+          } else {
+            setError('Failed to load video');
+            setIsLoading(false);
+          }
         }}
       />
       {isLoading && (
