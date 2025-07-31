@@ -1082,12 +1082,37 @@ class HalfRevealHintView(APIView):
                     print(f"[HalfReveal PATCH] Error generating blurred photo: {e}")
                     traceback.print_exc()
             # Now check if blurred photo exists and get URL
+            import requests, os
+            blurred_url = None
+            blurred_exists = False
             if target_user.blurred_profile_photo and hasattr(target_user.blurred_profile_photo, 'url'):
-                if hasattr(request, 'build_absolute_uri'):
-                    blurred_url = request.build_absolute_uri(target_user.blurred_profile_photo.url)
+                url = target_user.blurred_profile_photo.url
+                # Check existence for Cloudinary (http/https) or local
+                if url.startswith('http'):
+                    try:
+                        resp = requests.head(url, timeout=3)
+                        if resp.status_code == 200:
+                            blurred_exists = True
+                            blurred_url = url
+                        else:
+                            print(f"[HalfReveal PATCH] Cloudinary blurred photo URL not accessible: {url} (status {resp.status_code})")
+                            blurred_url = fallback_url
+                    except Exception as e:
+                        print(f"[HalfReveal PATCH] Exception checking blurred photo Cloudinary URL: {e}")
+                        blurred_url = fallback_url
                 else:
-                    blurred_url = target_user.blurred_profile_photo.url
-                blurred_exists = True
+                    # Local file
+                    from django.conf import settings
+                    file_path = os.path.join(settings.MEDIA_ROOT, url.lstrip('/'))
+                    if os.path.exists(file_path):
+                        blurred_exists = True
+                        if hasattr(request, 'build_absolute_uri'):
+                            blurred_url = request.build_absolute_uri(url)
+                        else:
+                            blurred_url = url
+                    else:
+                        print(f"[HalfReveal PATCH] Local blurred photo not found: {file_path}")
+                        blurred_url = fallback_url
             else:
                 blurred_url = fallback_url
         except Exception as e:

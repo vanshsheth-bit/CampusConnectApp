@@ -56,23 +56,27 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         try:
             request = self.context.get('request')
             if obj.media:
-                # Defensive: Cloudinary file may not have .url or may raise
                 url = getattr(obj.media, 'url', None)
                 if not url:
                     return None
+                # Fix double-URL bug: if url contains '/media/http' or '/media/https', strip the leading '/media/'
+                if url.startswith('/media/http') or url.startswith('/media/https'):
+                    import logging
+                    logging.warning(f"[ChatMessageSerializer.get_media] Stripping double-URL prefix: {url}")
+                    url = url[len('/media/'):]
                 # If url is already absolute (starts with http/https), return as-is
                 if url.startswith('http://') or url.startswith('https://'):
                     # Force HTTPS for production safety
                     if url.startswith('http://'):
                         url = url.replace('http://', 'https://', 1)
                     return url
-                # Otherwise, use request.build_absolute_uri for relative URLs
+                # If url is relative, build absolute URL if possible
                 if request is not None:
                     abs_url = request.build_absolute_uri(url)
                     if abs_url.startswith('http://'):
                         abs_url = abs_url.replace('http://', 'https://', 1)
                     return abs_url
-                # For fallback, force HTTPS if needed
+                # Fallback: just force HTTPS if needed
                 if url.startswith('http://'):
                     url = url.replace('http://', 'https://', 1)
                 return url
