@@ -2,7 +2,10 @@
 import { API_BASE_URL } from './api'; // Adjust import path as needed
 
 export const getImageUrl = (imagePath: string | null | undefined): string | null => {
-  if (!imagePath) return null;
+  if (!imagePath) {
+    return null;
+  }
+
   // If it's already a full URL (starts with http:// or https://), return as-is
   if (imagePath.startsWith('http://') || imagePath.startsWith('https://')) {
     return imagePath;

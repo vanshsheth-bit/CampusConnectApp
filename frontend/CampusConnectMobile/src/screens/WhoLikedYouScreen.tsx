@@ -280,10 +280,12 @@ fetchXPData(); // Refresh XP
       await swipeAPI.declineLike(likeId);
       // Remove the declined user from the local details.likes list
       setDetails((prev) => prev && {
-        ...prev,
-        likes: prev.likes.filter((item: any) => item.id !== likeId)
-      });
-      Alert.alert('Declined', 'User removed from your liked by list.');
+      ...prev,
+      likes: prev.likes.filter((item: any) => item.id !== likeId)
+    });
+    Alert.alert('Declined', 'User removed from your liked by list.');
+    // Update badge count immediately after decline
+    await refreshBadgeCounts();
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.error || 'Failed to decline user.');
     }

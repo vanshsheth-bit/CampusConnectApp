@@ -129,7 +129,15 @@ const fetchNotifications = async () => {
             const data = JSON.parse(event.data);
             if (data.message) {
               // If it's a chat or like notification, refresh badge counts
-              if (data.message.toLowerCase().includes('message') || data.message.toLowerCase().includes('chat')) {
+              const msg = data.message.toLowerCase();
+              // WhatsApp-like: update badge for any chat, message, like, liked, or notification event
+              if (
+                msg.includes('message') ||
+                msg.includes('chat') ||
+                msg.includes('like') ||
+                msg.includes('liked') ||
+                msg.includes('notification')
+              ) {
                 refreshBadgeCounts();
               }
             }
