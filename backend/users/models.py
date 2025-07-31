@@ -109,7 +109,12 @@ class CustomUser(AbstractUser):
     
     # Use conditional field based on Cloudinary availability
     profile_photo = ProfilePhotoField()
-    blurred_profile_photo = models.ImageField(upload_to='profile_photos/', null=True, blank=True)
+    blurred_profile_photo = CloudinaryField(
+        'image',
+        null=True,
+        blank=True,
+        folder='profile_photos/blurred_profile_photos'
+    )
     expo_push_token = models.CharField(max_length=255, blank=True, null=True, help_text="Expo push notification token")
     available_swipes = models.IntegerField(default=0)
     profile_boost_until = models.DateTimeField(null=True, blank=True)
@@ -148,52 +153,60 @@ class CustomUser(AbstractUser):
         if self.college and (not self.college_name or self.college_name != self.college.name):
             self.college_name = self.college.name
         if not self.referral_code:
-            # Ensure uniqueness
             while True:
                 code = get_random_string(10).upper()
                 if not CustomUser.objects.filter(referral_code=code).exists():
                     self.referral_code = code
                     break
-        # Always generate blurred profile photo if profile_photo is set
+        # Generate blurred profile photo if profile_photo exists
         if self.profile_photo and not self.blurred_profile_photo:
-            try:
-                if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
-                    import requests
-                    import cloudinary.uploader
-                    response = requests.get(self.profile_photo.url)
-                    response.raise_for_status()
-                    img = Image.open(BytesIO(response.content))
-                    if img.mode not in ('RGB', 'RGBA'):
-                        img = img.convert('RGB')
-                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    buffer = BytesIO()
-                    blurred_img.save(buffer, format='JPEG')
-                    buffer.seek(0)
-                    # Upload to Cloudinary directly
-                    upload_result = cloudinary.uploader.upload(
-                        buffer,
-                        folder='profile_photos/blurred_profile_photos',
-                        resource_type='image',
-                        overwrite=True,
-                        format='jpg',
-                        public_id=f'blurred_{self.username}_{self.pk}'
-                    )
-                    self.blurred_profile_photo = upload_result['public_id']
-                elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
-                    img = Image.open(self.profile_photo.path)
-                    if img.mode not in ('RGB', 'RGBA'):
-                        img = img.convert('RGB')
-                    blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    buffer = BytesIO()
-                    blurred_img.save(buffer, format='JPEG')
-                    buffer.seek(0)
-                    file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
-                    self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
-            except Exception as e:
-                print(f"Error generating blurred photo: {e}")
-                import traceback
-                traceback.print_exc()
+            self._generate_blurred_photo()
         super().save(*args, **kwargs)
+
+    def _generate_blurred_photo(self):
+        """Generate and upload blurred photo to Cloudinary"""
+        try:
+            if hasattr(self.profile_photo, 'url'):
+                import requests
+                import cloudinary.uploader
+                from PIL import Image, ImageFilter
+                from io import BytesIO
+                # Download the original image
+                response = requests.get(self.profile_photo.url, timeout=30)
+                response.raise_for_status()
+                # Process the image
+                img = Image.open(BytesIO(response.content))
+                if img.mode not in ('RGB', 'RGBA'):
+                    img = img.convert('RGB')
+                blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
+                # Save to buffer
+                buffer = BytesIO()
+                blurred_img.save(buffer, format='JPEG', quality=85)
+                buffer.seek(0)
+                # Upload to Cloudinary with consistent public_id
+                public_id = f'blurred_{self.username}_{self.pk or "temp"}'
+                upload_result = cloudinary.uploader.upload(
+                    buffer,
+                    folder='profile_photos/blurred_profile_photos',
+                    public_id=public_id,
+                    resource_type='image',
+                    overwrite=True,
+                    format='jpg'
+                )
+                # Store the public_id (CloudinaryField handles this automatically)
+                self.blurred_profile_photo = upload_result['public_id']
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error generating blurred photo for user {self.pk}: {e}")
+            # Don't raise - let the save continue
+
+    def get_blurred_photo_url(self):
+        """Get the Cloudinary URL for blurred photo"""
+        if self.blurred_profile_photo:
+            return self.blurred_profile_photo.url
+        return None
+
 
     def update_streak(self):
         """Update daily streak"""

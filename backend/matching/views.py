@@ -1081,26 +1081,30 @@ class HalfRevealHintView(APIView):
         }, status=status.HTTP_200_OK)
 
     def _get_valid_blurred_photo_url(self, target_user):
-        from django.conf import settings
-        import requests
+        """Get valid Cloudinary URL for blurred photo"""
         import logging
         logger = logging.getLogger(__name__)
         try:
             # Generate blurred photo if user has profile photo but no blurred version
             if target_user.profile_photo and not target_user.blurred_profile_photo:
                 target_user.save()  # triggers blurred photo generation
-            # Check if blurred photo exists and is accessible
-            if target_user.blurred_profile_photo and hasattr(target_user.blurred_profile_photo, 'url'):
-                url = target_user.blurred_profile_photo.url
-                if self._is_url_accessible(url):
-                    return url
+                target_user.refresh_from_db()
+            # Get Cloudinary URL if blurred photo exists
+            if target_user.blurred_profile_photo:
+                url = target_user.get_blurred_photo_url()
+                # Validate it's a proper Cloudinary URL
+                if url and url.startswith('http') and 'cloudinary' in url:
+                    if self._is_url_accessible(url):
+                        return url
+                    else:
+                        logger.warning(f"Cloudinary URL not accessible for user {target_user.id}: {url}")
                 else:
-                    logger.warning(f"Blurred photo URL not accessible for user {target_user.id}: {url}")
-            # Check if we have a valid fallback URL configured
+                    logger.warning(f"Invalid blurred photo URL for user {target_user.id}: {url}")
+            # Fallback to default if configured
+            from django.conf import settings
             fallback_url = getattr(settings, 'DEFAULT_BLURRED_PHOTO_URL', None)
             if fallback_url and self._is_url_accessible(fallback_url):
                 return fallback_url
-            # No valid URL found - return None instead of broken URL
             return None
         except Exception as e:
             logger.error(f"Error getting blurred photo URL for user {target_user.id}: {str(e)}")
