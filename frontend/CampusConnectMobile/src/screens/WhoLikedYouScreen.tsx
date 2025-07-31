@@ -374,22 +374,26 @@ fetchXPData(); // Refresh XP
   );
 
   function getAbsoluteUrl(url: string | null | undefined): string | undefined {
+    console.log('[getAbsoluteUrl] input:', url);
     if (!url) return undefined;
-    // Force HTTPS for any http:// URL
-    if (url.startsWith('http://')) {
-      return url.replace('http://', 'https://');
+    let result = url;
+    // Normalize: trim, lowercase protocol
+    if (typeof result === 'string') {
+      result = result.trim();
+      if (result.startsWith('http://')) {
+        result = result.replace(/^http:\/\//i, 'https://');
+      } else if (result.startsWith('https://')) {
+        // already fine
+      } else if (result.startsWith('/media/')) {
+        let fullUrl = API_BASE_URL + result;
+        if (fullUrl.startsWith('http://')) {
+          fullUrl = fullUrl.replace(/^http:\/\//i, 'https://');
+        }
+        result = fullUrl;
+      }
     }
-    if (url.startsWith('https://')) {
-      return url;
-    }
-    if (url.startsWith('/media/')) {
-      const fullUrl = API_BASE_URL + url;
-      // Ensure HTTPS for API_BASE_URL too
-      const httpsFullUrl = fullUrl.startsWith('http://') ? fullUrl.replace('http://', 'https://') : fullUrl;
-      console.log('DEBUG getAbsoluteUrl:', { original: url, full: httpsFullUrl, apiBase: API_BASE_URL });
-      return httpsFullUrl;
-    }
-    return url;
+    console.log('[getAbsoluteUrl] output:', result);
+    return result;
   }
 
   const renderRevealedLike = ({ item }: { item: any }) => {
