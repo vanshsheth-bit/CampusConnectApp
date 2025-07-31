@@ -158,34 +158,29 @@ class CustomUser(AbstractUser):
         if self.profile_photo and not self.blurred_profile_photo:
             try:
                 if CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'url'):
-                    # For CloudinaryField, we need to download the image from URL
                     import requests
+                    import cloudinary.uploader
                     response = requests.get(self.profile_photo.url)
                     response.raise_for_status()
-                    
-                    # Open image from downloaded content
                     img = Image.open(BytesIO(response.content))
-                    # Convert image to RGB mode if it's not already in a compatible mode
                     if img.mode not in ('RGB', 'RGBA'):
                         img = img.convert('RGB')
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
-                    
-                    # Save to a BytesIO object
                     buffer = BytesIO()
                     blurred_img.save(buffer, format='JPEG')
                     buffer.seek(0)
-                    
-                    # Create a ContentFile and save to blurred_profile_photo
-                    file_name = f'blurred_{self.profile_photo.public_id}.jpg' if hasattr(self.profile_photo, 'public_id') else f'blurred_{self.pk}.jpg'
-                    self.blurred_profile_photo.save(
-                        file_name,
-                        ContentFile(buffer.getvalue()),
-                        save=False
+                    # Upload to Cloudinary directly
+                    upload_result = cloudinary.uploader.upload(
+                        buffer,
+                        folder='profile_photos/blurred_profile_photos',
+                        resource_type='image',
+                        overwrite=True,
+                        format='jpg',
+                        public_id=f'blurred_{self.username}_{self.pk}'
                     )
+                    self.blurred_profile_photo = upload_result['public_id']
                 elif not CLOUDINARY_AVAILABLE and hasattr(self.profile_photo, 'path'):
-                    # For regular ImageField
                     img = Image.open(self.profile_photo.path)
-                    # Convert image to RGB mode if it's not already in a compatible mode
                     if img.mode not in ('RGB', 'RGBA'):
                         img = img.convert('RGB')
                     blurred_img = img.filter(ImageFilter.GaussianBlur(radius=20))
