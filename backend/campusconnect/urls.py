@@ -1,10 +1,8 @@
 from django.contrib import admin
 from django.urls import path, include
-from users.views_blurregen import regenerate_blurred_photos_view
 from django.conf import settings
 from django.conf.urls.static import static
 from django.http import FileResponse, Http404
-from django.views.static import serve
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
@@ -75,9 +73,7 @@ def serve_media_file(request, path):
         raise Http404("File not found")
 
 urlpatterns = [
-    path('admin/trigger_blur_regen/', regenerate_blurred_photos_view),
     path('', api_root, name='api_root'),
-    path('admin/', admin.site.urls),
     # Use proper module imports instead of variables
     path('api/users/', include('users.urls')),
     path('api/matching/', include('matching.urls')),

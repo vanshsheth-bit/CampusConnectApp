@@ -1,6 +1,7 @@
 from django.db import models
 from users.models import CustomUser
 from cloudinary_storage.storage import MediaCloudinaryStorage
+import os
 
 # Create your models here.
 
