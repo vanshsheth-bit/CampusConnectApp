@@ -73,39 +73,35 @@ class ChatMessage(models.Model):
     match_id = models.IntegerField()
     is_read = models.BooleanField(default=False)
     status = models.CharField(max_length=12, default='sent', choices=[('sent', 'Sent'), ('delivered', 'Delivered'), ('read', 'Read')])
-    media = models.FileField(upload_to='chat_media/', storage=MediaCloudinaryStorage(), blank=True, null=True)
+    from cloudinary.models import CloudinaryField
+    media = CloudinaryField('media', blank=True, null=True, resource_type='auto')
     media_type = models.CharField(max_length=10, choices=[('image', 'Image'), ('video', 'Video')], blank=True, null=True)
 
     class Meta:
         ordering = ['timestamp']
 
     def save(self, *args, **kwargs):
-        # Only handle Cloudinary video upload for new video files
+        # Handle video uploads to Cloudinary
         if self.media and self.media_type == 'video':
-            import cloudinary.uploader
-            from django.core.files.base import ContentFile
-            import os
-            # If already a Cloudinary URL, do not re-upload
-            if isinstance(self.media, str) and self.media.startswith('http'):
-                pass  # Already uploaded
-            else:
-                # Read file content
-                self.media.seek(0)
-                file_data = self.media.read()
-                file_name = os.path.basename(self.media.name)
+            if hasattr(self.media, 'read') and hasattr(self.media, 'seek'):
                 try:
+                    self.media.seek(0)
+                    file_data = self.media.read()
+                    file_name = os.path.basename(self.media.name)
+                    import cloudinary.uploader
+                    from django.core.files.base import ContentFile
                     upload_result = cloudinary.uploader.upload(
                         ContentFile(file_data, name=file_name),
                         resource_type="video",
                         folder="chat_media/"
                     )
-                    self.media = upload_result['secure_url']
+                    # Store the public_id, not the full URL. CloudinaryField will handle URL generation.
+                    self.media = upload_result['public_id']
                 except Exception as e:
                     import traceback
                     print(f"[ERROR] Cloudinary video upload failed: {e}")
                     print(traceback.format_exc())
                     raise
-        # For images, use normal FileField/CloudinaryStorage logic (no manual upload)
         super().save(*args, **kwargs)
 
     def __str__(self):

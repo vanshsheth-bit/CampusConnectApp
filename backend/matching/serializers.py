@@ -53,37 +53,55 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         fields = ['id', 'sender', 'receiver', 'message', 'timestamp', 'match_id', 'is_read', 'status', 'media', 'media_type']
 
     def get_media(self, obj):
+        """
+        Return clean Cloudinary URL for media field.
+        Handles CloudinaryField, legacy string URLs, and FileField double-URL issues.
+        """
+        if not obj.media:
+            return None
         try:
-            request = self.context.get('request')
-            if obj.media:
-                url = getattr(obj.media, 'url', None)
-                if not url:
-                    return None
-                # Fix double-URL bug: if url contains '/media/http' or '/media/https', strip the leading '/media/'
-                if url.startswith('/media/http') or url.startswith('/media/https'):
-                    import logging
-                    logging.warning(f"[ChatMessageSerializer.get_media] Stripping double-URL prefix: {url}")
-                    url = url[len('/media/'):]
-                # If url is already absolute (starts with http/https), return as-is
-                if url.startswith('http://') or url.startswith('https://'):
-                    # Force HTTPS for production safety
-                    if url.startswith('http://'):
-                        url = url.replace('http://', 'https://', 1)
-                    return url
-                # If url is relative, build absolute URL if possible
-                if request is not None:
-                    abs_url = request.build_absolute_uri(url)
-                    if abs_url.startswith('http://'):
-                        abs_url = abs_url.replace('http://', 'https://', 1)
-                    return abs_url
-                # Fallback: just force HTTPS if needed
+            # Case 1: CloudinaryField with public_id
+            if hasattr(obj.media, 'url') and hasattr(obj.media, 'public_id'):
+                url = obj.media.url
+                if url.startswith('http://'):
+                    url = url.replace('http://', 'https://', 1)
+                return url
+            # Case 2: Direct string URL (legacy or manual assignment)
+            elif isinstance(obj.media, str):
+                url = obj.media
+                # Fix double-URL bug: remove any /media/ prefix from Cloudinary URLs
+                if '/media/https://res.cloudinary.com/' in url:
+                    url = url.split('/media/')[-1]
+                elif url.startswith('/media/') and ('cloudinary.com' in url):
+                    url = url[7:]
+                if 'cloudinary.com' in url and url.startswith('http://'):
+                    url = url.replace('http://', 'https://', 1)
+                # If it's not already absolute, make it absolute
+                if not url.startswith(('http://', 'https://')):
+                    request = self.context.get('request')
+                    if request:
+                        url = request.build_absolute_uri(url)
+                        if url.startswith('http://'):
+                            url = url.replace('http://', 'https://', 1)
+                return url
+            # Case 3: FileField with .url attribute
+            elif hasattr(obj.media, 'url'):
+                url = obj.media.url
+                if '/media/https://res.cloudinary.com/' in url:
+                    url = url.split('/media/')[-1]
+                elif url.startswith('/media/') and ('cloudinary.com' in url):
+                    url = url[7:]
+                if not url.startswith(('http://', 'https://')):
+                    request = self.context.get('request')
+                    if request:
+                        url = request.build_absolute_uri(url)
                 if url.startswith('http://'):
                     url = url.replace('http://', 'https://', 1)
                 return url
             return None
         except Exception as e:
             import logging
-            logging.error(f"[ChatMessageSerializer.get_media] Error: {e}")
+            logging.error(f"[ChatMessageSerializer.get_media] Error processing media for message {obj.id}: {e}")
             return None
 
 class WhoLikedYouSerializer(serializers.ModelSerializer):
