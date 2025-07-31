@@ -128,6 +128,15 @@ class SendMessageView(APIView):
             return Response({'error': 'Invalid receiver ID format.'}, status=400)
 
         # Create the message
+        import mimetypes
+        from django.core.exceptions import ValidationError
+        import traceback
+
+        # Log file info before saving
+        if media:
+            guessed_type, _ = mimetypes.guess_type(media.name)
+            print(f"[MEDIA DEBUG] Filename: {media.name}, Size: {getattr(media, 'size', 'N/A')}, Content-Type: {getattr(media, 'content_type', 'N/A')}, Guessed-Type: {guessed_type}")
+
         try:
             chat_message = ChatMessage.objects.create(
                 sender=sender,
@@ -140,11 +149,28 @@ class SendMessageView(APIView):
             )
             print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
             if chat_message.media:
-                print(f"[DEBUG] Media file saved at: {chat_message.media.path if hasattr(chat_message.media, 'path') else 'N/A'}")
+                print(f"[DEBUG] Media file saved at: {getattr(chat_message.media, 'path', 'N/A')}")
                 print(f"[DEBUG] Media URL: {chat_message.media.url}")
+        except ValidationError as ve:
+            print(f"[ERROR] ValidationError during media save: {ve}")
+            print(traceback.format_exc())
+            return Response({'error': f'Invalid media file: {str(ve)}'}, status=400)
         except Exception as e:
-            print(f"[DEBUG] Error creating message: {e}")
-            return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
+            import cloudinary
+            import cloudinary.uploader
+            # Try to distinguish Cloudinary errors
+            if 'cloudinary' in str(type(e)).lower() or isinstance(e, (cloudinary.exceptions.Error,)):
+                print(f"[ERROR] Cloudinary error during media save: {e}")
+                print(traceback.format_exc())
+                return Response({'error': 'Cloud storage error: ' + str(e)}, status=500)
+            elif 'cannot identify image file' in str(e).lower() or 'PIL' in str(type(e)):
+                print(f"[ERROR] Pillow error during media save: {e}")
+                print(traceback.format_exc())
+                return Response({'error': 'Invalid image file or unsupported media type.'}, status=400)
+            else:
+                print(f"[DEBUG] Error creating message: {e}")
+                print(traceback.format_exc())
+                return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
 
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
         print(f"[DEBUG] Serializer output: {serializer.data}")
