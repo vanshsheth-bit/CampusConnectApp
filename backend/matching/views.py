@@ -1051,75 +1051,26 @@ class HalfRevealHintView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        from django.conf import settings
+        import logging
+        logger = logging.getLogger(__name__)
         user = request.user
         target_user_id = request.data.get('target_user_id')
-        
+
         if not target_user_id:
             return Response({'error': 'target_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        
+
         try:
             target_user = CustomUser.objects.get(id=target_user_id)
         except CustomUser.DoesNotExist:
             return Response({'error': 'Target user does not exist.'}, status=status.HTTP_404_NOT_FOUND)
-        
-        # Allow half reveal if the target user has liked the current user
+
         from matching.models import WhoLikedYou
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
-        # --- Robust blurred photo delivery ---
-        from django.conf import settings
-        import traceback
-        fallback_url = getattr(settings, 'DEFAULT_BLURRED_PHOTO_URL', None) or 'https://res.cloudinary.com/demo/image/upload/v1700000000/blurred_default.jpg'
-        blurred_url = None
-        blurred_exists = False
-        request = self.request if hasattr(self, 'request') else request
-        try:
-            # Always check and (re-)generate blurred photo if missing and profile photo exists
-            if target_user.profile_photo and not target_user.blurred_profile_photo:
-                try:
-                    target_user.save()  # triggers blurred photo generation in CustomUser.save()
-                except Exception as e:
-                    print(f"[HalfReveal PATCH] Error generating blurred photo: {e}")
-                    traceback.print_exc()
-            # Now check if blurred photo exists and get URL
-            import requests, os
-            blurred_url = None
-            blurred_exists = False
-            if target_user.blurred_profile_photo and hasattr(target_user.blurred_profile_photo, 'url'):
-                url = target_user.blurred_profile_photo.url
-                # Check existence for Cloudinary (http/https) or local
-                if url.startswith('http'):
-                    try:
-                        resp = requests.head(url, timeout=3)
-                        if resp.status_code == 200:
-                            blurred_exists = True
-                            blurred_url = url
-                        else:
-                            print(f"[HalfReveal PATCH] Cloudinary blurred photo URL not accessible: {url} (status {resp.status_code})")
-                            blurred_url = fallback_url
-                    except Exception as e:
-                        print(f"[HalfReveal PATCH] Exception checking blurred photo Cloudinary URL: {e}")
-                        blurred_url = fallback_url
-                else:
-                    # Local file
-                    from django.conf import settings
-                    file_path = os.path.join(settings.MEDIA_ROOT, url.lstrip('/'))
-                    if os.path.exists(file_path):
-                        blurred_exists = True
-                        if hasattr(request, 'build_absolute_uri'):
-                            blurred_url = request.build_absolute_uri(url)
-                        else:
-                            blurred_url = url
-                    else:
-                        print(f"[HalfReveal PATCH] Local blurred photo not found: {file_path}")
-                        blurred_url = fallback_url
-            else:
-                blurred_url = fallback_url
-        except Exception as e:
-            print(f"[HalfReveal PATCH] Exception in blurred photo logic: {e}")
-            traceback.print_exc()
-            blurred_url = fallback_url
-        print(f"[HalfReveal PATCH DEBUG] User: {target_user.username}, Blurred URL: {blurred_url}, Exists: {blurred_exists}")
+
+        blurred_url = self._get_valid_blurred_photo_url(target_user)
+
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,
@@ -1128,6 +1079,44 @@ class HalfRevealHintView(APIView):
             'college_name': target_user.college_name,
             'intent': target_user.intent,
         }, status=status.HTTP_200_OK)
+
+    def _get_valid_blurred_photo_url(self, target_user):
+        from django.conf import settings
+        import requests
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            # Generate blurred photo if user has profile photo but no blurred version
+            if target_user.profile_photo and not target_user.blurred_profile_photo:
+                target_user.save()  # triggers blurred photo generation
+            # Check if blurred photo exists and is accessible
+            if target_user.blurred_profile_photo and hasattr(target_user.blurred_profile_photo, 'url'):
+                url = target_user.blurred_profile_photo.url
+                if self._is_url_accessible(url):
+                    return url
+                else:
+                    logger.warning(f"Blurred photo URL not accessible for user {target_user.id}: {url}")
+            # Check if we have a valid fallback URL configured
+            fallback_url = getattr(settings, 'DEFAULT_BLURRED_PHOTO_URL', None)
+            if fallback_url and self._is_url_accessible(fallback_url):
+                return fallback_url
+            # No valid URL found - return None instead of broken URL
+            return None
+        except Exception as e:
+            logger.error(f"Error getting blurred photo URL for user {target_user.id}: {str(e)}")
+            return None
+
+    def _is_url_accessible(self, url):
+        import requests
+        import logging
+        logger = logging.getLogger(__name__)
+        try:
+            response = requests.head(url, timeout=3)
+            return response.status_code == 200
+        except Exception as e:
+            logger.warning(f"URL accessibility check failed for {url}: {str(e)}")
+            return False
+
 
 class GenerateFakeProfilesView(APIView):
     authentication_classes = [TokenAuthentication]
