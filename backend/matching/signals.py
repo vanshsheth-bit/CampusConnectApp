@@ -8,7 +8,7 @@ from channels.layers import get_channel_layer
 from django.utils import timezone
 
 # Helper: Send WebSocket badge update
- def send_ws_badge_update(user_id, message):
+def send_ws_badge_update(user_id, message):
     channel_layer = get_channel_layer()
     async_to_sync(channel_layer.group_send)(
         f'user_{user_id}',
