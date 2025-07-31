@@ -186,12 +186,12 @@ RAZORPAY_API_SECRET = os.environ.get('RAZORPAY_API_SECRET', '')
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '')
 
 print(f"🔍 Cloudinary Debug:")
-print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_CLOUD_NAME}")
-print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_API_KEY[:10] if CLOUDINARY_API_KEY else 'None'}...")
-print(f"  CLOUDINARY_API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
+print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_STORAGE.get('CLOUD_NAME')}")
+print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_STORAGE.get('API_KEY')[:10] if CLOUDINARY_STORAGE.get('API_KEY') else 'None'}...")
+print(f"  CLOUDINARY_API_SECRET: {CLOUDINARY_STORAGE.get('API_SECRET')[:3] if CLOUDINARY_STORAGE.get('API_SECRET') else 'None'}...")
 
 # Use Cloudinary for media storage if configured, otherwise use local storage
-if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
+if CLOUDINARY_STORAGE.get('CLOUD_NAME') and CLOUDINARY_STORAGE.get('API_KEY') and CLOUDINARY_STORAGE.get('API_SECRET'):
     print("✅ Using Cloudinary for media storage")
     
     # Configure Cloudinary
