@@ -290,17 +290,23 @@ const UserProfileDetailScreen: React.FC = () => {
                     setModalVisible(true);
                   }}
                   activeOpacity={0.85}
+                  style={{ marginBottom: 18 }}
                 >
                   <Image
                     source={getImageUrl(item.image) ? { uri: getImageUrl(item.image) } : require('../assets/placeholder-profile.png')}
-                    style={themedStyles.galleryImageLarge}
+                    style={{
+                      width: SCREEN_WIDTH - 48,
+                      height: (SCREEN_WIDTH - 48) * 1.25,
+                      borderRadius: 18,
+                      alignSelf: 'center',
+                      backgroundColor: theme === 'dark' ? '#23232b' : '#f3f4f6',
+                    }}
                     defaultSource={require('../assets/placeholder-profile.png')}
                   />
                 </TouchableOpacity>
               )}
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={themedStyles.galleryList}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingVertical: 4, gap: 0 }}
             />
            {/* Modal for full-size image */}
              {/* Modal for full-size image */}
