@@ -38,6 +38,9 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   const [showFilter, setShowFilter] = useState(false);
   const [filterGender, setFilterGender] = useState<'M' | 'F' | 'O' | 'ALL'>('ALL');
   const [filterIntent, setFilterIntent] = useState<'DATING' | 'FRIEND' | 'STUDY' | 'ALL'>('ALL');
+  // Temporary state for modal
+  const [tempFilterGender, setTempFilterGender] = useState<'M' | 'F' | 'O' | 'ALL'>('ALL');
+  const [tempFilterIntent, setTempFilterIntent] = useState<'DATING' | 'FRIEND' | 'STUDY' | 'ALL'>('ALL');
 
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [referralCode, setReferralCode] = useState<string | null>(null);
@@ -122,15 +125,23 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     }
   };
 
-  const saveFilterPrefs = async (gender?: string, intent?: string) => {
-    const g = gender || filterGender;
-    const i = intent || filterIntent;
-    await AsyncStorage.setItem('filter_gender', g);
-    await AsyncStorage.setItem('filter_intent', i);
+  const saveFilterPrefs = async () => {
+    await AsyncStorage.setItem('filter_gender', tempFilterGender);
+    await AsyncStorage.setItem('filter_intent', tempFilterIntent);
+    setFilterGender(tempFilterGender);
+    setFilterIntent(tempFilterIntent);
     setShowFilter(false);
     DeviceEventEmitter.emit('refreshSwipeFilters');
     Alert.alert('Saved', 'Filter preferences updated.');
   };
+
+  // When opening modal, sync temp state
+  useEffect(() => {
+    if (showFilter) {
+      setTempFilterGender(filterGender);
+      setTempFilterIntent(filterIntent);
+    }
+  }, [showFilter]);
 
   // Theme-based styles
   const themedStyles = theme === 'dark' ? stylesDark : styles;
@@ -215,9 +226,8 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                 return (
                   <TouchableOpacity
                     key={g}
-                    onPress={async () => {
-                      setFilterGender(g as any);
-                      await saveFilterPrefs(g, undefined);
+                    onPress={() => {
+                      setTempFilterGender(g as any);
                     }}
                     style={{
                       backgroundColor: isActive ? (theme === 'dark' ? '#4f46e5' : '#e0e7ff') : 'transparent',
@@ -242,13 +252,12 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
             <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Intent</Text>
             <View style={{ flexDirection: 'row', marginBottom: 12 }}>
               {['ALL', 'DATING', 'FRIEND', 'STUDY'].map((i) => {
-                const isActive = filterIntent === i;
+                const isActive = tempFilterIntent === i;
                 return (
                   <TouchableOpacity
                     key={i}
-                    onPress={async () => {
-                      setFilterIntent(i as any);
-                      await saveFilterPrefs(undefined, i);
+                    onPress={() => {
+                      setTempFilterIntent(i as any);
                     }}
                     style={{
                       backgroundColor: isActive ? (theme === 'dark' ? '#4f46e5' : '#e0e7ff') : 'transparent',
