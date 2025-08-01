@@ -51,6 +51,94 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     class Meta:
         model = ChatMessage
         fields = ['id', 'sender', 'receiver', 'message', 'timestamp', 'match_id', 'is_read', 'status', 'media', 'media_type']
+        
+    def _clean_cloudinary_public_id(self, public_id):
+        """Helper method to clean and normalize Cloudinary public_id
+        Removes any repeated upload path segments that might cause malformed URLs
+        """
+        if not public_id:
+            return public_id
+            
+        original_public_id = public_id
+        
+        # Clean and normalize the public_id by removing any existing prefixes
+        # that might cause duplication when constructing the URL
+        prefixes_to_remove = [
+            'auto/upload/', 
+            'video/upload/', 
+            'image/upload/',
+            'v1/auto/upload/',
+            'v1/video/upload/',
+            'v1/image/upload/'
+        ]
+        
+        # Repeatedly clean until no more prefixes are found
+        cleaned = True
+        while cleaned:
+            cleaned = False
+            for prefix in prefixes_to_remove:
+                if public_id.startswith(prefix):
+                    public_id = public_id[len(prefix):]
+                    cleaned = True
+                # Also check for prefixes in the middle of the string
+                elif '/'+prefix in public_id:
+                    parts = public_id.split('/'+prefix, 1)
+                    public_id = parts[0] + '/' + parts[1]
+                    cleaned = True
+        
+        # Log if we fixed a malformed public_id
+        if original_public_id != public_id:
+            import logging
+            logging.warning(f"[SERIALIZER DEBUG] Malformed public_id detected and fixed: '{original_public_id}' -> '{public_id}'")
+            
+        return public_id
+        
+    def _clean_cloudinary_url(self, url, media_type=None):
+        """Helper method to clean and normalize Cloudinary URLs
+        Fixes malformed URLs with repeated segments and ensures correct resource type
+        """
+        if not url or 'cloudinary.com' not in url:
+            return url
+            
+        original_url = url
+        
+        # Always use HTTPS
+        if url.startswith('http://'):
+            url = url.replace('http://', 'https://', 1)
+        
+        # Fix malformed Cloudinary URLs with repeated segments
+        if 'res.cloudinary.com' in url:
+            # Extract the cloud name and resource type
+            import re
+            match = re.search(r'https://res\.cloudinary\.com/([^/]+)/([^/]+)/upload/', url)
+            
+            if match:
+                cloud_name = match.group(1)
+                resource_type = match.group(2)  # 'image', 'video', or 'auto'
+                
+                # Extract everything after the last '/upload/'
+                public_id_match = re.search(r'/upload/(.+)$', url)
+                if public_id_match:
+                    public_id = public_id_match.group(1)
+                    
+                    # Clean the public_id
+                    public_id = self._clean_cloudinary_public_id(public_id)
+                    
+                    # Determine correct resource type for videos
+                    if media_type == 'video':
+                        resource_type = 'video'
+                    elif resource_type == 'auto' and media_type == 'video':
+                        resource_type = 'video'
+                    
+                    # Reconstruct the URL with the cleaned public_id
+                    url = f"https://res.cloudinary.com/{cloud_name}/{resource_type}/upload/{public_id}"
+        
+        # Log if we fixed a malformed URL
+        if original_url != url:
+            import logging
+            logging.warning(f"[SERIALIZER DEBUG] Malformed URL detected and fixed: '{original_url}' -> '{url}'")
+            
+        return url
 
     def get_media(self, obj):
         # DEBUG: Print all relevant info for diagnostics
@@ -66,10 +154,18 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         """
         if not obj.media:
             return None
+            
+        # Get media_type for proper URL construction
+        media_type = getattr(obj, 'media_type', None)
+            
         try:
-            # If media is a Cloudinary public_id (not a full URL)
+            # Case 1: If media is a Cloudinary public_id (not a full URL)
             if isinstance(obj.media, str) and not obj.media.startswith(('http://', 'https://')):
                 public_id = obj.media
+                
+                # Clean the public_id to remove any problematic prefixes
+                public_id = self._clean_cloudinary_public_id(public_id)
+                
                 # Get cloud name from Django settings
                 from django.conf import settings
                 cloud_name = None
@@ -89,36 +185,53 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                 
                 if cloud_name:
                     # For video, construct the correct Cloudinary video URL
-                    if hasattr(obj, 'media_type') and obj.media_type == 'video':
+                    if media_type == 'video':
                         url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
                         return url
                     # For image, construct the correct Cloudinary image URL
                     else:
                         url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
                         return url
-            # Case 1: Direct string URL (already absolute)
+                        
+            # Case 2: Direct string URL (already absolute or relative)
             if isinstance(obj.media, str):
                 url = obj.media
+                
+                # Clean URL from common issues
                 if '/media/https://res.cloudinary.com/' in url:
                     url = url.split('/media/')[-1]
                 elif url.startswith('/media/') and ('cloudinary.com' in url):
                     url = url[7:]
-                if 'cloudinary.com' in url and url.startswith('http://'):
-                    url = url.replace('http://', 'https://', 1)
+                
+                # If it's a Cloudinary URL, clean it
+                if 'cloudinary.com' in url:
+                    url = self._clean_cloudinary_url(url, media_type)
+                
+                # Handle relative URLs
                 if not url.startswith(('http://', 'https://')):
                     request = self.context.get('request')
                     if request:
                         url = request.build_absolute_uri(url)
                         if url.startswith('http://'):
                             url = url.replace('http://', 'https://', 1)
+                
                 return url
-            # Case 2: CloudinaryField or FileField with .url
+                
+            # Case 3: CloudinaryField or FileField with .url
             elif hasattr(obj.media, 'url'):
                 url = obj.media.url
+                
+                # Clean URL from common issues
                 if '/media/https://res.cloudinary.com/' in url:
                     url = url.split('/media/')[-1]
                 elif url.startswith('/media/') and ('cloudinary.com' in url):
                     url = url[7:]
+                
+                # If it's a Cloudinary URL, clean it
+                if 'cloudinary.com' in url:
+                    url = self._clean_cloudinary_url(url, media_type)
+                
+                # Handle relative URLs
                 if not url.startswith(('http://', 'https://')):
                     request = self.context.get('request')
                     if request:
@@ -201,4 +314,4 @@ class WhoLikedYouListSerializer(serializers.ModelSerializer):
     def get_hidden_count(self, obj):
         """Get number of hidden likes"""
         user = self.context['request'].user
-        return WhoLikedYou.objects.filter(liked_user=user, is_revealed=False).count() 
+        return WhoLikedYou.objects.filter(liked_user=user, is_revealed=False).count()
