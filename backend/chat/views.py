@@ -45,6 +45,9 @@ class MessageHistoryView(APIView):
         ).order_by('timestamp')
 
         serializer = MessageSerializer(messages, many=True, context={'request': request})
+        # Debug log for every message
+        for msg, data in zip(messages, serializer.data):
+            print(f"[DEBUG][History] Message ID: {msg.id}, Media: {data.get('media')}, Media Type: {data.get('media_type')}")
         return Response(serializer.data, status=200)
 
 

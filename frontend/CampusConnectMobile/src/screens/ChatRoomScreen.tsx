@@ -703,7 +703,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
     const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     
-    console.log('Rendering message:', { 
+    console.log('[DEBUG][ChatRoomScreen] Rendering message:', { 
       id: item.id, 
       originalMedia: item.media,
       processedMediaUrl: mediaUrl, 
