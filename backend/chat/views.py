@@ -199,8 +199,51 @@ class DeleteMessageView(APIView):
             return Response({'error': 'Message not found.'}, status=404)
         if message.sender != user:
             return Response({'error': 'You can only delete your own messages.'}, status=403)
+            
+        # Check if message has media
+        has_media = bool(message.media)
+        media_url = str(message.media) if has_media else None
+        
+        # Delete media from Cloudinary if it exists
+        if has_media:
+            try:
+                import cloudinary
+                import cloudinary.uploader
+                
+                # Get the public_id from the CloudinaryField
+                if hasattr(message.media, 'public_id'):
+                    public_id = message.media.public_id
+                    print(f"[DEBUG] Deleting media from Cloudinary: {public_id}")
+                    # Delete the media from Cloudinary
+                    cloudinary.uploader.destroy(public_id)
+                    print(f"[DEBUG] Successfully deleted media from Cloudinary: {public_id}")
+            except Exception as e:
+                print(f"[ERROR] Failed to delete media from Cloudinary: {e}")
+                # Continue with message deletion even if Cloudinary deletion fails
+        
+        # Delete the message
         message.delete()
-        return Response({'status': 'deleted'}, status=200)
+        
+        # Notify via WebSocket if available
+        try:
+            from channels.layers import get_channel_layer
+            from asgiref.sync import async_to_sync
+            channel_layer = get_channel_layer()
+            room_group_name = f'chat_{message.match_id}'
+            
+            # Send message deletion event to the group
+            async_to_sync(channel_layer.group_send)(
+                room_group_name,
+                {
+                    'type': 'message_deleted',
+                    'message_id': message_id,
+                    'sender_id': user.id
+                }
+            )
+        except Exception as e:
+            print(f"Error sending WebSocket notification: {e}")
+        
+        return Response({'status': 'deleted', 'had_media': has_media}, status=200)
 
 class MarkMessageDeliveredView(APIView):
     authentication_classes = [TokenAuthentication]

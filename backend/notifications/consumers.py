@@ -409,3 +409,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'user_id': event['user_id'],
             'status': event['status']
         }))
+
+    async def message_deleted(self, event):
+        """Handle message deletion event"""
+        await self.send(text_data=json.dumps({
+            'type': 'message_deleted',
+            'message_id': event['message_id'],
+            'sender_id': event['sender_id']
+        }))
