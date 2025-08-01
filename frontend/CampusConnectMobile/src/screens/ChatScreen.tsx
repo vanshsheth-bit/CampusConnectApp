@@ -59,12 +59,16 @@ const ChatScreen = () => {
     const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => {
       fetchMatches();
     });
+    // Listen for real-time chat list refresh on new message
+    const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => {
+      fetchMatches();
+    });
     // Listen for refresh after reading a chat
     const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
       console.log('[ChatScreen] refreshAfterRead event received, refreshing matches');
       fetchMatches();
     });
-    return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); };
+    return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
   }, []);
 
   // Refetch matches when ChatScreen gains focus (to update badges/previews)

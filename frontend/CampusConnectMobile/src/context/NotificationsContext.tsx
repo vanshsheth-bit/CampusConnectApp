@@ -172,6 +172,7 @@ const unreadUsers = unreadUserIds.size;
                 refreshBadgeCounts();
                 // Trigger chat list refresh in ChatScreen for real-time update
                 DeviceEventEmitter.emit('refreshAfterSend');
+                DeviceEventEmitter.emit('refreshChatList');
                 // Foreground notification: Only show if not already in the relevant chat room (basic check)
                 if (data.type === 'chat_message' && data.message && data.match_id) {
                   showForegroundNotification({
