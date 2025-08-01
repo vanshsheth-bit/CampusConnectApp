@@ -91,7 +91,10 @@ const fetchNotifications = async () => {
       const chatRes = await api.get('/matching/matches/');
       console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
-      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
+      const unreadUserIds = new Set(
+  matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
+);
+const unreadUsers = unreadUserIds.size;
       setUnreadChatUsersCount((prev) => {
         if (prev !== unreadUsers) {
           console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
