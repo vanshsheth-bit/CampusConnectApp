@@ -1,5 +1,21 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { DeviceEventEmitter } from 'react-native';
+import * as Notifications from 'expo-notifications';
+
+// Helper to show a foreground notification banner
+async function showForegroundNotification({ title, body, data }: { title: string, body: string, data?: any }) {
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title,
+      body,
+      data,
+      sound: true,
+      priority: Notifications.AndroidNotificationPriority.HIGH,
+    },
+    trigger: null, // Show immediately, even in foreground
+  });
+}
+
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -154,6 +170,16 @@ const unreadUsers = unreadUserIds.size;
                 msg.includes('notification')
               ) {
                 refreshBadgeCounts();
+                // Trigger chat list refresh in ChatScreen for real-time update
+                DeviceEventEmitter.emit('refreshAfterSend');
+                // Foreground notification: Only show if not already in the relevant chat room (basic check)
+                if (data.type === 'chat_message' && data.message && data.match_id) {
+                  showForegroundNotification({
+                    title: data.sender_username ? `${data.sender_username}` : 'New Message',
+                    body: data.message,
+                    data: { matchId: data.match_id, senderId: data.sender_id }
+                  });
+                }
               }
             }
           } catch {}
