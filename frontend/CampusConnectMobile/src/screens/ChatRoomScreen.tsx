@@ -648,7 +648,7 @@ const ChatRoomScreen: React.FC = () => {
   // Handler for deleting a single message
   const handleDeleteMessage = async (messageId: number) => {
     try {
-      await api.post('/chat/delete-message/', { message_id: messageId });
+      await api.post('/chat/delete/', { message_id: messageId });
       // UI will be updated by the WebSocket message_deleted event
       // But we'll also update it here for immediate feedback
       setMessages(prev => prev.filter(msg => msg.id !== messageId));
@@ -657,7 +657,7 @@ const ChatRoomScreen: React.FC = () => {
       if (err.response?.status === 403) {
         Alert.alert('Error', 'You can only delete your own messages.');
       } else {
-        Alert.alert('Error', 'Failed to delete message.');
+        Alert.alert('Error', 'Failed to delete message via /chat/delete/ endpoint.');
       }
     }
   };
@@ -680,7 +680,7 @@ const ChatRoomScreen: React.FC = () => {
       
     } catch (err) {
       console.error('Error deleting multiple messages:', err);
-      Alert.alert('Error', 'Failed to delete messages. You can only delete your own messages.');
+      Alert.alert('Error', 'Failed to delete messages via /chat/bulk-delete/ endpoint. You can only delete your own messages.');
     }
   };
   

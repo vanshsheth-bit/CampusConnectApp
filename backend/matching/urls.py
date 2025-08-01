@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (
     SwipeProfileView, SwipeActionView, MatchesListView, UnlockHintView, SwipeRefreshView,
     WhoLikedYouListView, WhoLikedYouDetailView, RevealWhoLikedYouView, RevealAllWhoLikedYouView,
-    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView, debug_urls, DeleteMessageView
+    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView, debug_urls
 )
 
 urlpatterns = [
@@ -21,7 +21,6 @@ urlpatterns = [
     path('accept-like/', accept_like, name='accept-like'),
     path('decline-like/', decline_like, name='decline-like'),
     path('generate-fake-profiles/', GenerateFakeProfilesView.as_view(), name='generate_fake_profiles'),
-    path('chat/delete-message/', DeleteMessageView.as_view(), name='delete_message'),
 ]
 
 urlpatterns += [
