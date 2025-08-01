@@ -62,48 +62,45 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         """
         Return clean Cloudinary URL for media field.
         Handles CloudinaryField, legacy string URLs, and FileField double-URL issues.
-        Ensures correct Cloudinary video URL if media_type is 'video'.
+        Ensures correct Cloudinary video/image URL, strips repeated segments, never returns malformed URLs.
         """
         if not obj.media:
             return None
         try:
+            import re
             # If media is a Cloudinary public_id (not a full URL)
             if isinstance(obj.media, str) and not obj.media.startswith(('http://', 'https://')):
                 public_id = obj.media
-                # Get cloud name from Django settings
                 from django.conf import settings
                 cloud_name = None
-                
-                # Try to get cloud name from CLOUDINARY_STORAGE settings
                 if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE:
                     cloud_name = settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
-                
-                # Fallback to direct settings attribute
                 if not cloud_name:
                     cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
-                
-                # Last fallback to environment variable
                 if not cloud_name:
                     import os
                     cloud_name = os.environ.get('CLOUDINARY_CLOUD_NAME')
-                
                 if cloud_name:
-                    # For video, construct the correct Cloudinary video URL
                     if hasattr(obj, 'media_type') and obj.media_type == 'video':
                         url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
-                        return url
-                    # For image, construct the correct Cloudinary image URL
                     else:
                         url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
-                        return url
+                    # Clean repeated segments (robust)
+                    url = re.sub(r'((?:video|image|auto|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
+                    url = re.sub(r'(/upload/)+', '/upload/', url)
+                    url = re.sub(r'(/v1/)+', '/v1/', url)
+                    url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
+                    if url.startswith('http://'):
+                        url = url.replace('http://', 'https://', 1)
+                    return url
             # Case 1: Direct string URL (already absolute)
             if isinstance(obj.media, str):
                 url = obj.media
-                if '/media/https://res.cloudinary.com/' in url:
-                    url = url.split('/media/')[-1]
-                elif url.startswith('/media/') and ('cloudinary.com' in url):
-                    url = url[7:]
-                if 'cloudinary.com' in url and url.startswith('http://'):
+                url = re.sub(r'((?:video|image|auto|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
+                url = re.sub(r'(/upload/)+', '/upload/', url)
+                url = re.sub(r'(/v1/)+', '/v1/', url)
+                url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
+                if url.startswith('http://'):
                     url = url.replace('http://', 'https://', 1)
                 if not url.startswith(('http://', 'https://')):
                     request = self.context.get('request')
@@ -115,23 +112,18 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             # Case 2: CloudinaryField or FileField with .url
             elif hasattr(obj.media, 'url'):
                 url = obj.media.url
-                if '/media/https://res.cloudinary.com/' in url:
-                    url = url.split('/media/')[-1]
-                elif url.startswith('/media/') and ('cloudinary.com' in url):
-                    url = url[7:]
+                url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
+                if url.startswith('http://'):
+                    url = url.replace('http://', 'https://', 1)
                 if not url.startswith(('http://', 'https://')):
                     request = self.context.get('request')
                     if request:
                         url = request.build_absolute_uri(url)
-                if url.startswith('http://'):
-                    url = url.replace('http://', 'https://', 1)
                 return url
             else:
-                import logging
                 logging.error(f"[ChatMessageSerializer.get_media] Unexpected media type: {type(obj.media)} for message {obj.id}")
                 return None
         except Exception as e:
-            import logging
             logging.error(f"[ChatMessageSerializer.get_media] Error processing media for message {obj.id}: {e}")
             return None
 

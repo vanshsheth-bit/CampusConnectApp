@@ -40,7 +40,7 @@ const CustomTabBarBackground = () => (
 const BottomTabNavigator = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const { unreadCount } = useNotifications();
+  const { unreadChatUsersCount, unreadLikedByCount } = useNotifications();
   
   // Custom tab bar icon with badge
   const renderTabBarIcon = (route: {name: keyof TabParamList}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
@@ -54,14 +54,14 @@ const BottomTabNavigator = () => {
     return (
       <View style={{ width: 24, height: 24, alignItems: 'center' }}>
         <Ionicons name={iconName} size={size} color={focused ? '#a21caf' : color} />
-        {route.name === "Chat" && unreadCount > 0 && (
+        {route.name === "Chat" && unreadChatUsersCount > 0 && (
           <View style={{
             position: 'absolute',
             right: -6,
             top: -5,
             backgroundColor: '#ef4444',
             borderRadius: 10,
-            width: unreadCount > 9 ? 20 : 16,
+            width: unreadChatUsersCount > 9 ? 20 : 16,
             height: 16,
             justifyContent: 'center',
             alignItems: 'center',
@@ -73,7 +73,30 @@ const BottomTabNavigator = () => {
               fontSize: 10,
               fontWeight: 'bold',
             }}>
-              {unreadCount > 9 ? '9+' : unreadCount}
+              {unreadChatUsersCount > 9 ? '9+' : unreadChatUsersCount}
+            </Text>
+          </View>
+        )}
+        {route.name === "WhoLikedYou" && unreadLikedByCount > 0 && (
+          <View style={{
+            position: 'absolute',
+            right: -6,
+            top: -5,
+            backgroundColor: '#ef4444',
+            borderRadius: 10,
+            width: unreadLikedByCount > 9 ? 20 : 16,
+            height: 16,
+            justifyContent: 'center',
+            alignItems: 'center',
+            borderWidth: 1.5,
+            borderColor: theme === 'dark' ? '#23232b' : '#fff',
+          }}>
+            <Text style={{
+              color: '#fff',
+              fontSize: 10,
+              fontWeight: 'bold',
+            }}>
+              {unreadLikedByCount > 9 ? '9+' : unreadLikedByCount}
             </Text>
           </View>
         )}
