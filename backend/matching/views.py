@@ -74,6 +74,32 @@ def build_absolute_url(relative_url):
     
     return f"{base_url}{relative_url}"
 
+from rest_framework.views import APIView
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.authentication import TokenAuthentication
+from rest_framework.response import Response
+from rest_framework import status
+from matching.models import ChatMessage
+
+class DeleteMessageView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        message_id = request.data.get('message_id')
+        if not message_id:
+            return Response({'error': 'message_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            message = ChatMessage.objects.get(id=message_id)
+        except ChatMessage.DoesNotExist:
+            return Response({'error': 'Message not found.'}, status=status.HTTP_404_NOT_FOUND)
+        user = request.user
+        # Only sender or receiver can delete
+        if message.sender != user and message.receiver != user:
+            return Response({'error': 'You do not have permission to delete this message.'}, status=status.HTTP_403_FORBIDDEN)
+        message.delete()
+        return Response({'success': True, 'message': 'Message deleted.'}, status=status.HTTP_200_OK)
+
 
 
 class SwipeProfileView(APIView):
