@@ -110,15 +110,21 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
         swipeAPI.getWhoLikedYou(),
         swipeAPI.getWhoLikedYouDetail(),
       ]);
-      
+
       setSummary(summaryResponse.data);
       setDetails(detailsResponse.data);
       // Update badge count for hidden likes (unread liked-by)
       if (summaryResponse.data && typeof summaryResponse.data.hidden_count === 'number') {
         setUnreadLikedByCount(summaryResponse.data.hidden_count);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error fetching who liked you:", error);
+      if (error?.response?.status === 401 || error?.response?.status === 403) {
+        Alert.alert('Session Expired', 'Please log in again to view your likes.', [
+          { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Login' }] }) }
+        ]);
+        return;
+      }
       Alert.alert("Error", "Failed to load who liked you data.");
     } finally {
       setLoading(false);
@@ -126,28 +132,34 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
   };
 
   const fetchXPData = async () => {
-  try {
-    const xpRes = await api.get('/users/xp/status/');
-    if (xpRes.data && typeof xpRes.data.xp === 'number') {
-      setCurrentXP(xpRes.data.xp);
-    } else {
+    try {
+      const xpRes = await api.get('/users/xp/status/');
+      if (xpRes.data && typeof xpRes.data.xp === 'number') {
+        setCurrentXP(xpRes.data.xp);
+      } else {
+        setCurrentXP(0);
+      }
+    } catch {
       setCurrentXP(0);
     }
-  } catch {
-    setCurrentXP(0);
-  }
-};
+  };
 
-const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment') => {
+  const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment') => {
     try {
       setRevealing(true);
       const response = await swipeAPI.revealWhoLikedYou(likeId, unlockMethod);
-      
+
       Alert.alert("Success", response.data.message);
       DeviceEventEmitter.emit('refreshAfterReveal');
       fetchWhoLikedYou(); // Refresh data
     } catch (error: any) {
       console.error("Error revealing like:", error);
+      if (error?.response?.status === 401 || error?.response?.status === 403) {
+        Alert.alert('Session Expired', 'Please log in again to reveal likes.', [
+          { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Login' }] }) }
+        ]);
+        return;
+      }
       Alert.alert("Error", error.response?.data?.error || "Failed to reveal like.");
     } finally {
       setRevealing(false);
@@ -162,7 +174,7 @@ const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment'
 
     const method = unlockMethod === 'xp' ? 'XP' : 'Payment';
     const cost = unlockMethod === 'xp' ? `${summary.xp_cost} XP` : `$${summary.payment_cost}`;
-    
+
     Alert.alert(
       `Reveal All Likes`,
       `This will reveal all ${summary.hidden_count} hidden likes using ${method} (${cost}). Continue?`,
@@ -175,12 +187,18 @@ const handleRevealSingle = async (likeId: number, unlockMethod: 'xp' | 'payment'
             try {
               setRevealing(true);
               const response = await swipeAPI.revealAllWhoLikedYou(unlockMethod);
-              
+
               Alert.alert("Success", response.data.message);
               DeviceEventEmitter.emit('refreshAfterReveal');
               fetchWhoLikedYou(); // Refresh data
             } catch (error: any) {
               console.error("Error revealing all likes:", error);
+              if (error?.response?.status === 401 || error?.response?.status === 403) {
+                Alert.alert('Session Expired', 'Please log in again to reveal likes.', [
+                  { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Login' }] }) }
+                ]);
+                return;
+              }
               Alert.alert("Error", error.response?.data?.error || "Failed to reveal likes.");
             } finally {
               setRevealing(false);

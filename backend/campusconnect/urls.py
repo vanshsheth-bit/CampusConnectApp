@@ -73,6 +73,7 @@ def serve_media_file(request, path):
         raise Http404("File not found")
 
 urlpatterns = [
+    path('admin/', admin.site.urls),
     path('', api_root, name='api_root'),
     # Use proper module imports instead of variables
     path('api/users/', include('users.urls')),
