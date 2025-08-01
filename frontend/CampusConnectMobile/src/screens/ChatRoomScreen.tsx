@@ -35,15 +35,19 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
 };
 
 const ChatRoomScreen: React.FC = () => {
+  const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
+  const { matchId, userId, username, photo } = route.params;
   // Debug: Track mount/unmount
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
+    // Set global.currentChatRoom on mount
+    global.currentChatRoom = { matchId, userId };
     return () => {
       console.log('ChatRoomScreen unmounted');
+      // Unset global.currentChatRoom on unmount
+      global.currentChatRoom = null;
     };
-  }, []);
-  const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
-  const { matchId, userId, username, photo } = route.params;
+  }, [matchId, userId]);
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');

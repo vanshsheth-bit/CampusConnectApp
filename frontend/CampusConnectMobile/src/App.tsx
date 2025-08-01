@@ -1,3 +1,4 @@
+import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import AppNavigator from './navigation/AppNavigator';
 import { ThemeProvider } from './context/ThemeContext';
@@ -10,12 +11,25 @@ import type { NotificationResponse } from 'expo-notifications';
 import type { RootStackParamList } from './navigation/AppNavigator';
 
 import { DeviceEventEmitter } from 'react-native';
+import InAppNotificationBanner from './components/InAppNotificationBanner';
 
 export default function App() {
+  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
+
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
   useEffect(() => {
+    // Listen for in-app notification banner events
+    const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
+      setBanner({
+        visible: true,
+        title: payload.title,
+        message: payload.message,
+        matchId: payload.matchId,
+        userId: payload.userId
+      });
+    });
     // Listen for forced logout event
     const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
       if (navigationRef.isReady()) {
@@ -38,6 +52,7 @@ export default function App() {
     return () => {
       subscription.remove();
       logoutSub.remove();
+      bannerSub.remove();
     };
   }, []);
 
@@ -46,6 +61,18 @@ export default function App() {
       <NotificationsProvider>
         <NavigationContainer ref={navigationRef}>
           <AppNavigator />
+          <InAppNotificationBanner
+            visible={!!banner?.visible}
+            title={banner?.title || ''}
+            message={banner?.message || ''}
+            onPress={() => {
+              if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
+                navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
+              }
+              setBanner(null);
+            }}
+            onHide={() => setBanner(null)}
+          />
         </NavigationContainer>
       </NotificationsProvider>
     </ThemeProvider>

@@ -180,6 +180,20 @@ const unreadUsers = unreadUserIds.size;
                     body: data.message,
                     data: { matchId: data.match_id, senderId: data.sender_id }
                   });
+                  // In-app banner: Only show if not in the relevant ChatRoom
+                  // Use global variable to track current ChatRoom (set in ChatRoomScreen)
+                  if (
+                    !global.currentChatRoom ||
+                    global.currentChatRoom.matchId !== data.match_id ||
+                    global.currentChatRoom.userId !== data.sender_id
+                  ) {
+                    DeviceEventEmitter.emit('showInAppBanner', {
+                      title: data.sender_username ? `${data.sender_username}` : 'New Message',
+                      message: data.message,
+                      matchId: data.match_id,
+                      userId: data.sender_id
+                    });
+                  }
                 }
               }
             }
