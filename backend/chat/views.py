@@ -216,6 +216,8 @@ class MarkMessageDeliveredView(APIView):
         try:
             message = ChatMessage.objects.get(id=message_id, receiver=user)
             message.status = 'delivered'
+            # Debug log CharFields before save
+            print(f"[DEBUG] MarkDelivered: status='{message.status}' (len={len(str(message.status))}), media_type='{message.media_type}' (len={len(str(message.media_type))}), media='{message.media}' (type={type(message.media)}, len={len(str(message.media)) if message.media else 0})")
             message.save()
             return Response({'status': 'delivered'}, status=200)
         except ChatMessage.DoesNotExist:
