@@ -92,9 +92,9 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                     if hasattr(obj, 'media_type') and obj.media_type == 'video':
                         url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
                         return url
-                    # For image or other resource, fallback to auto/upload
+                    # For image, construct the correct Cloudinary image URL
                     else:
-                        url = f"https://res.cloudinary.com/{cloud_name}/auto/upload/{public_id}"
+                        url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
                         return url
             # Case 1: Direct string URL (already absolute)
             if isinstance(obj.media, str):

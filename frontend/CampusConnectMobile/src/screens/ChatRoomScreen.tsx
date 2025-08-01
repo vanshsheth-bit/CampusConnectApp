@@ -111,7 +111,8 @@ const ChatRoomScreen: React.FC = () => {
   const [attachmentSheetVisible, setAttachmentSheetVisible] = useState(false);
   const [photoReview, setPhotoReview] = useState<{ uri: string } | null>(null);
   const [mediaReview, setMediaReview] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
-  const [menuVisible, setMenuVisible] = useState(false);
+  const [menuVisibleHeader, setMenuVisibleHeader] = useState(false);
+const [menuVisibleMessage, setMenuVisibleMessage] = useState(false);
 const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -631,7 +632,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
 
   // Handler for Block User
   const handleBlockUser = async () => {
-    setMenuVisible(false);
+    setMenuVisibleHeader(false);
     // Use your existing block logic (assuming you have an API endpoint)
     try {
       await api.post('/users/block/', { blocked_user_id: userId });
@@ -643,7 +644,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   };
   // Handler for Clear Chat
   const handleClearChat = async () => {
-    setMenuVisible(false);
+    setMenuVisibleHeader(false);
     try {
       await api.post('/chat/clear/', { match_id: matchId });
       setMessages([]);
@@ -654,7 +655,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   };
   // Handler for Search
   const handleSearch = () => {
-    setMenuVisible(false);
+    setMenuVisibleHeader(false);
     setSearchMode(true);
     setSearchQuery('');
     setSearchIndex(null);
@@ -716,7 +717,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
       <TouchableOpacity
         onLongPress={() => {
           setSelectedMessageId(item.id);
-          setMenuVisible(true);
+          setMenuVisibleMessage(true);
         }}
         delayLongPress={250}
         activeOpacity={0.95}
@@ -905,10 +906,10 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
             </View>
           </TouchableOpacity>
           <Menu
-            visible={menuVisible}
-            onDismiss={() => setMenuVisible(false)}
+            visible={menuVisibleHeader}
+            onDismiss={() => setMenuVisibleHeader(false)}
             anchor={
-              <TouchableOpacity style={{ padding: 4 }} onPress={() => setMenuVisible(true)}>
+              <TouchableOpacity style={{ padding: 4 }} onPress={() => setMenuVisibleHeader(true)}>
                 <MaterialCommunityIcons name="dots-vertical" size={24} color="#A1A1AA" />
               </TouchableOpacity>
             }
@@ -980,13 +981,13 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
         )}
         {/* Message menu for delete */}
       <Menu
-        visible={menuVisible}
-        onDismiss={() => { setMenuVisible(false); setSelectedMessageId(null); }}
+        visible={menuVisibleMessage}
+        onDismiss={() => { setMenuVisibleMessage(false); setSelectedMessageId(null); }}
         anchor={{ x: 200, y: 200 }} // Use a static anchor for now; can improve with dynamic position
       >
         <Menu.Item
           onPress={async () => {
-            setMenuVisible(false);
+            setMenuVisibleMessage(false);
             if (selectedMessageId == null) return;
             try {
               await api.post('/chat/delete/', { message_id: selectedMessageId });
