@@ -216,8 +216,21 @@ class MarkMessageDeliveredView(APIView):
         try:
             message = ChatMessage.objects.get(id=message_id, receiver=user)
             message.status = 'delivered'
-            # Debug log CharFields before save
-            print(f"[DEBUG] MarkDelivered: status='{message.status}' (len={len(str(message.status))}), media_type='{message.media_type}' (len={len(str(message.media_type))}), media='{message.media}' (type={type(message.media)}, len={len(str(message.media)) if message.media else 0})")
+            
+            # Enhanced debug logging before save
+            import logging
+            media_str = str(message.media) if message.media else 'None'
+            media_len = len(media_str) if message.media else 0
+            
+            logging.warning(f"[DEBUG] MarkDelivered: message_id={message.id}, status='{message.status}' (len={len(message.status)}), media_type='{message.media_type}' (len={len(str(message.media_type)) if message.media_type else 0})")
+            logging.warning(f"[DEBUG] MarkDelivered: media type={type(message.media)}, media length={media_len}")
+            
+            # If media string is very long, log a truncated version
+            if media_len > 100:
+                logging.warning(f"[DEBUG] MarkDelivered: media (truncated)='{media_str[:50]}...{media_str[-50:]}'") 
+            else:
+                logging.warning(f"[DEBUG] MarkDelivered: media='{media_str}'")
+                
             message.save()
             return Response({'status': 'delivered'}, status=200)
         except ChatMessage.DoesNotExist:
