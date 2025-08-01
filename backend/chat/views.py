@@ -204,23 +204,6 @@ class DeleteMessageView(APIView):
         has_media = bool(message.media)
         media_url = str(message.media) if has_media else None
         
-        # Delete media from Cloudinary if it exists
-        if has_media:
-            try:
-                import cloudinary
-                import cloudinary.uploader
-                
-                # Get the public_id from the CloudinaryField
-                if hasattr(message.media, 'public_id'):
-                    public_id = message.media.public_id
-                    print(f"[DEBUG] Deleting media from Cloudinary: {public_id}")
-                    # Delete the media from Cloudinary
-                    cloudinary.uploader.destroy(public_id)
-                    print(f"[DEBUG] Successfully deleted media from Cloudinary: {public_id}")
-            except Exception as e:
-                print(f"[ERROR] Failed to delete media from Cloudinary: {e}")
-                # Continue with message deletion even if Cloudinary deletion fails
-        
         # Delete the message
         message.delete()
         

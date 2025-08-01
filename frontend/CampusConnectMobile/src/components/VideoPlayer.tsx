@@ -52,8 +52,7 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
         onLoad={() => setIsLoading(false)}
         onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
         onError={e => {
-          console.error('Video playback error:', e);
-          console.error('Failed video URI:', uri);
+          console.log('Video error:', e);
           setError('Failed to load video');
           setIsLoading(false);
         }}

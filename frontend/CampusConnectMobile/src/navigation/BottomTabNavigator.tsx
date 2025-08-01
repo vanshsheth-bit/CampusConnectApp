@@ -14,7 +14,17 @@ import { useTheme } from '../context/ThemeContext';
 import { useNotifications } from '../context/NotificationsContext';
 import { View, StyleSheet, Platform, Text } from 'react-native';
 
-const Tab = createBottomTabNavigator();
+// Define the type for the tab navigator's param list
+type TabParamList = {
+  Home: undefined;
+  Chat: undefined;
+  WhoLikedYou: undefined;
+  XP: undefined;
+  Profile: undefined;
+  Matches: undefined; // Included but commented out in the navigator
+};
+
+const Tab = createBottomTabNavigator<TabParamList>();
 
 const ORANGE = '#FF6B00';
 
@@ -33,7 +43,7 @@ const BottomTabNavigator = () => {
   const { unreadCount } = useNotifications();
   
   // Custom tab bar icon with badge
-  const renderTabBarIcon = (route: {name: string}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
+  const renderTabBarIcon = (route: {name: keyof TabParamList}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
     let iconName = "home-outline";
     if (route.name === "Home") iconName = "home";
     else if (route.name === "Chat") iconName = "chatbubble-ellipses-outline";
@@ -74,7 +84,7 @@ const BottomTabNavigator = () => {
   return (
     <Tab.Navigator
       initialRouteName="Home"
-      screenOptions={({ route }) => ({
+      screenOptions={({ route }: {route: {name: keyof TabParamList}}) => ({
         headerShown: false,
         tabBarIcon: (props) => renderTabBarIcon(route, props),
         tabBarActiveTintColor: '#a21caf',

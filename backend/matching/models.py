@@ -75,8 +75,7 @@ class ChatMessage(models.Model):
     is_read = models.BooleanField(default=False)
     status = models.CharField(max_length=12, default='sent', choices=[('sent', 'Sent'), ('delivered', 'Delivered'), ('read', 'Read')])
     from cloudinary.models import CloudinaryField
-    # Increased max_length to 500 to accommodate longer Cloudinary URLs
-    media = CloudinaryField('media', blank=True, null=True, resource_type='auto', max_length=500)
+    media = CloudinaryField('media', blank=True, null=True, resource_type='auto')
     media_type = models.CharField(max_length=10, choices=[('image', 'Image'), ('video', 'Video')], blank=True, null=True)
 
     class Meta:

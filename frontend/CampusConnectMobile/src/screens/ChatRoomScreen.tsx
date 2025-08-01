@@ -16,13 +16,12 @@ import { useTheme } from '../context/ThemeContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import * as ImagePicker from 'expo-image-picker';
 import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
-import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput, Dialog } from 'react-native-paper';
+import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
-import { GestureResponderEvent } from 'react-native';
 
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
@@ -89,37 +88,24 @@ const ChatRoomScreen: React.FC = () => {
     fetchUserId();
   }, []);
 
-  // Get token from AsyncStorage
-  const [token, setToken] = useState<string | null>(null);
-  
-  useEffect(() => {
-    const getToken = async () => {
-      const storedToken = await AsyncStorage.getItem('token');
-      setToken(storedToken);
-    };
-    getToken();
-  }, []);
-
-  // Fetch chat history function
-  const fetchChatHistory = async () => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/chat/history/${userId}/`);
-      setMessages(res.data || []);
-      console.log('Fetched messages:', res.data); // Debug log
-    } catch (err: any) {
-      if (err.response && err.response.status === 403) {
-        setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
-        setHasBlockedMe(err.response.data.has_blocked_me || false);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
   // Fetch chat history on mount
   useEffect(() => {
-    fetchChatHistory();
+    const fetchHistory = async () => {
+      setLoading(true);
+      try {
+        const res = await api.get(`/chat/history/${userId}/`);
+        setMessages(res.data || []);
+        console.log('Fetched messages:', res.data); // Debug log
+      } catch (err: any) {
+        if (err.response && err.response.status === 403) {
+          setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
+          setHasBlockedMe(err.response.data.has_blocked_me || false);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchHistory();
   }, [userId]);
 
   // Fetch online status of chat partner
@@ -161,51 +147,53 @@ const ChatRoomScreen: React.FC = () => {
 
   // WebSocket connection
   useEffect(() => {
-    const isUnmounting = { current: false };
-    const typingTimeout = { current: null as NodeJS.Timeout | null };
-    
-    const connectWebSocket = () => {
-      if (isUnmounting.current) return;
-      
-      // Close any existing connection
-      if (ws.current) {
-        ws.current.close(1000, 'Reconnecting');
+    if (!matchId || !currentUserId) return;
+
+    const connectWebSocket = async () => {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        console.log('[WebSocket] No token available');
+        setConnectionStatus('disconnected');
+        return;
       }
       
-      setConnectionStatus('connecting');
-      
-      // Create WebSocket connection
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?token=${token}`;
-      console.log(`[WebSocket] Connecting to ${wsUrl}`);
+      console.log('[WebSocket] Attempting to connect to:', wsUrl);
       
       ws.current = new WebSocket(wsUrl);
       
       ws.current.onopen = () => {
-        console.log('[WebSocket] Connected');
+        console.log('[WebSocket] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
       };
       
-      ws.current.onclose = (e) => {
-        console.log(`[WebSocket] Closed: ${e.code} ${e.reason}`);
+      ws.current.onclose = (event) => {
+        console.log('[WebSocket] Disconnected:', event.code, event.reason);
         setWsConnected(false);
         setConnectionStatus('disconnected');
         
-        // Attempt to reconnect unless component is unmounting
-        if (!isUnmounting.current) {
-          console.log('[WebSocket] Attempting to reconnect in 3s...');
-          setTimeout(connectWebSocket, 3000);
+        if (!isUnmounting.current && event.code !== 1000) {
+          // Attempt to reconnect after 3 seconds
+          setTimeout(() => {
+            if (!isUnmounting.current) {
+              console.log('[WebSocket] Attempting to reconnect...');
+              setConnectionStatus('connecting');
+              connectWebSocket();
+            }
+          }, 3000);
         }
       };
       
       ws.current.onerror = (e) => {
         console.log('[WebSocket] Error:', e);
+        setConnectionStatus('disconnected');
       };
       
-      ws.current.onmessage = (e) => {
+      ws.current.onmessage = (event) => {
         try {
-          const data = JSON.parse(e.data);
-          console.log('[WebSocket] Received:', data.type);
+          const data = JSON.parse(event.data);
+          console.log('[WebSocket] Received:', data);
           
           switch (data.type) {
             case 'chat_message':
@@ -270,11 +258,6 @@ const ChatRoomScreen: React.FC = () => {
               if (data.user_id === userId) {
                 setIsUserOnline(data.status === 'online');
               }
-              break;
-              
-            case 'message_deleted':
-              // Remove the deleted message from the UI
-              setMessages(prev => prev.filter(msg => msg.id !== data.message_id));
               break;
               
             case 'error':
@@ -640,11 +623,9 @@ const ChatRoomScreen: React.FC = () => {
     }
   }, [searchQuery, searchMode, messages]);
 
-  // Update renderItem to show image/video preview with long-press menu for deletion
+  // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
     const isMe = currentUserId && item.sender === currentUserId;
-    const [messageMenuVisible, setMessageMenuVisible] = useState(false);
-    const [menuPosition, setMenuPosition] = useState({ x: 0, y: 0 });
     
     // Handle media URLs properly
     let mediaUrl = null;
@@ -663,7 +644,6 @@ const ChatRoomScreen: React.FC = () => {
     const isVideo = item.media_type === 'video';
     const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
-    const [deleteConfirmVisible, setDeleteConfirmVisible] = useState(false);
     
     console.log('Rendering message:', { 
       id: item.id, 
@@ -673,149 +653,6 @@ const ChatRoomScreen: React.FC = () => {
       isOptimistic: item.is_optimistic || false,
       API_BASE_URL
     });
-
-    const handleLongPress = (event: GestureResponderEvent) => {
-      // Get the position of the long press to position the menu
-      setMenuPosition({
-        x: event.nativeEvent.pageX,
-        y: event.nativeEvent.pageY,
-      });
-      setMessageMenuVisible(true);
-    };
-
-    const handleDeleteMessage = async () => {
-      setDeleteConfirmVisible(false);
-      setMessageMenuVisible(false);
-      
-      try {
-        // Optimistically remove the message from UI
-        const messageId = item.id;
-        setMessages(prev => prev.filter(msg => msg.id !== messageId));
-        
-        // Send delete request to backend
-        await api.post('/chat/delete/', { message_id: messageId });
-        
-        // Emit event to refresh chat list
-        DeviceEventEmitter.emit('refreshAfterSend');
-      } catch (error) {
-        console.error('Error deleting message:', error);
-        Alert.alert('Error', 'Failed to delete message. Please try again.');
-        
-        // Fetch messages again to restore state
-        fetchChatHistory();
-      }
-    };
-    
-    const renderMediaContent = () => {
-      if (!mediaUrl) return null;
-      
-      const mediaComponent = isImage ? (
-        <TouchableOpacity 
-          onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}
-          onLongPress={handleLongPress}
-        >
-          <View style={{ 
-            width: 180, 
-            height: 180, 
-            borderRadius: 12,
-            marginBottom: item.message ? 6 : 0,
-            backgroundColor: '#18181b',
-            justifyContent: 'center',
-            alignItems: 'center',
-            overflow: 'hidden',
-            position: 'relative'
-          }}>
-            <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
-            <Image 
-              source={{ uri: mediaUrl }} 
-              style={{ 
-                width: 180, 
-                height: 180, 
-                borderRadius: 12
-              }} 
-              resizeMode="cover"
-              onError={(error) => {
-                console.log('Image load error:', error.nativeEvent);
-                console.log('Failed URL:', mediaUrl);
-                console.log('Original media path:', item.media);
-                console.log('API_BASE_URL:', API_BASE_URL);
-              }}
-              onLoad={() => {
-                console.log('Image loaded successfully:', mediaUrl);
-              }}
-            />
-          </View>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity 
-          onPress={() => setMediaPreview({ uri: mediaUrl, type: 'video' })}
-          onLongPress={handleLongPress}
-        >
-          <View style={{ 
-            width: 180, 
-            height: 180, 
-            borderRadius: 12,
-            marginBottom: item.message ? 6 : 0,
-            backgroundColor: '#18181b',
-            justifyContent: 'center',
-            alignItems: 'center',
-            overflow: 'hidden',
-            position: 'relative'
-          }}>
-            <VideoPlayer 
-               uri={mediaUrl}
-               style={{ 
-                 width: 180, 
-                 height: 180, 
-                 borderRadius: 12
-               }} 
-             />
-            <View style={{ 
-              position: 'absolute', 
-              backgroundColor: 'rgba(0,0,0,0.3)', 
-              borderRadius: 20, 
-              padding: 8,
-              zIndex: 10
-            }}>
-              <Ionicons name="play" size={24} color="#fff" />
-            </View>
-          </View>
-        </TouchableOpacity>
-      );
-      
-      return (
-        <>
-          {mediaComponent}
-          <Portal>
-            <Menu
-              visible={messageMenuVisible}
-              onDismiss={() => setMessageMenuVisible(false)}
-              anchor={menuPosition}
-              contentStyle={{ backgroundColor: '#fff', borderRadius: 8 }}
-            >
-              <Menu.Item 
-                onPress={() => {
-                  setMessageMenuVisible(false);
-                  setDeleteConfirmVisible(true);
-                }} 
-                title="Delete" 
-                leadingIcon="delete-outline" 
-              />
-            </Menu>
-          </Portal>
-          <Dialog visible={deleteConfirmVisible} onDismiss={() => setDeleteConfirmVisible(false)}>
-            <Dialog.Title>Delete Message</Dialog.Title>
-            <Dialog.Content>
-              <Text>Are you sure you want to delete this message? This action cannot be undone.</Text>
-            </Dialog.Content>
-            <Dialog.Actions>
-              <Button onPress={() => setDeleteConfirmVisible(false)}>Cancel</Button>
-              <Button onPress={handleDeleteMessage}>Delete</Button>
-            </Dialog.Actions>
-          </Dialog>
-        </>
-      );
-    };
     
     return (
       <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
@@ -835,7 +672,75 @@ const ChatRoomScreen: React.FC = () => {
             elevation: 1,
           },
         ]}>
-          {renderMediaContent()}
+          {mediaUrl && isImage ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
+              <View style={{ 
+                width: 180, 
+                height: 180, 
+                borderRadius: 12,
+                marginBottom: item.message ? 6 : 0,
+                backgroundColor: '#18181b',
+                justifyContent: 'center',
+                alignItems: 'center',
+                overflow: 'hidden',
+                position: 'relative'
+              }}>
+                <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                <Image 
+                  source={{ uri: mediaUrl }} 
+                  style={{ 
+                    width: 180, 
+                    height: 180, 
+                    borderRadius: 12
+                  }} 
+                  resizeMode="cover"
+                  onError={(error) => {
+                    console.log('Image load error:', error.nativeEvent);
+                    console.log('Failed URL:', mediaUrl);
+                    console.log('Original media path:', item.media);
+                    console.log('API_BASE_URL:', API_BASE_URL);
+                  }}
+                  onLoad={() => {
+                    console.log('Image loaded successfully:', mediaUrl);
+                  }}
+                />
+              </View>
+            </TouchableOpacity>
+          ) : null}
+          
+          {mediaUrl && isVideo ? (
+            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'video' })}>
+              <View style={{ 
+                width: 180, 
+                height: 180, 
+                borderRadius: 12,
+                marginBottom: item.message ? 6 : 0,
+                backgroundColor: '#18181b',
+                justifyContent: 'center',
+                alignItems: 'center',
+                overflow: 'hidden',
+                position: 'relative'
+              }}>
+                <VideoPlayer 
+                   uri={mediaUrl}
+                   style={{ 
+                     width: 180, 
+                     height: 180, 
+                     borderRadius: 12
+                   }} 
+                 />
+                <View style={{ 
+                  position: 'absolute', 
+                  backgroundColor: 'rgba(0,0,0,0.3)', 
+                  borderRadius: 20, 
+                  padding: 8,
+                  zIndex: 10
+                }}>
+                  <Ionicons name="play" size={24} color="#fff" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          ) : null}
           
           {item.message ? (
             <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
@@ -1072,21 +977,7 @@ const ChatRoomScreen: React.FC = () => {
         {photoReview && (
           <Modal visible transparent animationType="slide">
             <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.95)', justifyContent: 'center', alignItems: 'center' }}>
-              <View style={{ width: '90%', height: '60%', borderRadius: 16, backgroundColor: '#18181b', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }}>
-                <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
-                <Image 
-                  source={{ uri: photoReview.uri }} 
-                  style={{ width: '100%', height: '100%', borderRadius: 16 }} 
-                  resizeMode="contain" 
-                  onError={(error) => {
-                    console.log('Photo review image load error:', error.nativeEvent);
-                    console.log('Failed photo review URL:', photoReview.uri);
-                  }}
-                  onLoad={() => {
-                    console.log('Photo review image loaded successfully:', photoReview.uri);
-                  }}
-                />
-              </View>
+              <Image source={{ uri: photoReview.uri }} style={{ width: '90%', height: '60%', borderRadius: 16 }} resizeMode="contain" />
               <View style={{ flexDirection: 'row', marginTop: 24 }}>
                 <Button mode="outlined" onPress={async () => {
                   // Crop: open crop UI
