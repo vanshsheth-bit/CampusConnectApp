@@ -34,43 +34,18 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
   return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? '✓✓' : '✓'}</Text>;
 };
 
-import { useNotifications } from '../context/NotificationsContext';
-
 const ChatRoomScreen: React.FC = () => {
-  // All hooks and variables declared here only ONCE
+  // Debug: Track mount/unmount
+  useEffect(() => {
+    console.log('ChatRoomScreen mounted');
+    return () => {
+      console.log('ChatRoomScreen unmounted');
+    };
+  }, []);
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
   const { matchId, userId, username, photo } = route.params;
   const [currentUserId, setCurrentUserId] = useState<number | null>(null);
   const [messages, setMessages] = useState<any[]>([]);
-  const { refreshBadgeCounts } = useNotifications();
-  // ...rest of component logic remains unchanged
-
-
-  // Only run unread marking logic when messages and currentUserId are both loaded
-  useEffect(() => {
-    if (!messages.length || !currentUserId) return;
-    const unreadMessages = messages.filter(
-      (msg) => !msg.is_read && msg.receiver === currentUserId && typeof msg.id === 'number'
-    );
-    if (!unreadMessages.length) return;
-    (async () => {
-      console.log('[ChatRoomScreen] Unread messages to mark delivered:', unreadMessages.map(m => m.id));
-      for (const msg of unreadMessages) {
-        if (typeof msg.id === 'number') {
-          try {
-            await api.post('/chat/mark-delivered/', { message_id: msg.id });
-            console.log(`[ChatRoomScreen] Marked message ${msg.id} as delivered`);
-          } catch (err) {
-            console.error(`[ChatRoomScreen] Error marking message ${msg.id} as delivered:`, err);
-          }
-        }
-      }
-      await refreshBadgeCounts();
-      console.log('[ChatRoomScreen] Called refreshBadgeCounts after marking delivered');
-    })();
-  }, [messages, currentUserId, refreshBadgeCounts]);
-  // (Removed duplicate block of declarations here)
-
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
@@ -87,20 +62,6 @@ const ChatRoomScreen: React.FC = () => {
   const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
   const [lastSeen, setLastSeen] = useState<string | null>(null); // Placeholder for future
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-
-  // Navigation focus listener to always refresh badge counts
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', async () => {
-      try {
-        console.log('[ChatRoomScreen] Screen focused, refreshing badge counts');
-        await refreshBadgeCounts();
-        console.log('[ChatRoomScreen] Badge counts refreshed on focus');
-      } catch (err) {
-        console.error('[ChatRoomScreen] Error refreshing badge counts on focus:', err);
-      }
-    });
-    return unsubscribe;
-  }, [navigation, refreshBadgeCounts]);
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [hasBlockedMe, setHasBlockedMe] = useState(false);
   const { theme } = useTheme();
@@ -111,9 +72,7 @@ const ChatRoomScreen: React.FC = () => {
   const [attachmentSheetVisible, setAttachmentSheetVisible] = useState(false);
   const [photoReview, setPhotoReview] = useState<{ uri: string } | null>(null);
   const [mediaReview, setMediaReview] = useState<{ uri: string, type: 'image' | 'video' } | null>(null);
-  const [menuVisibleHeader, setMenuVisibleHeader] = useState(false);
-const [menuVisibleMessage, setMenuVisibleMessage] = useState(false);
-const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
+  const [menuVisible, setMenuVisible] = useState(false);
   const [searchMode, setSearchMode] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchIndex, setSearchIndex] = useState<number | null>(null);
@@ -364,25 +323,9 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   // Mark message as delivered
   const markMessageAsDelivered = async (messageId: number) => {
     try {
-      console.log('[markMessageAsDelivered] Called with messageId:', messageId);
-      const payload = { message_id: messageId };
-      console.log('[markMessageAsDelivered] Payload:', payload);
-      const response = await api.post('/chat/mark-delivered/', payload);
-      console.log('[markMessageAsDelivered] Success:', response.data);
-      // Refresh badge counts after marking as delivered
-      if (typeof refreshBadgeCounts === 'function') {
-        await refreshBadgeCounts();
-        console.log('[markMessageAsDelivered] Called refreshBadgeCounts after marking delivered');
-      }
-    } catch (err: any) {
-      if (err.response) {
-        console.error('[markMessageAsDelivered] Error response:', err.response.data);
-        if (err.response.status === 400) {
-          console.warn('[markMessageAsDelivered] 400 Bad Request: Check if backend expects match_id instead of message_id');
-        }
-      } else {
-        console.error('[markMessageAsDelivered] Error:', err);
-      }
+      await api.post('/chat/mark-delivered/', { message_id: messageId });
+    } catch (err) {
+      console.log('Error marking message as delivered:', err);
     }
   };
 
@@ -632,7 +575,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
 
   // Handler for Block User
   const handleBlockUser = async () => {
-    setMenuVisibleHeader(false);
+    setMenuVisible(false);
     // Use your existing block logic (assuming you have an API endpoint)
     try {
       await api.post('/users/block/', { blocked_user_id: userId });
@@ -644,7 +587,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   };
   // Handler for Clear Chat
   const handleClearChat = async () => {
-    setMenuVisibleHeader(false);
+    setMenuVisible(false);
     try {
       await api.post('/chat/clear/', { match_id: matchId });
       setMessages([]);
@@ -655,7 +598,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
   };
   // Handler for Search
   const handleSearch = () => {
-    setMenuVisibleHeader(false);
+    setMenuVisible(false);
     setSearchMode(true);
     setSearchQuery('');
     setSearchIndex(null);
@@ -682,8 +625,6 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
 
   // Update renderItem to show image/video preview
   const renderItem = ({ item, index }: { item: any, index: number }) => {
-  const isSelected = selectedMessageId === item.id;
-  
     const isMe = currentUserId && item.sender === currentUserId;
     
     // Handle media URLs properly
@@ -704,7 +645,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
     const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     
-    console.log('[DEBUG][ChatRoomScreen] Rendering message:', { 
+    console.log('Rendering message:', { 
       id: item.id, 
       originalMedia: item.media,
       processedMediaUrl: mediaUrl, 
@@ -714,15 +655,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
     });
     
     return (
-      <TouchableOpacity
-        onLongPress={() => {
-          setSelectedMessageId(item.id);
-          setMenuVisibleMessage(true);
-        }}
-        delayLongPress={250}
-        activeOpacity={0.95}
-        style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}
-      >
+      <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
         <View style={[
           !isMediaOnly && {
             backgroundColor: isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6'),
@@ -821,7 +754,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
           </Text>
           {isMe && <Tick status={item.status} />}
         </View>
-      </TouchableOpacity>
+      </View>
     );
   };
 
@@ -906,10 +839,10 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
             </View>
           </TouchableOpacity>
           <Menu
-            visible={menuVisibleHeader}
-            onDismiss={() => setMenuVisibleHeader(false)}
+            visible={menuVisible}
+            onDismiss={() => setMenuVisible(false)}
             anchor={
-              <TouchableOpacity style={{ padding: 4 }} onPress={() => setMenuVisibleHeader(true)}>
+              <TouchableOpacity style={{ padding: 4 }} onPress={() => setMenuVisible(true)}>
                 <MaterialCommunityIcons name="dots-vertical" size={24} color="#A1A1AA" />
               </TouchableOpacity>
             }
@@ -979,30 +912,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
           />
             </>
         )}
-        {/* Message menu for delete */}
-      <Menu
-        visible={menuVisibleMessage}
-        onDismiss={() => { setMenuVisibleMessage(false); setSelectedMessageId(null); }}
-        anchor={{ x: 200, y: 200 }} // Use a static anchor for now; can improve with dynamic position
-      >
-        <Menu.Item
-          onPress={async () => {
-            setMenuVisibleMessage(false);
-            if (selectedMessageId == null) return;
-            try {
-              await api.post('/chat/delete/', { message_id: selectedMessageId });
-              setMessages(prev => prev.filter(msg => msg.id !== selectedMessageId));
-              setSelectedMessageId(null);
-            } catch (err) {
-              Alert.alert('Error', 'Failed to delete message.');
-            }
-          }}
-          title="Delete Message"
-          leadingIcon="delete"
-        />
-      </Menu>
-
-{isTyping && typingUserId && typingUserId !== currentUserId && (
+        {isTyping && typingUserId && typingUserId !== currentUserId && (
           <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
               <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
           </View>

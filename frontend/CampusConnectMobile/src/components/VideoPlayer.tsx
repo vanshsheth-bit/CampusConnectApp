@@ -9,41 +9,19 @@ interface VideoPlayerProps {
   style?: any;
 }
 
-const MAX_RETRIES = 5;
-const RETRY_DELAY_MS = 2000;
-
 const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) => {
-  // State and refs (declare only once)
   const videoRef = React.useRef<Video>(null);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [playbackStatus, setPlaybackStatus] = React.useState<AVPlaybackStatus | null>(null);
-  const [attempts, setAttempts] = React.useState(0);
-  const retryTimeout = React.useRef<NodeJS.Timeout | null>(null);
 
-  // Log initial URI and handle missing URI
-  React.useEffect(() => {
-    if (!uri) {
-      console.error('[VideoPlayer] No URI provided!');
-      setError('No video URL provided.');
-      setIsLoading(false);
-      return;
+  // Reset loading state when URI changes
+  useEffect(() => {
+    if (uri) {
+      console.log('VideoPlayer loading URI:', uri);
+      setIsLoading(true);
+      setError(null);
     }
-    console.log('[VideoPlayer] Loading video URI:', uri);
-    setIsLoading(true);
-    setError(null);
-    setAttempts(0);
-    if (retryTimeout.current) {
-      clearTimeout(retryTimeout.current);
-      retryTimeout.current = null;
-    }
-    // Cleanup on unmount
-    return () => {
-      if (retryTimeout.current) {
-        clearTimeout(retryTimeout.current);
-        retryTimeout.current = null;
-      }
-    };
   }, [uri]);
 
   const handlePlaybackStatusUpdate = (status: AVPlaybackStatus) => {
@@ -56,45 +34,10 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
   const handleRetry = () => {
     setError(null);
     setIsLoading(true);
-    setAttempts(0);
-    if (retryTimeout.current) {
-      clearTimeout(retryTimeout.current);
-      retryTimeout.current = null;
-    }
-    if (videoRef.current && uri) {
+    if (videoRef.current) {
       videoRef.current.loadAsync({ uri }, {}, false);
     }
   };
-
-  const handleError = (e: any) => {
-    console.error('[VideoPlayer] Video playback error:', e);
-    console.error('[VideoPlayer] Failed video URI:', uri);
-    console.error('[VideoPlayer] Current playbackStatus:', playbackStatus);
-    if (attempts < MAX_RETRIES) {
-      setAttempts(a => a + 1);
-      retryTimeout.current = setTimeout(() => {
-        setIsLoading(true);
-        setError(null);
-        if (videoRef.current && uri) {
-          videoRef.current.loadAsync({ uri }, {}, false);
-        }
-      }, RETRY_DELAY_MS);
-    } else {
-      setError(`Failed to load video after ${MAX_RETRIES} attempts.\nURI: ${uri}\nError: ${JSON.stringify(e)}`);
-      setIsLoading(false);
-    }
-  };
-
-  // Fallback UI if no valid URI
-  if (!uri) {
-    return (
-      <View style={[styles.container, style, { justifyContent: 'center', alignItems: 'center', backgroundColor: '#18181b' }]}> 
-        <Ionicons name="alert-circle" size={36} color="#ef4444" />
-        <Text style={{ color: '#fff', marginTop: 8, fontWeight: 'bold' }}>No video URL</Text>
-        <Text style={{ color: '#fff', fontSize: 12, marginTop: 4 }}>This video is missing or broken.</Text>
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.container, style]}>
@@ -108,7 +51,12 @@ const VideoPlayer: React.FC<VideoPlayerProps> = ({ uri, paused = true, style }) 
         onLoadStart={() => setIsLoading(true)}
         onLoad={() => setIsLoading(false)}
         onPlaybackStatusUpdate={handlePlaybackStatusUpdate}
-        onError={handleError}
+        onError={e => {
+          console.error('Video playback error:', e);
+          console.error('Failed video URI:', uri);
+          setError('Failed to load video');
+          setIsLoading(false);
+        }}
       />
       {isLoading && (
         <View style={styles.loadingOverlay}>

@@ -90,22 +90,30 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                 if cloud_name:
                     # For video, construct the correct Cloudinary video URL
                     if hasattr(obj, 'media_type') and obj.media_type == 'video':
-    # Normalize public_id to avoid repeated or malformed segments
-    clean_id = public_id
-    # Remove any repeated /auto/upload/ or /video/upload/ or /image/upload/ segments
-    for seg in ["auto/upload/", "video/upload/", "image/upload/"]:
-        while clean_id.startswith(seg):
-            clean_id = clean_id[len(seg):]
-    # Remove any leading slashes
-    clean_id = clean_id.lstrip('/')
-    url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{clean_id}"
-    import logging
-    if "auto/upload" in url or url.count("/video/upload/") > 1:
-        logging.warning(f"[SERIALIZER DEBUG] Malformed video URL detected and fixed: {url}")
-    return url
-else:
-    clean_id = public_id
-    for seg in ["auto/upload/", "video/upload/", "image/upload/"]:
+                        # Normalize public_id to avoid repeated or malformed segments
+                        clean_id = public_id
+                        # Remove any repeated /auto/upload/ or /video/upload/ or /image/upload/ segments
+                        for seg in ["auto/upload/", "video/upload/", "image/upload/"]:
+                            while clean_id.startswith(seg):
+                                clean_id = clean_id[len(seg):]
+                        # Remove any leading slashes
+                        clean_id = clean_id.lstrip('/')
+                        url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{clean_id}"
+                        import logging
+                        if "auto/upload" in url or url.count("/video/upload/") > 1:
+                            logging.warning(f"[SERIALIZER DEBUG] Malformed video URL detected and fixed: {url}")
+                        return url
+                    else:
+                        clean_id = public_id
+                        for seg in ["auto/upload/", "video/upload/", "image/upload/"]:
+                            while clean_id.startswith(seg):
+                                clean_id = clean_id[len(seg):]
+                        clean_id = clean_id.lstrip('/')
+                        url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{clean_id}"
+                        import logging
+                        if "auto/upload" in url or url.count("/image/upload/") > 1:
+                            logging.warning(f"[SERIALIZER DEBUG] Malformed image URL detected and fixed: {url}")
+                        return url
         while clean_id.startswith(seg):
             clean_id = clean_id[len(seg):]
     clean_id = clean_id.lstrip('/')

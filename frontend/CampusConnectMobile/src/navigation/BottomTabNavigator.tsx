@@ -30,39 +30,28 @@ const CustomTabBarBackground = () => (
 const BottomTabNavigator = () => {
   const insets = useSafeAreaInsets();
   const { theme } = useTheme();
-  const { unreadCount, unreadChatUsersCount, unreadLikedByCount } = useNotifications();
-
+  const { unreadCount } = useNotifications();
+  
   // Custom tab bar icon with badge
   const renderTabBarIcon = (route: {name: string}, { focused, color, size }: {focused: boolean, color: string, size: number}) => {
-    // Declare variables once only
     let iconName = "home-outline";
     if (route.name === "Home") iconName = "home";
     else if (route.name === "Chat") iconName = "chatbubble-ellipses-outline";
     else if (route.name === "Profile") iconName = "person-outline";
     else if (route.name === "WhoLikedYou") iconName = "eye-outline";
     else if (route.name === "XP") iconName = "star-outline";
-
-    let badgeCount = 0;
-    if (route.name === "Chat") {
-      badgeCount = unreadChatUsersCount;
-    } else if (route.name === "WhoLikedYou") {
-      badgeCount = unreadLikedByCount;
-    }
-    if (route.name === "Chat" || route.name === "WhoLikedYou") {
-      console.log(`[BottomTabNavigator] Rendering badge for ${route.name}: badgeCount=${badgeCount}`);
-    }
-
+    
     return (
       <View style={{ width: 24, height: 24, alignItems: 'center' }}>
         <Ionicons name={iconName} size={size} color={focused ? '#a21caf' : color} />
-        {badgeCount > 0 && (
+        {route.name === "Chat" && unreadCount > 0 && (
           <View style={{
             position: 'absolute',
             right: -6,
             top: -5,
             backgroundColor: '#ef4444',
             borderRadius: 10,
-            width: badgeCount > 9 ? 20 : 16,
+            width: unreadCount > 9 ? 20 : 16,
             height: 16,
             justifyContent: 'center',
             alignItems: 'center',
@@ -74,7 +63,7 @@ const BottomTabNavigator = () => {
               fontSize: 10,
               fontWeight: 'bold',
             }}>
-              {badgeCount > 9 ? '9+' : badgeCount}
+              {unreadCount > 9 ? '9+' : unreadCount}
             </Text>
           </View>
         )}
@@ -141,7 +130,5 @@ const styles = StyleSheet.create({
     opacity: 0.98,
   },
 });
-
-
 
 export default BottomTabNavigator;
