@@ -187,17 +187,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
         </TouchableOpacity>
       </Section>
 
-      {/* Notifications */}
-      <Section title="Notifications">
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Ionicons name="notifications-outline" size={22} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>Push Notification Preferences</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => {}}>
-          <Feather name="mail" size={20} color="#4f46e5" style={themedStyles.icon} />
-          <Text style={themedStyles.rowText}>Email Notification Preferences</Text>
-        </TouchableOpacity>
-      </Section>
+
 
       {/* App Preferences */}
       <Section title="App Preferences">

@@ -718,6 +718,7 @@ const [selectedMessageId, setSelectedMessageId] = useState<number|null>(null);
           setSelectedMessageId(item.id);
           setMenuVisible(true);
         }}
+        delayLongPress={250}
         activeOpacity={0.95}
         style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}
       >
