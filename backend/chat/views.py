@@ -149,7 +149,11 @@ class SendMessageView(APIView):
             )
             print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
             if chat_message.media:
-                print(f"[DEBUG] Media URL: {chat_message.media.url}")
+                # Robustly print media URL for both images and videos
+                from matching.serializers import ChatMessageSerializer
+                serializer = ChatMessageSerializer(chat_message, context={'request': request})
+                media_url = serializer.data.get('media')
+                print(f"[DEBUG] Media URL: {media_url}")
         except ValidationError as ve:
             print(f"[ERROR] ValidationError during media save: {ve}")
             print(traceback.format_exc())
