@@ -9,11 +9,20 @@ import { useEffect, useRef } from 'react';
 import type { NotificationResponse } from 'expo-notifications';
 import type { RootStackParamList } from './navigation/AppNavigator';
 
+import { DeviceEventEmitter } from 'react-native';
+
 export default function App() {
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
   useEffect(() => {
+    // Listen for forced logout event
+    const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
+      if (navigationRef.isReady()) {
+        navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
+      }
+    });
+
     const subscription = Notifications.addNotificationResponseReceivedListener((response: NotificationResponse) => {
       // Prevent duplicate handling
       if (lastNotificationResponse.current === response) return;
@@ -26,7 +35,10 @@ export default function App() {
         navigationRef.navigate('ChatRoom', { matchId, userId } as RootStackParamList['ChatRoom']);
       }
     });
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      logoutSub.remove();
+    };
   }, []);
 
   return (

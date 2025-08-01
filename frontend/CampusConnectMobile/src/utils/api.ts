@@ -97,12 +97,10 @@ api.interceptors.response.use(
       await AsyncStorage.removeItem('user_id');
       // Optional: Add any other user info keys you store
       // Redirect to login screen (React Navigation)
-      if (typeof window !== 'undefined') {
-        window.location.reload(); // For web fallback
-      } else {
-        // For React Native, emit an event or use navigation
-        // DeviceEventEmitter.emit('forceLogout');
-        // Or use a global navigation ref
+      // For React Native, emit an event for forced logout
+      if (typeof window === 'undefined') {
+        const { DeviceEventEmitter } = require('react-native');
+        DeviceEventEmitter.emit('forceLogout');
       }
     }
     return Promise.reject(error);
