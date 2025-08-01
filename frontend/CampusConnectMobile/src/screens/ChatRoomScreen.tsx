@@ -84,6 +84,9 @@ const ChatRoomScreen: React.FC = () => {
   const [selectedMessages, setSelectedMessages] = useState<number[]>([]);
   const [longPressedMessage, setLongPressedMessage] = useState<number | null>(null);
 
+  // Track if user is near the bottom of the chat
+  const [isNearBottom, setIsNearBottom] = useState(true);
+
   // Get current user ID from AsyncStorage
   useEffect(() => {
     const fetchUserId = async () => {
@@ -351,14 +354,20 @@ const ChatRoomScreen: React.FC = () => {
     return () => subscription.remove();
   }, [attachmentSheetVisible]);
 
-  // Auto-scroll to bottom on new message
+  // Smart auto-scroll: only scroll to bottom if user is near bottom or sending a message
+  const prevMessagesLength = useRef(messages.length);
   useEffect(() => {
-    if (messages.length > 0) {
-      setTimeout(() => {
-        flatListRef.current?.scrollToEnd({ animated: true });
-      }, 100);
+    // Only auto-scroll if new message(s) arrived and user is near bottom
+    if (messages.length > prevMessagesLength.current) {
+      // If user is near bottom, scroll to end
+      if (isNearBottom) {
+        setTimeout(() => {
+          flatListRef.current?.scrollToEnd({ animated: true });
+        }, 100);
+      }
     }
-  }, [messages]);
+    prevMessagesLength.current = messages.length;
+  }, [messages, isNearBottom]);
 
   // Mark message as delivered
   const markMessageAsDelivered = async (messageId: number) => {
@@ -1095,15 +1104,29 @@ const ChatRoomScreen: React.FC = () => {
                 </View>
               )}
               <FlatList
-            ref={flatListRef}
-            data={messages}
-            renderItem={renderItem}
-            keyExtractor={(item: any, idx: number) => idx.toString()}
-                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
-            style={{ flex: 1 }}
-            keyboardShouldPersistTaps="always"
-                extraData={searchIndex}
-          />
+  ref={flatListRef}
+  data={messages}
+  renderItem={renderItem}
+  keyExtractor={(item: any, idx: number) => idx.toString()}
+  contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+  style={{ flex: 1 }}
+  keyboardShouldPersistTaps="always"
+  extraData={searchIndex}
+  onScroll={event => {
+    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    // WhatsApp-like: user is near bottom if within 100px of end
+    const paddingToBottom = 100;
+    const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+    setIsNearBottom(isAtBottom);
+  }}
+  onContentSizeChange={() => {
+    // If user is already at bottom, keep isNearBottom true
+    if (flatListRef.current) {
+      flatListRef.current.scrollToEnd({ animated: false });
+    }
+  }}
+/>
+
             </>
         )}
         {isTyping && typingUserId && typingUserId !== currentUserId && (
