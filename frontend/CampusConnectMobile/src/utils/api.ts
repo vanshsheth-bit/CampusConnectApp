@@ -21,36 +21,33 @@ const api = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
+  // Debug: Print outgoing request
   const token = await AsyncStorage.getItem("token");
-  
+  console.log("[API] Outgoing request:", {
+    url: config.url,
+    method: config.method,
+    hasToken: !!token,
+    headers: config.headers
+  });
+
   // Ensure proper URL construction
   if (config.url && !config.url.startsWith('/')) {
     config.url = '/' + config.url;
   }
-  
-  console.log("🔍 API Request:", {
-    method: config.method,
-    url: config.url,
-    baseURL: config.baseURL,
-    fullURL: `${config.baseURL}${config.url}`,
-    hasToken: !!token,
-    headers: config.headers
-  });
-  
+
   if (token) {
     config.headers.Authorization = `Token ${token}`;
   }
-  
+
   // Only set Content-Type for POST requests if not uploading FormData
   if (config.method === 'post' && !config.headers['Content-Type']) {
-    // If data is FormData, let Axios set the Content-Type (it will add the correct boundary)
     if (config.data && typeof config.data === 'object' && config.data instanceof FormData) {
       // Do not set Content-Type
     } else {
       config.headers['Content-Type'] = 'application/json';
     }
   }
-  
+
   return config;
 });
 
@@ -89,6 +86,28 @@ export const paymentAPI = {
   buyXP: (amount: number) =>
     api.post("/payments/buy-xp/", { amount }),
 };
+
+// Response interceptor to handle 401/403 errors globally
+api.interceptors.response.use(
+  response => response,
+  async error => {
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+      // Remove token and redirect to login
+      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('user_id');
+      // Optional: Add any other user info keys you store
+      // Redirect to login screen (React Navigation)
+      if (typeof window !== 'undefined') {
+        window.location.reload(); // For web fallback
+      } else {
+        // For React Native, emit an event or use navigation
+        // DeviceEventEmitter.emit('forceLogout');
+        // Or use a global navigation ref
+      }
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default api;
 

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,6 +31,17 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatUsersCount, setUnreadChatUsersCount] = useState(0);
   const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
+  // Listen for forceLogout event to clear notifications state
+  useEffect(() => {
+    const logoutListener = DeviceEventEmitter.addListener('forceLogout', () => {
+      setNotifications([]);
+      setUnreadCount(0);
+      setUnreadChatUsersCount(0);
+      setUnreadLikedByCount(0);
+    });
+    return () => logoutListener.remove();
+  }, []);
+
   // Debug: Log all badge state changes
   useEffect(() => {
     console.log('[NotificationsContext] unreadChatUsersCount changed:', unreadChatUsersCount);
