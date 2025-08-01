@@ -102,16 +102,7 @@ export default function YourProfileScreen() {
   const fetchProfile = useCallback(async () => {
     try {
       const { data } = await api.get<ProfileResponse>('/users/profile/');
-      console.log('📸 Profile data received:', {
-        profile_photo: data.profile_photo,
-        extra_photos_count: data.extra_photos?.length,
-        extra_photos: data.extra_photos?.map(p => p.image)
-      });
-      // Show alert with image URLs for debugging
-      Alert.alert(
-        'Debug Info', 
-        `Profile Photo: ${data.profile_photo || 'None'}\nExtra Photos: ${data.extra_photos?.length || 0}`
-      );
+      
       setProfile(data);
       setFullName(data.username);
       setBio(data.bio || '');
