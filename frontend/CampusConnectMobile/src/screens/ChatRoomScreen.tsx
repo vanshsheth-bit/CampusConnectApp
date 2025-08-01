@@ -78,6 +78,11 @@ const ChatRoomScreen: React.FC = () => {
   const [searchIndex, setSearchIndex] = useState<number | null>(null);
   const [searchMatches, setSearchMatches] = useState<number[]>([]);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
+  
+  // Message deletion and selection states
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedMessages, setSelectedMessages] = useState<number[]>([]);
+  const [longPressedMessage, setLongPressedMessage] = useState<number | null>(null);
 
   // Get current user ID from AsyncStorage
   useEffect(() => {
@@ -257,6 +262,41 @@ const ChatRoomScreen: React.FC = () => {
             case 'user_status':
               if (data.user_id === userId) {
                 setIsUserOnline(data.status === 'online');
+              }
+              break;
+              
+            case 'message_deleted':
+              console.log('[WebSocket] Message deleted:', data.message_id);
+              // Remove the deleted message from the UI
+              setMessages(prev => prev.filter(msg => 
+                msg.id !== parseInt(data.message_id)
+              ));
+              
+              // If in selection mode and this message was selected, remove it from selection
+              if (selectionMode) {
+                setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
+              }
+              break;
+              
+            case 'messages_deleted':
+              console.log('[WebSocket] Multiple messages deleted:', data.message_ids);
+              // Remove all deleted messages from the UI
+              if (data.message_ids && Array.isArray(data.message_ids)) {
+                setMessages(prev => prev.filter(msg => 
+                  !data.message_ids.includes(msg.id)
+                ));
+                
+                // If in selection mode, also remove from selected messages
+                if (selectionMode) {
+                  setSelectedMessages(prev => 
+                    prev.filter(id => !data.message_ids.includes(id))
+                  );
+                }
+                
+                // Exit selection mode if all selected messages were deleted
+                if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) {
+                  setSelectionMode(false);
+                }
               }
               break;
               
@@ -596,12 +636,120 @@ const ChatRoomScreen: React.FC = () => {
       Alert.alert('Error', 'Failed to clear chat.');
     }
   };
+  
   // Handler for Search
   const handleSearch = () => {
     setMenuVisible(false);
     setSearchMode(true);
     setSearchQuery('');
     setSearchIndex(null);
+  };
+  
+  // Handler for deleting a single message
+  const handleDeleteMessage = async (messageId: number) => {
+    try {
+      await api.post('/chat/delete-message/', { message_id: messageId });
+      // UI will be updated by the WebSocket message_deleted event
+      // But we'll also update it here for immediate feedback
+      setMessages(prev => prev.filter(msg => msg.id !== messageId));
+    } catch (err: any) {
+      console.error('Error deleting message:', err);
+      if (err.response?.status === 403) {
+        Alert.alert('Error', 'You can only delete your own messages.');
+      } else {
+        Alert.alert('Error', 'Failed to delete message.');
+      }
+    }
+  };
+  
+  // Handler for deleting multiple messages
+  const handleDeleteSelectedMessages = async () => {
+    if (selectedMessages.length === 0) return;
+    
+    try {
+      // Use the bulk delete endpoint to delete all selected messages at once
+      await api.post('/chat/bulk-delete/', { message_ids: selectedMessages });
+      
+      // UI will be updated by the WebSocket messages_deleted event
+      // But we'll also update it here for immediate feedback
+      setMessages(prev => prev.filter(msg => !selectedMessages.includes(msg.id)));
+      
+      // Exit selection mode
+      setSelectionMode(false);
+      setSelectedMessages([]);
+      
+    } catch (err) {
+      console.error('Error deleting multiple messages:', err);
+      Alert.alert('Error', 'Failed to delete messages. You can only delete your own messages.');
+    }
+  };
+  
+  // Toggle message selection
+  const toggleMessageSelection = (messageId: number) => {
+    if (selectedMessages.includes(messageId)) {
+      setSelectedMessages(prev => prev.filter(id => id !== messageId));
+    } else {
+      setSelectedMessages(prev => [...prev, messageId]);
+    }
+  };
+  
+  // Select all messages from the current user
+  const selectAllUserMessages = () => {
+    const userMessages = messages
+      .filter(msg => msg.sender === currentUserId)
+      .map(msg => msg.id);
+    
+    setSelectedMessages(userMessages);
+  };
+  
+  // Handle long press on a message
+  const handleMessageLongPress = (message: any) => {
+    // Only allow deleting your own messages
+    if (message.sender !== currentUserId) {
+      Alert.alert('Info', 'You can only delete your own messages.');
+      return;
+    }
+    
+    setLongPressedMessage(message.id);
+    
+    // Show action sheet with options
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          options: ['Cancel', 'Delete', 'Select Messages'],
+          destructiveButtonIndex: 1,
+          cancelButtonIndex: 0,
+        },
+        (buttonIndex) => {
+          if (buttonIndex === 1) { // Delete
+            handleDeleteMessage(message.id);
+          } else if (buttonIndex === 2) { // Select Messages
+            setSelectionMode(true);
+            setSelectedMessages([message.id]);
+          }
+        }
+      );
+    } else {
+      // For Android, show an Alert with options
+      Alert.alert(
+        'Message Options',
+        'What would you like to do?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete', onPress: () => handleDeleteMessage(message.id), style: 'destructive' },
+          { text: 'Select Messages', onPress: () => {
+            setSelectionMode(true);
+            setSelectedMessages([message.id]);
+          }}
+        ]
+      );
+    }
+  };
+  
+  // Exit selection mode
+  const exitSelectionMode = () => {
+    setSelectionMode(false);
+    setSelectedMessages([]);
   };
   // Search logic
   useEffect(() => {
@@ -644,6 +792,7 @@ const ChatRoomScreen: React.FC = () => {
     const isVideo = item.media_type === 'video';
     const isMediaOnly = (mediaUrl && !item.message);
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
+    const isSelected = selectionMode && selectedMessages.includes(item.id);
     
     console.log('Rendering message:', { 
       id: item.id, 
@@ -654,11 +803,23 @@ const ChatRoomScreen: React.FC = () => {
       API_BASE_URL
     });
     
-    return (
-      <View style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12 }}>
+    // Message container with selection handling
+    const messageContainer = (
+      <TouchableOpacity
+        activeOpacity={0.8}
+        onLongPress={() => handleMessageLongPress(item)}
+        onPress={() => {
+          if (selectionMode) {
+            toggleMessageSelection(item.id);
+          }
+        }}
+        style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12, width: '100%' }}
+      >
         <View style={[
           !isMediaOnly && {
-            backgroundColor: isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6'),
+            backgroundColor: isSelected 
+              ? '#4a5568' // Dark selection color
+              : (isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6')),
             borderRadius: 18,
             borderBottomRightRadius: isMe ? 6 : 18,
             borderBottomLeftRadius: isMe ? 18 : 6,
@@ -671,6 +832,10 @@ const ChatRoomScreen: React.FC = () => {
             shadowRadius: 2,
             elevation: 1,
           },
+          isSelected && {
+            borderWidth: 2,
+            borderColor: '#3182ce', // Selection border color
+          }
         ]}>
           {mediaUrl && isImage ? (
             <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
@@ -754,8 +919,10 @@ const ChatRoomScreen: React.FC = () => {
           </Text>
           {isMe && <Tick status={item.status} />}
         </View>
-      </View>
+      </TouchableOpacity>
     );
+    
+    return messageContainer;
   };
 
   // --- UI rendering with Ready.AI structure ---
@@ -900,6 +1067,33 @@ const ChatRoomScreen: React.FC = () => {
                   )}
                 </View>
               )}
+              
+              {/* Selection Mode Header */}
+              {selectionMode && (
+                <View style={{ padding: 12, backgroundColor: '#3182ce', borderBottomWidth: 1, borderBottomColor: '#ECECEC', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <TouchableOpacity onPress={exitSelectionMode} style={{ marginRight: 12 }}>
+                      <Ionicons name="close" size={24} color="#fff" />
+                    </TouchableOpacity>
+                    <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 16 }}>
+                      {selectedMessages.length} selected
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row' }}>
+                    <TouchableOpacity 
+                      onPress={selectAllUserMessages}
+                      style={{ marginRight: 16 }}
+                    >
+                      <Ionicons name="checkmark-done" size={24} color="#fff" />
+                    </TouchableOpacity>
+                    {selectedMessages.length > 0 && (
+                      <TouchableOpacity onPress={handleDeleteSelectedMessages}>
+                        <Ionicons name="trash-outline" size={24} color="#fff" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              )}
               <FlatList
             ref={flatListRef}
             data={messages}
@@ -919,27 +1113,38 @@ const ChatRoomScreen: React.FC = () => {
         )}
       </View>
 
-      {/* Message Input */}
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 28, margin: 10, paddingHorizontal: 12, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 2, elevation: 2 }}>
-            <TouchableOpacity style={{ padding: 6 }} onPress={handleAttachment}>
-              <MaterialCommunityIcons name="paperclip" size={24} color="#A1A1AA" />
-            </TouchableOpacity>
-        <TextInput
-              style={{ flex: 1, fontSize: 16, backgroundColor: '#F3F4F6', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 8, color: '#23232b' }}
-          value={input}
-          onChangeText={handleTyping}
-              placeholder="Message..."
-          editable={!isBlockedByMe && !hasBlockedMe}
-              placeholderTextColor={'#A1A1AA'}
-              returnKeyType="send"
-              onSubmitEditing={handleSend}
-        />
-            <TouchableOpacity style={{ backgroundColor: '#6C63FF', borderRadius: 20, padding: 10, marginLeft: 4 }} onPress={handleSend} disabled={!input.trim() || !wsConnected || sending || isBlockedByMe || hasBlockedMe}>
-              <MaterialCommunityIcons name="send" size={22} color="#fff" />
-        </TouchableOpacity>
-      </View>
-        </KeyboardAvoidingView>
+      {/* Message Input - Hidden when in selection mode */}
+        {!selectionMode && (
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', borderRadius: 28, margin: 10, paddingHorizontal: 12, paddingVertical: 6, shadowColor: '#000', shadowOpacity: 0.04, shadowRadius: 2, elevation: 2 }}>
+              <TouchableOpacity style={{ padding: 6 }} onPress={handleAttachment}>
+                <MaterialCommunityIcons name="paperclip" size={24} color="#A1A1AA" />
+              </TouchableOpacity>
+              <TextInput
+                style={{ flex: 1, fontSize: 16, backgroundColor: '#F3F4F6', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, marginHorizontal: 8, color: '#23232b' }}
+                value={input}
+                onChangeText={handleTyping}
+                placeholder="Message..."
+                editable={!isBlockedByMe && !hasBlockedMe}
+                placeholderTextColor={'#A1A1AA'}
+                returnKeyType="send"
+                onSubmitEditing={handleSend}
+              />
+              <TouchableOpacity 
+                style={{ 
+                  backgroundColor: '#6C63FF', 
+                  borderRadius: 20, 
+                  padding: 10, 
+                  marginLeft: 4 
+                }} 
+                onPress={handleSend} 
+                disabled={!input.trim() || !wsConnected || sending || isBlockedByMe || hasBlockedMe}
+              >
+                <MaterialCommunityIcons name="send" size={22} color="#fff" />
+              </TouchableOpacity>
+            </View>
+          </KeyboardAvoidingView>
+        )}
         {mediaPreview && (
           <Modal visible transparent animationType="fade">
             <TouchableWithoutFeedback onPress={() => setMediaPreview(null)}>
