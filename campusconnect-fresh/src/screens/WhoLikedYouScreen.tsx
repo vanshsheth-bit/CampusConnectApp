@@ -1,5 +1,5 @@
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
-import { API_BASE_URL, halfRevealHint } from '../utils/api';
+import API_BASE_URL from '../utils/api';
 import React, { useState, useEffect } from "react";
 import {
   View,
