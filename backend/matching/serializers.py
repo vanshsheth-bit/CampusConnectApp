@@ -53,6 +53,12 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         fields = ['id', 'sender', 'receiver', 'message', 'timestamp', 'match_id', 'is_read', 'status', 'media', 'media_type']
 
     def get_media(self, obj):
+        # DEBUG: Print all relevant info for diagnostics
+        import logging
+        try:
+            logging.warning(f"[SERIALIZER DEBUG] get_media: message_id={getattr(obj, 'id', None)}, media={getattr(obj, 'media', None)}, media_type={getattr(obj, 'media_type', None)}")
+        except Exception as e:
+            logging.error(f"[SERIALIZER DEBUG] Error logging media info: {e}")
         """
         Return clean Cloudinary URL for media field.
         Handles CloudinaryField, legacy string URLs, and FileField double-URL issues.
