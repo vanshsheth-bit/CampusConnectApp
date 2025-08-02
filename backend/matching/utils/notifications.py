@@ -12,9 +12,10 @@ from google.auth.transport.requests import Request
 import os
 
 # Load from environment variables for security
+BACKEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 FCM_SERVICE_ACCOUNT_FILE = os.environ.get(
     'GOOGLE_APPLICATION_CREDENTIALS',
-    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'firebase', 'service-account.json'))
+    os.path.join(BACKEND_DIR, 'firebase', 'service-account.json')
 )
 FCM_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'your-firebase-project-id')
 FCM_SEND_URL = f'https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send'
