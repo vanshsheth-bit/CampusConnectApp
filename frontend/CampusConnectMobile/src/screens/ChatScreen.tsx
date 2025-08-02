@@ -127,7 +127,38 @@ const ChatScreen = () => {
   useEffect(() => {
     const moveToTopSub = DeviceEventEmitter.addListener('moveChatToTop', (payload) => {
       console.log('[ChatScreen][DeviceEventEmitter] moveChatToTop event received', payload);
-      fetchMatches(payload);
+      if (!payload || (!payload.matchId && !payload.userId)) {
+        console.log('[ChatScreen][moveChatToTop] Invalid payload, skipping instant update.');
+        return;
+      }
+      setMatches((prevMatches) => {
+        if (!prevMatches || !Array.isArray(prevMatches)) return prevMatches;
+        // Find the chat item
+        const idx = prevMatches.findIndex((m) =>
+          (payload.matchId && m.match_id === payload.matchId) ||
+          (payload.userId && m.user_id === payload.userId)
+        );
+        if (idx === -1) {
+          console.log('[ChatScreen][moveChatToTop] Chat not found in current matches, skipping local update.');
+          return prevMatches;
+        }
+        const updatedMatches = [...prevMatches];
+        const chat = { ...updatedMatches[idx] };
+        // Update preview and unread count instantly
+        if (payload.lastMessage) chat.last_message = payload.lastMessage;
+        if (payload.lastMessageTime) chat.last_message_time = payload.lastMessageTime;
+        if (typeof chat.unread_count === 'number') chat.unread_count = (chat.unread_count || 0) + 1;
+        if (payload.media) chat.media = payload.media;
+        if (payload.mediaType) chat.media_type = payload.mediaType;
+        // Move chat to top
+        updatedMatches.splice(idx, 1);
+        updatedMatches.unshift(chat);
+        // Update unread count context
+        const unreadUsers = updatedMatches.filter((m) => m.unread_count > 0).length;
+        setUnreadChatUsersCount(unreadUsers);
+        console.log('[ChatScreen][moveChatToTop] Updated chat moved to top and unread badge incremented.');
+        return updatedMatches;
+      });
     });
     return () => moveToTopSub.remove();
   }, []);

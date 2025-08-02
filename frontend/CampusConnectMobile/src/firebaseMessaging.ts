@@ -58,11 +58,12 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         console.log('[FCM][BG] Android notification channel created:', channelId);
       }
       // Prepare notification data with proper type information
+      // Always standardize notification data for navigation
       const notificationData = {
         ...remoteMessage.data,
-        type: remoteMessage.data?.type || 
-              (remoteMessage.data?.match_id ? 'chat_message' : 
-               remoteMessage.data?.user_id ? 'like' : 'default')
+        type: remoteMessage.data?.type || (remoteMessage.data?.match_id ? 'chat_message' : remoteMessage.data?.user_id ? 'like' : 'default'),
+        match_id: remoteMessage.data?.match_id || remoteMessage.data?.matchId || '',
+        sender_id: remoteMessage.data?.sender_id || remoteMessage.data?.userId || '',
       };
       console.log('[FCM][BG] Displaying background notification:', {
         title: remoteMessage.notification.title,

@@ -92,8 +92,8 @@ export default function App() {
         // Handle navigation based on notification data
         if (detail.notification && detail.notification.data) {
           const data = detail.notification.data as any;
-          if (data.type === 'chat_message' && data.match_id && data.sender_id) {
-            // Navigate to chat room
+          // Always check for chat navigation regardless of type
+          if ((data.type === 'chat_message' || (!!data.match_id && !!data.sender_id))) {
             if (navigationRef.isReady()) {
               navigationRef.navigate('ChatRoom', { 
                 matchId: Number(data.match_id), 
@@ -101,7 +101,6 @@ export default function App() {
               });
             }
           } else if (data.type === 'like' && data.user_id) {
-            // Navigate to who liked you screen
             if (navigationRef.isReady()) {
               navigationRef.navigate('WhoLikedYou', { 
                 highlightUserId: Number(data.user_id) 
