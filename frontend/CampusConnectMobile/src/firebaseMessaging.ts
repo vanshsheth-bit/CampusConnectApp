@@ -92,15 +92,18 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
   // Foreground messages
   const unsubscribe = messaging().onMessage(remoteMessage => {
     try {
-      console.log('[FCM][FG] Foreground message received:', remoteMessage);
+      console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered ---');
+      console.log('[FCM][FG][DEBUG] Raw remoteMessage:', JSON.stringify(remoteMessage, null, 2));
       
       // Always call user handler
+      console.log('[FCM][FG][DEBUG] Calling user-provided onMessage handler...');
       onMessage(remoteMessage);
       
       // For foreground notifications, we need to display them manually using Notifee
       // since FCM doesn't show them automatically when app is in foreground
       // --- PATCH: Always show Notifee notification for foreground FCM, just like background ---
       if (remoteMessage && remoteMessage.notification) {
+        console.log('[FCM][FG][DEBUG] remoteMessage.notification present:', JSON.stringify(remoteMessage.notification, null, 2));
         // Standardize data fields for consistency with background notifications
         const notificationData = {
           ...remoteMessage.data,
@@ -109,6 +112,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
           match_id: remoteMessage.data?.match_id || remoteMessage.data?.matchId || '',
           sender_id: remoteMessage.data?.sender_id || remoteMessage.data?.userId || '',
         };
+        console.log('[FCM][FG][DEBUG] Computed notificationData:', JSON.stringify(notificationData, null, 2));
         
         // Display foreground notification using Notifee
         (async () => {
@@ -122,6 +126,12 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
               });
             }
             
+            console.log('[FCM][FG][DEBUG] Displaying notification with Notifee:', {
+              title: remoteMessage.notification?.title || 'New Notification',
+              body: remoteMessage.notification?.body || 'You have a new notification',
+              android: { channelId, pressAction: { id: 'default' }, importance: AndroidImportance.HIGH },
+              data: notificationData
+            });
             await notifee.displayNotification({
               title: remoteMessage.notification?.title || 'New Notification',
               body: remoteMessage.notification?.body || 'You have a new notification',
@@ -133,36 +143,49 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
               data: notificationData,
             });
             
-            console.log('[FCM][FG] Displayed foreground notification with Notifee');
+            console.log('[FCM][FG][DEBUG] Successfully displayed foreground notification with Notifee');
           } catch (err) {
-            console.error('[FCM][FG] Error displaying foreground notification:', err);
+            console.error('[FCM][FG][ERROR] Error displaying foreground notification:', err, remoteMessage);
           }
         })();
       }
       
       // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
       if (remoteMessage && remoteMessage.data) {
+        console.log('[FCM][FG][DEBUG] remoteMessage.data present:', JSON.stringify(remoteMessage.data, null, 2));
         // Normalize data fields to handle both formats (match_id/matchId and sender_id/userId)
         const matchId = remoteMessage.data.match_id || remoteMessage.data.matchId;
         const userId = remoteMessage.data.sender_id || remoteMessage.data.userId;
         const { sender_username, body, title } = remoteMessage.data;
         
         // Check global.currentChatRoom
+        console.log('[FCM][FG][DEBUG] global.currentChatRoom:', JSON.stringify(global.currentChatRoom, null, 2));
         if (!global.currentChatRoom || 
             Number(global.currentChatRoom.matchId) !== Number(matchId) || 
             Number(global.currentChatRoom.userId) !== Number(userId)) {
           console.log('[FCM][FG] Not in current chat room, updating badge and showing in-app banner.');
           
           // Update chat badge (refresh badge counts)
+          console.log('[FCM][FG][DEBUG] Emitting DeviceEventEmitter event: refreshChatList');
           DeviceEventEmitter.emit('refreshChatList');
           
           // Move chat to top in ChatScreen
+          console.log('[FCM][FG][DEBUG] Emitting DeviceEventEmitter event: moveChatToTop', {
+            matchId: matchId ? Number(matchId) : undefined,
+            userId: userId ? Number(userId) : undefined
+          });
           DeviceEventEmitter.emit('moveChatToTop', {
             matchId: matchId ? Number(matchId) : undefined,
             userId: userId ? Number(userId) : undefined
           });
           
           // Show in-app banner
+          console.log('[FCM][FG][DEBUG] Emitting DeviceEventEmitter event: showInAppBanner', {
+            title: title || sender_username || 'New Message',
+            message: body || remoteMessage.notification?.body || '',
+            matchId: matchId ? Number(matchId) : undefined,
+            userId: userId ? Number(userId) : undefined
+          });
           DeviceEventEmitter.emit('showInAppBanner', {
             title: title || sender_username || 'New Message',
             message: body || remoteMessage.notification?.body || '',
@@ -170,15 +193,15 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
             userId: userId ? Number(userId) : undefined
           });
           
-          console.log('[FCM][FG] Emitted refreshChatList, moveChatToTop, showInAppBanner events.');
+          console.log('[FCM][FG][DEBUG] Emitted refreshChatList, moveChatToTop, showInAppBanner events.');
         } else {
-          console.log('[FCM][FG] Message for current chat room, not updating badge or banner.');
+          console.log('[FCM][FG][DEBUG] Message is for the current chat room, not updating badge or banner.');
         }
       } else {
-        console.warn('[FCM][FG] Foreground message missing data:', remoteMessage);
+        console.warn('[FCM][FG][WARN] Foreground message missing data:', JSON.stringify(remoteMessage, null, 2));
       }
     } catch (err) {
-      console.error('[FCM][FG][Error] Error handling foreground FCM message:', err, remoteMessage);
+      console.error('[FCM][FG][ERROR] Error handling foreground FCM message:', err, remoteMessage);
     }
   });
 
