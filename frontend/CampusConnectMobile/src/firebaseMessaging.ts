@@ -1,5 +1,6 @@
 import messaging from '@react-native-firebase/messaging';
 import { Platform, Alert, DeviceEventEmitter } from 'react-native';
+import notifee, { AndroidImportance } from '@notifee/react-native';
 
 export async function requestUserPermission() {
   const authStatus = await messaging().requestPermission();
@@ -18,6 +19,30 @@ export async function getFcmToken() {
   const fcmToken = await messaging().getToken();
   return fcmToken;
 }
+
+// Register background handler at the TOP LEVEL for RNFirebase
+messaging().setBackgroundMessageHandler(async remoteMessage => {
+  if (remoteMessage && remoteMessage.notification) {
+    let channelId = 'default';
+    if (Platform.OS === 'android') {
+      channelId = await notifee.createChannel({
+        id: 'default',
+        name: 'Default',
+        importance: AndroidImportance.HIGH,
+      });
+    }
+    await notifee.displayNotification({
+      title: remoteMessage.notification.title,
+      body: remoteMessage.notification.body,
+      android: {
+        channelId,
+        pressAction: { id: 'default' },
+        importance: AndroidImportance.HIGH,
+      },
+      data: remoteMessage.data,
+    });
+  }
+});
 
 export function setupNotificationListeners(onMessage: (remoteMessage: any) => void) {
   // Foreground messages
@@ -49,23 +74,27 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
 
   // Background & quit state handled via setBackgroundMessageHandler
   messaging().setBackgroundMessageHandler(async remoteMessage => {
-    // Show notification for background/quit state
+    // Show notification for background/quit state using Notifee
     if (remoteMessage && remoteMessage.notification) {
-      // For Android, display notification using messaging().displayNotification (if available)
-      // For iOS, fallback to Alert (system notification should be handled by OS if configured)
+      // Create Android channel if needed
+      let channelId = 'default';
       if (Platform.OS === 'android') {
-        // If using react-native-push-notification or similar, integrate here
-        // Otherwise, try to use messaging().displayNotification if implemented (not in all versions)
-        // Fallback: rely on FCM data/payload to show notification
-        // Optionally: use Notifee or PushNotification for custom notification
-        // For now, use Headless JS or log for debug
-        console.log('[FCM][BG] Received background notification:', remoteMessage);
-      } else if (Platform.OS === 'ios') {
-        // iOS: system notification should show automatically if payload is correct
-        // Optionally: show Alert as fallback
-        // Alert.alert(remoteMessage.notification.title || 'Notification', remoteMessage.notification.body || '');
-        console.log('[FCM][BG] Received background notification (iOS):', remoteMessage);
+        channelId = await notifee.createChannel({
+          id: 'default',
+          name: 'Default',
+          importance: AndroidImportance.HIGH,
+        });
       }
+      await notifee.displayNotification({
+        title: remoteMessage.notification.title,
+        body: remoteMessage.notification.body,
+        android: {
+          channelId,
+          pressAction: { id: 'default' },
+          importance: AndroidImportance.HIGH,
+        },
+        data: remoteMessage.data,
+      });
     } else {
       console.log('[FCM][BG] RemoteMessage missing notification payload:', remoteMessage);
     }
