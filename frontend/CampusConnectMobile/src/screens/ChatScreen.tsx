@@ -57,14 +57,17 @@ const ChatScreen = () => {
     });
     // Listen for refresh after sending a message
     const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => {
+  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received');
       fetchMatches();
     });
     // Listen for real-time chat list refresh on new message
     const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => {
+  console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received');
       fetchMatches();
     });
     // Listen for refresh after reading a chat
     const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
+  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received');
       console.log('[ChatScreen] refreshAfterRead event received, refreshing matches');
       fetchMatches();
     });
@@ -87,6 +90,7 @@ const ChatScreen = () => {
       console.log('API /matching/matches/ response:', res.data.matches);
       const matchesList = res.data.matches || [];
       setMatches(matchesList);
+console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
       setLoading(false);
       // Calculate unreadChatUsersCount and update context
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;

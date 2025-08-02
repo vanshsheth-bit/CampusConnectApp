@@ -156,6 +156,7 @@ const unreadUsers = unreadUserIds.size;
         const wsUrl = `${process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com'}/ws/notifications/?token=${token}`;
         ws = new WebSocket(wsUrl);
         ws.onmessage = (event) => {
+  console.log('[NotificationsContext][WebSocket] Message received:', event.data);
           try {
             const data = JSON.parse(event.data);
             if (data.message) {
@@ -171,8 +172,10 @@ const unreadUsers = unreadUserIds.size;
               ) {
                 refreshBadgeCounts();
                 // Trigger chat list refresh in ChatScreen for real-time update
-                DeviceEventEmitter.emit('refreshAfterSend');
-                DeviceEventEmitter.emit('refreshChatList');
+                console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshAfterSend');
+DeviceEventEmitter.emit('refreshAfterSend');
+                console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
+DeviceEventEmitter.emit('refreshChatList');
                 // Foreground notification: Only show if not already in the relevant chat room (basic check)
                 if (data.type === 'chat_message' && data.message && data.match_id) {
                   showForegroundNotification({
@@ -187,7 +190,8 @@ const unreadUsers = unreadUserIds.size;
                     global.currentChatRoom.matchId !== data.match_id ||
                     global.currentChatRoom.userId !== data.sender_id
                   ) {
-                    DeviceEventEmitter.emit('showInAppBanner', {
+                    console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { title: data.sender_username ? `${data.sender_username}` : 'New Message', message: data.message, matchId: data.match_id, userId: data.sender_id });
+DeviceEventEmitter.emit('showInAppBanner', {
                       title: data.sender_username ? `${data.sender_username}` : 'New Message',
                       message: data.message,
                       matchId: data.match_id,
