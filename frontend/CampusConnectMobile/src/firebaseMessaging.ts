@@ -31,6 +31,16 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         importance: AndroidImportance.HIGH,
       });
     }
+    
+    // Prepare notification data with proper type information
+    const notificationData = {
+      ...remoteMessage.data,
+      // Ensure we have a type field for routing
+      type: remoteMessage.data?.type || 
+            (remoteMessage.data?.match_id ? 'chat_message' : 
+             remoteMessage.data?.user_id ? 'like' : 'default')
+    };
+    
     await notifee.displayNotification({
       title: remoteMessage.notification.title,
       body: remoteMessage.notification.body,
@@ -39,7 +49,7 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         pressAction: { id: 'default' },
         importance: AndroidImportance.HIGH,
       },
-      data: remoteMessage.data,
+      data: notificationData,
     });
   }
 });
@@ -73,6 +83,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
   });
 
   // Background & quit state handled via setBackgroundMessageHandler
+  // Note: This is redundant with the top-level handler but kept for backward compatibility
   messaging().setBackgroundMessageHandler(async remoteMessage => {
     // Show notification for background/quit state using Notifee
     if (remoteMessage && remoteMessage.notification) {
@@ -85,6 +96,16 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
           importance: AndroidImportance.HIGH,
         });
       }
+      
+      // Prepare notification data with proper type information
+      const notificationData = {
+        ...remoteMessage.data,
+        // Ensure we have a type field for routing
+        type: remoteMessage.data?.type || 
+              (remoteMessage.data?.match_id ? 'chat_message' : 
+               remoteMessage.data?.user_id ? 'like' : 'default')
+      };
+      
       await notifee.displayNotification({
         title: remoteMessage.notification.title,
         body: remoteMessage.notification.body,
@@ -93,7 +114,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
           pressAction: { id: 'default' },
           importance: AndroidImportance.HIGH,
         },
-        data: remoteMessage.data,
+        data: notificationData,
       });
     } else {
       console.log('[FCM][BG] RemoteMessage missing notification payload:', remoteMessage);
