@@ -93,21 +93,74 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
   const unsubscribe = messaging().onMessage(remoteMessage => {
     try {
       console.log('[FCM][FG] Foreground message received:', remoteMessage);
+      
       // Always call user handler
       onMessage(remoteMessage);
+      
+      // For foreground notifications, we need to display them manually using Notifee
+      // since FCM doesn't show them automatically when app is in foreground
+      if (remoteMessage && remoteMessage.notification) {
+        // Standardize data fields for consistency with background notifications
+        const notificationData = {
+          ...remoteMessage.data,
+          type: remoteMessage.data?.type || (remoteMessage.data?.match_id || remoteMessage.data?.matchId ? 'chat_message' : 
+                                           remoteMessage.data?.user_id || remoteMessage.data?.userId ? 'like' : 'default'),
+          match_id: remoteMessage.data?.match_id || remoteMessage.data?.matchId || '',
+          sender_id: remoteMessage.data?.sender_id || remoteMessage.data?.userId || '',
+        };
+        
+        // Display foreground notification using Notifee
+        (async () => {
+          try {
+            let channelId = 'default';
+            if (Platform.OS === 'android') {
+              channelId = await notifee.createChannel({
+                id: 'default',
+                name: 'Default',
+                importance: AndroidImportance.HIGH,
+              });
+            }
+            
+            await notifee.displayNotification({
+              title: remoteMessage.notification?.title || 'New Notification',
+              body: remoteMessage.notification?.body || 'You have a new notification',
+              android: {
+                channelId,
+                pressAction: { id: 'default' },
+                importance: AndroidImportance.HIGH,
+              },
+              data: notificationData,
+            });
+            
+            console.log('[FCM][FG] Displayed foreground notification with Notifee');
+          } catch (err) {
+            console.error('[FCM][FG] Error displaying foreground notification:', err);
+          }
+        })();
+      }
+      
       // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
       if (remoteMessage && remoteMessage.data) {
-        const { matchId, userId, sender_username, body, title } = remoteMessage.data;
+        // Normalize data fields to handle both formats (match_id/matchId and sender_id/userId)
+        const matchId = remoteMessage.data.match_id || remoteMessage.data.matchId;
+        const userId = remoteMessage.data.sender_id || remoteMessage.data.userId;
+        const { sender_username, body, title } = remoteMessage.data;
+        
         // Check global.currentChatRoom
-        if (!global.currentChatRoom || Number(global.currentChatRoom.matchId) !== Number(matchId) || Number(global.currentChatRoom.userId) !== Number(userId)) {
+        if (!global.currentChatRoom || 
+            Number(global.currentChatRoom.matchId) !== Number(matchId) || 
+            Number(global.currentChatRoom.userId) !== Number(userId)) {
           console.log('[FCM][FG] Not in current chat room, updating badge and showing in-app banner.');
+          
           // Update chat badge (refresh badge counts)
           DeviceEventEmitter.emit('refreshChatList');
+          
           // Move chat to top in ChatScreen
           DeviceEventEmitter.emit('moveChatToTop', {
             matchId: matchId ? Number(matchId) : undefined,
             userId: userId ? Number(userId) : undefined
           });
+          
           // Show in-app banner
           DeviceEventEmitter.emit('showInAppBanner', {
             title: title || sender_username || 'New Message',
@@ -115,6 +168,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
             matchId: matchId ? Number(matchId) : undefined,
             userId: userId ? Number(userId) : undefined
           });
+          
           console.log('[FCM][FG] Emitted refreshChatList, moveChatToTop, showInAppBanner events.');
         } else {
           console.log('[FCM][FG] Message for current chat room, not updating badge or banner.');

@@ -111,29 +111,36 @@ export default function App() {
       }
     });
     
-    // Return cleanup function
     return () => {
       if (unsubscribeForeground) {
         unsubscribeForeground();
       }
     };
+  }, [navigationRef]);
 
+  // Set up FCM and in-app notification handling
+  useEffect(() => {
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
       if (token) {
         saveFcmTokenToBackend(token);
-        console.log('FCM Token:', token);
+        console.log('[FCM] Token registered:', token);
       }
     });
 
     const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
       // Show foreground notification as in-app banner
+      console.log('[App] Received foreground message, emitting showInAppBanner event');
       if (remoteMessage && remoteMessage.notification) {
+        // Normalize data fields to handle both formats (match_id/matchId and sender_id/userId)
+        const matchId = remoteMessage.data?.match_id || remoteMessage.data?.matchId;
+        const userId = remoteMessage.data?.sender_id || remoteMessage.data?.userId;
+        
         DeviceEventEmitter.emit('showInAppBanner', {
-          title: remoteMessage.notification.title || 'Notification',
-          message: remoteMessage.notification.body || '',
-          matchId: remoteMessage.data?.match_id ? Number(remoteMessage.data.match_id) : undefined,
-          userId: remoteMessage.data?.sender_id ? Number(remoteMessage.data.sender_id) : undefined
+          title: remoteMessage.notification?.title || 'Notification',
+          message: remoteMessage.notification?.body || '',
+          matchId: matchId ? Number(matchId) : undefined,
+          userId: userId ? Number(userId) : undefined
         });
       }
     });

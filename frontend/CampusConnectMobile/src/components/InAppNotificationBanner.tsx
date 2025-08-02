@@ -15,30 +15,50 @@ const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, onP
   React.useEffect(() => {
     console.log('[InAppNotificationBanner] Rendered with props:', { visible, title, message });
   }, [visible, title, message]);
+  
   const translateY = React.useRef(new Animated.Value(-100)).current;
+  
+  // Reset animation value when component mounts
+  React.useEffect(() => {
+    translateY.setValue(-100);
+  }, []);
+  
   useEffect(() => {
+    console.log('[InAppNotificationBanner] Visibility changed:', visible);
     if (visible) {
+      // Reset position before animating in
+      translateY.setValue(-100);
+      
+      // Animate in
       Animated.spring(translateY, {
         toValue: 0,
         useNativeDriver: true,
+        friction: 8,
+        tension: 50
       }).start();
+      
       // Auto-hide after 3.5s
       const timer = setTimeout(() => {
         Animated.timing(translateY, {
           toValue: -100,
           duration: 300,
           useNativeDriver: true,
-        }).start(() => onHide());
+        }).start(() => {
+          console.log('[InAppNotificationBanner] Auto-hiding banner');
+          onHide();
+        });
       }, 3500);
+      
       return () => clearTimeout(timer);
     } else {
+      // Animate out
       Animated.timing(translateY, {
         toValue: -100,
         duration: 250,
         useNativeDriver: true,
       }).start();
     }
-  }, [visible]);
+  }, [visible, onHide]);
   return (
     <Animated.View style={[styles.container, { transform: [{ translateY }], opacity: visible ? 1 : 0 }] }>
       <TouchableOpacity style={styles.touch} activeOpacity={0.85} onPress={onPress}>
