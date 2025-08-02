@@ -32,6 +32,8 @@ def get_fcm_access_token():
     credentials.refresh(auth_req)
     return credentials.token
 
+import json
+
 def send_fcm_push_notification(token, title, body, data=None):
     """
     Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
