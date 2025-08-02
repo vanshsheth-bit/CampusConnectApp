@@ -198,6 +198,41 @@ class DeleteMessageView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        # ... (existing DeleteMessageView code)
+        pass
+
+class BulkDeleteMessagesView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        message_ids = request.data.get('message_ids')
+        if not message_ids or not isinstance(message_ids, list):
+            return Response({'error': 'message_ids (list) is required.'}, status=400)
+        deleted_ids = []
+        invalid_ids = []
+        for mid in message_ids:
+            try:
+                mid_int = int(mid)
+            except (TypeError, ValueError):
+                invalid_ids.append(mid)
+                continue
+            try:
+                msg = ChatMessage.objects.get(id=mid_int)
+                if msg.sender == user:
+                    msg.delete()
+                    deleted_ids.append(mid_int)
+                else:
+                    invalid_ids.append(mid)
+            except ChatMessage.DoesNotExist:
+                invalid_ids.append(mid)
+        return Response({
+            'deleted_ids': deleted_ids,
+            'invalid_ids': invalid_ids,
+            'deleted_count': len(deleted_ids)
+        }, status=200)
+
         user = request.user
         message_id = request.data.get('message_id')
         if not message_id:
