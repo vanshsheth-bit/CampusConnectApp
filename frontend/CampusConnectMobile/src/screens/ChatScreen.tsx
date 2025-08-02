@@ -92,16 +92,26 @@ const ChatScreen = () => {
     }, [])
   );
 
-  const fetchMatches = async () => {
-    console.log('[ChatScreen] fetchMatches called');
+  const fetchMatches = async (moveToTop?: { matchId?: number, userId?: number }) => {
+    console.log('[ChatScreen] fetchMatches called', moveToTop);
     setLoading(true);
     try {
       const res = await api.get("/matching/matches/");
       console.log('API /matching/matches/ response:', res.data.matches);
-      const matchesList = res.data.matches || [];
+      let matchesList = res.data.matches || [];
+      // If moveToTop is provided, move that chat to the top
+      if (moveToTop && (moveToTop.matchId || moveToTop.userId)) {
+        const idx = matchesList.findIndex((m: any) =>
+          (moveToTop.matchId && m.match_id === moveToTop.matchId) ||
+          (moveToTop.userId && m.user_id === moveToTop.userId)
+        );
+        if (idx > 0) {
+          const [item] = matchesList.splice(idx, 1);
+          matchesList.unshift(item);
+        }
+      }
       setMatches(matchesList);
-console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
-      setLoading(false);
+      console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
       // Calculate unreadChatUsersCount and update context
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
       setUnreadChatUsersCount(unreadUsers);
@@ -112,6 +122,16 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
       setLoading(false);
     }
   };
+
+  // Listen for moveChatToTop event
+  useEffect(() => {
+    const moveToTopSub = DeviceEventEmitter.addListener('moveChatToTop', (payload) => {
+      console.log('[ChatScreen][DeviceEventEmitter] moveChatToTop event received', payload);
+      fetchMatches(payload);
+    });
+    return () => moveToTopSub.remove();
+  }, []);
+
 
   const fetchBlocked = async () => {
     try {
