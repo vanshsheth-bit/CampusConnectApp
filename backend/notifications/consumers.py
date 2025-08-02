@@ -17,25 +17,7 @@ online_users = set()
 message_rate_limits = {}
 typing_rate_limits = {}
 
-def send_expo_push_notification(token, title, body, data=None):
-    if not token:
-        logger.warning('[Push] No Expo push token provided.')
-        return
-    payload = {
-        'to': token,
-        'sound': 'default',
-        'title': title,
-        'body': body,
-        'data': data or {},
-        'priority': 'high',
-        'channelId': 'chat-messages',
-    }
-    try:
-        response = requests.post('https://exp.host/--/api/v2/push/send', json=payload, timeout=10)
-        logger.info(f'[Push] Expo push notification sent: {response.status_code}')
-        return response.json()
-    except Exception as e:
-        logger.error(f'[Push] Error sending push notification: {e}')
+# Expo push notification logic removed. Use FCM logic in matching.utils.notifications.send_fcm_push_notification instead.
 
 def check_rate_limit(user_id, rate_type, limit):
     """Check if user has exceeded rate limit"""
@@ -354,30 +336,32 @@ class ChatConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error marking messages as read: {e}")
 
     async def send_push_notification(self, message):
-        """Send push notification to offline user"""
-        try:
-            # Get chat partner's push token
-            chat_partner = await database_sync_to_async(CustomUser.objects.get)(id=self.chat_partner_id)
-            
-            if chat_partner.expo_push_token:
-                sender_name = message.sender.username
-                notification_title = f"New message from {sender_name}"
-                notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
-                
-                # Send push notification
-                send_expo_push_notification(
-                    chat_partner.expo_push_token,
-                    notification_title,
-                    notification_body,
-                    {
-                        'type': 'chat_message',
-                        'match_id': self.match_id,
-                        'sender_id': message.sender.id
-                    }
-                )
-                
-        except Exception as e:
-            logger.error(f"Error sending push notification: {e}")
+    """Send push notification to offline user (FCM only)"""
+    try:
+        from matching.utils.notifications import send_fcm_push_notification
+        chat_partner = await database_sync_to_async(CustomUser.objects.get)(id=self.chat_partner_id)
+        tokens = []
+        if chat_partner.fcm_token:
+            import json
+            try:
+                tokens = json.loads(chat_partner.fcm_token)
+                if isinstance(tokens, str):
+                    tokens = [tokens]
+            except Exception:
+                tokens = [chat_partner.fcm_token]
+        if tokens:
+            sender_name = message.sender.username
+            notification_title = f"New message from {sender_name}"
+            notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
+            data = {
+                'type': 'chat_message',
+                'match_id': self.match_id,
+                'sender_id': message.sender.id
+            }
+            for token in tokens:
+                send_fcm_push_notification(token, notification_title, notification_body, data)
+    except Exception as e:
+        logger.error(f"Error sending push notification: {e}")
 
     async def chat_message(self, event):
         """Handle chat message broadcast"""
