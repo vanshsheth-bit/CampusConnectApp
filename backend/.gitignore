@@ -1,0 +1,20 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Firebase service account key (do not commit)
+firebase/*.json
+*.firebase.json
+service-account.json
+*.service-account.json
+
+# Django stuff:
+*.log
+db.sqlite3
+media
+staticfiles
+.env
+
+# VSCode
+.vscode/

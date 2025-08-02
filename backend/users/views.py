@@ -634,6 +634,14 @@ class XPUnlockView(APIView):
         # Send real-time notification to target user
         from notifications.utils import send_realtime_notification
         send_realtime_notification(target_user, f"💫 {user.username} unlocked your chat with XP!")
+        # FCM push for XP unlock
+        if getattr(target_user, 'fcm_token', None):
+            from matching.utils.notifications import send_fcm_push_notification
+            send_fcm_push_notification(
+                target_user.fcm_token,
+                "Chat unlocked!",
+                f"{user.username} unlocked your chat with XP!"
+            )
 
         # Log XP history
         XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Chat unlock with XP')
@@ -1133,18 +1141,18 @@ def public_profile_by_id(request, user_id):
     except CustomUser.DoesNotExist:
         return Response({'error': 'User not found'}, status=404)
 
-class ExpoPushTokenView(APIView):
+class FCMTokenView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
-        token = request.data.get('expo_push_token')
+        token = request.data.get('fcm_token')
         if not token:
-            return Response({'error': 'expo_push_token is required.'}, status=400)
+            return Response({'error': 'fcm_token is required.'}, status=400)
         user = request.user
-        user.expo_push_token = token
+        user.fcm_token = token
         user.save()
-        return Response({'success': True, 'expo_push_token': token}, status=200)
+        return Response({'success': True, 'fcm_token': token}, status=200)
 
 class BlockUserView(APIView):
     authentication_classes = [TokenAuthentication]

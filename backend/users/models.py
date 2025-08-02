@@ -110,7 +110,7 @@ class CustomUser(AbstractUser):
     # Use conditional field based on Cloudinary availability
     profile_photo = ProfilePhotoField()
     blurred_profile_photo = CloudinaryField('profile_photos/blurred_profile_photos', blank=True, null=True) if CLOUDINARY_AVAILABLE else models.ImageField(upload_to='profile_photos/', null=True, blank=True)
-    expo_push_token = models.CharField(max_length=255, blank=True, null=True, help_text="Expo push notification token")
+    fcm_token = models.CharField(max_length=255, blank=True, null=True, help_text="FCM device token for push notifications")
     available_swipes = models.IntegerField(default=0)
     profile_boost_until = models.DateTimeField(null=True, blank=True)
 

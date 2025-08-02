@@ -4,22 +4,41 @@ import AppNavigator from './navigation/AppNavigator';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 
-import * as Notifications from 'expo-notifications';
+
 import { useNavigationContainerRef, NavigationContainerRef } from '@react-navigation/native';
 import { useEffect, useRef } from 'react';
-import type { NotificationResponse } from 'expo-notifications';
+
 import type { RootStackParamList } from './navigation/AppNavigator';
 
 import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
+import { getFcmToken, setupNotificationListeners } from './firebaseMessaging';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
 
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
-  const lastNotificationResponse = useRef<NotificationResponse | null>(null);
+  // Removed NotificationResponse reference after expo-notifications migration
+// const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
   useEffect(() => {
+    // FCM: Register for push notifications and set up listeners
+    getFcmToken().then(token => {
+      if (token) {
+        // TODO: Send token to backend if needed
+        console.log('FCM Token:', token);
+      }
+    });
+
+    const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
+      // Show foreground notification as in-app banner
+      if (remoteMessage && remoteMessage.notification) {
+        DeviceEventEmitter.emit('showInAppBanner', {
+          title: remoteMessage.notification.title || 'Notification',
+          message: remoteMessage.notification.body || '',
+        });
+      }
+    });
     // Listen for in-app notification banner events
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
       console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
@@ -38,44 +57,32 @@ export default function App() {
       }
     });
 
-    const subscription = Notifications.addNotificationResponseReceivedListener((response: NotificationResponse) => {
-      // Prevent duplicate handling
-      if (lastNotificationResponse.current === response) return;
-      lastNotificationResponse.current = response;
-      const data = response.notification.request.content.data;
-      // Defensive: parse matchId and userId as number if possible
-      const matchId = typeof data?.matchId === 'string' ? parseInt(data.matchId, 10) : data?.matchId;
-      const userId = typeof data?.userId === 'string' ? parseInt(data.userId, 10) : data?.userId;
-      if (matchId && userId) {
-        navigationRef.navigate('ChatRoom', { matchId, userId } as RootStackParamList['ChatRoom']);
-      }
-    });
     return () => {
-      subscription.remove();
-      logoutSub.remove();
       bannerSub.remove();
+      logoutSub.remove();
+      unsubscribeFcm();
     };
-  }, []);
+  }, [navigationRef]);
 
   return (
     <ThemeProvider>
-      <NotificationsProvider>
-        <NavigationContainer ref={navigationRef}>
-          <AppNavigator />
-          <InAppNotificationBanner
-            visible={!!banner?.visible}
-            title={banner?.title || ''}
-            message={banner?.message || ''}
-            onPress={() => {
-              if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
-                navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
-              }
-              setBanner(null);
-            }}
-            onHide={() => setBanner(null)}
-          />
-        </NavigationContainer>
-      </NotificationsProvider>
-    </ThemeProvider>
+  <NotificationsProvider>
+    <NavigationContainer ref={navigationRef}>
+      <AppNavigator />
+      <InAppNotificationBanner
+        visible={!!banner?.visible}
+        title={banner?.title || ''}
+        message={banner?.message || ''}
+        onPress={() => {
+          if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
+            navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
+          }
+          setBanner(null);
+        }}
+        onHide={() => setBanner(null)}
+      />
+    </NavigationContainer>
+  </NotificationsProvider>
+</ThemeProvider>
   );
 }

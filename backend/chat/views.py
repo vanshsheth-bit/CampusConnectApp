@@ -181,6 +181,15 @@ class SendMessageView(APIView):
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
         print(f"[DEBUG] Serializer output: {serializer.data}")
         print("[DEBUG] Message sent successfully")
+        # FCM push for new message
+        if getattr(receiver, 'fcm_token', None):
+            from matching.utils.notifications import send_fcm_push_notification
+            push_body = message if message else "You have a new message!"
+            send_fcm_push_notification(
+                receiver.fcm_token,
+                "New message",
+                push_body
+            )
         return Response(serializer.data, status=201)
 
 

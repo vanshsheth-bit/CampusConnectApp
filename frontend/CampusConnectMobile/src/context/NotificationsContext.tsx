@@ -1,20 +1,8 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { DeviceEventEmitter } from 'react-native';
-import * as Notifications from 'expo-notifications';
 
-// Helper to show a foreground notification banner
-async function showForegroundNotification({ title, body, data }: { title: string, body: string, data?: any }) {
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body,
-      data,
-      sound: true,
-      priority: Notifications.AndroidNotificationPriority.HIGH,
-    },
-    trigger: null, // Show immediately, even in foreground
-  });
-}
+
+
 
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
@@ -212,33 +200,25 @@ const unreadUsers = unreadUserIds.size;
                 console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
                 DeviceEventEmitter.emit('refreshChatList');
                 
-                // Foreground notification: Only show if not already in the relevant chat room
-                if (data.type === 'chat_message' && data.message && data.match_id) {
-                  showForegroundNotification({
+                // In-app banner: Only show if not in the relevant ChatRoom
+                if (
+                  !global.currentChatRoom ||
+                  global.currentChatRoom.matchId !== data.match_id ||
+                  global.currentChatRoom.userId !== data.sender_id
+                ) {
+                  console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { 
+                    title: data.sender_username ? `${data.sender_username}` : 'New Message', 
+                    message: data.message, 
+                    matchId: data.match_id, 
+                    userId: data.sender_id 
+                  });
+                  DeviceEventEmitter.emit('showInAppBanner', {
                     title: data.sender_username ? `${data.sender_username}` : 'New Message',
-                    body: data.message,
-                    data: { matchId: data.match_id, senderId: data.sender_id }
+                    message: data.message,
+                    matchId: data.match_id,
+                    userId: data.sender_id
                   });
                   
-                  // In-app banner: Only show if not in the relevant ChatRoom
-                  if (
-                    !global.currentChatRoom ||
-                    global.currentChatRoom.matchId !== data.match_id ||
-                    global.currentChatRoom.userId !== data.sender_id
-                  ) {
-                    console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { 
-                      title: data.sender_username ? `${data.sender_username}` : 'New Message', 
-                      message: data.message, 
-                      matchId: data.match_id, 
-                      userId: data.sender_id 
-                    });
-                    DeviceEventEmitter.emit('showInAppBanner', {
-                      title: data.sender_username ? `${data.sender_username}` : 'New Message',
-                      message: data.message,
-                      matchId: data.match_id,
-                      userId: data.sender_id
-                    });
-                  }
                 }
               }
             }

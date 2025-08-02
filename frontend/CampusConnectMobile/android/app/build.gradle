@@ -128,6 +128,9 @@ android {
 }
 
 // Apply static values from `gradle.properties` to the `android.packagingOptions`
+
+// --- Firebase: Google Services Plugin ---
+apply plugin: 'com.google.gms.google-services'
 // Accepts values in comma delimited lists, example:
 // android.packagingOptions.pickFirsts=/LICENSE,**/picasa.ini
 ["pickFirsts", "excludes", "merges", "doNotStrip"].each { prop ->
@@ -148,6 +151,10 @@ android {
 }
 
 dependencies {
+    // Firebase BoM and libraries
+    implementation platform('com.google.firebase:firebase-bom:34.0.0')
+    implementation 'com.google.firebase:firebase-analytics'
+    implementation 'com.google.firebase:firebase-messaging'
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

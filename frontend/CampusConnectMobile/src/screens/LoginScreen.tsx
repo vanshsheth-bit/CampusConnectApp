@@ -21,43 +21,11 @@ import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api from "../utils/api";
 import { API_BASE_URL } from "../utils/api";
-import * as Notifications from 'expo-notifications';
-import Constants from 'expo-constants';
+
 
 type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Login">;
 
-// Helper to register for push notifications and send token to backend
-async function registerAndSendPushToken(token: string) {
-  let expoPushToken = null;
-  try {
-    console.log('Constants.isDevice:', Constants.isDevice);
-    console.log('Device info:', Constants);
-    if (Constants.isDevice) {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-      if (finalStatus !== 'granted') {
-        console.log('Failed to get push token permission!');
-        return;
-      }
-      const pushTokenData = await Notifications.getExpoPushTokenAsync();
-      expoPushToken = pushTokenData.data;
-      console.log('Obtained Expo push token:', expoPushToken);
-      // Send to backend
-      const res = await api.post('expo-push-token/', { expo_push_token: expoPushToken }, {
-        headers: { Authorization: `Token ${token}` }
-      });
-      console.log('Expo push token sent to backend:', expoPushToken, res.data);
-    } else {
-      console.log('Must use physical device for Push Notifications');
-    }
-  } catch (err) {
-    console.log('Error registering/sending push token:', err);
-  }
-}
+
 
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
@@ -133,7 +101,7 @@ export default function LoginScreen() {
     }
 
     // Register for push notifications and send token to backend
-    await registerAndSendPushToken(token);
+    
 
     let warningMessage = "";
     if (warnings && warnings.length > 0) {

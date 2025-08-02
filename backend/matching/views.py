@@ -382,6 +382,14 @@ class SwipeActionView(APIView):
             # Send notification to the target user that they were liked (without revealing identity)
             from notifications.utils import send_notification
             send_notification(target_user, f"💝 Someone just liked you!")
+            # FCM push for like
+            if getattr(target_user, 'fcm_token', None):
+                from matching.utils.notifications import send_fcm_push_notification
+                send_fcm_push_notification(
+                    target_user.fcm_token,
+                    "You got a new like!",
+                    "Someone just liked you on CampusConnect. Open the app to see more!"
+                )
             
             # Check if target user has already liked this user
             mutual_like = SwipeHistory.objects.filter(swiper=target_user, target=user, action='like').exists()
@@ -399,7 +407,20 @@ class SwipeActionView(APIView):
                 if created or not match.is_unlocked:
                     # Send match notifications to both users
                     send_notification(user, f"🎉 You matched with {target_user.username}!")
+                    if getattr(user, 'fcm_token', None):
+                        from matching.utils.notifications import send_fcm_push_notification
+                        send_fcm_push_notification(
+                            user.fcm_token,
+                            "It's a Match!",
+                            f"You matched with {target_user.username} on CampusConnect!"
+                        )
                     send_notification(target_user, f"🎉 You matched with {user.username}!")
+                    if getattr(target_user, 'fcm_token', None):
+                        send_fcm_push_notification(
+                            target_user.fcm_token,
+                            "It's a Match!",
+                            f"You matched with {user.username} on CampusConnect!"
+                        )
         return Response({
             'success': True,
             'match_created': match_created,
