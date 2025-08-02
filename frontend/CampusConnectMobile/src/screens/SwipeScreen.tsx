@@ -67,9 +67,16 @@ const SwipeScreen: React.FC = () => {
         setCurrentProfile(null);
         setNoMoreProfiles(true);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error fetching profile:', error);
-      Alert.alert('Error', 'Failed to load profiles. Please try again.');
+      // Check for swipe limit error from backend
+      if (error?.response?.data?.detail && error.response.data.detail.includes('swipe limit')) {
+        Alert.alert('Swipe Limit Reached', 'Your swipe limit has been reached. Spend XP to increase your limit.');
+      } else if (error?.response?.status === 404 || noMoreProfiles) {
+        Alert.alert('No More Profiles', 'No more profiles left!');
+      } else {
+        Alert.alert('Error', 'Failed to load profiles. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

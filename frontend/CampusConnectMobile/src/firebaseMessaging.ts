@@ -126,52 +126,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
     }
   });
 
-  // Background & quit state handled via setBackgroundMessageHandler
-  // Note: This is redundant with the top-level handler but kept for backward compatibility
-  messaging().setBackgroundMessageHandler(async remoteMessage => {
-    try {
-      console.log('[FCM][BG][Listener] Background message received:', remoteMessage);
-      if (remoteMessage && remoteMessage.notification) {
-        // Create Android channel if needed
-        let channelId = 'default';
-        if (Platform.OS === 'android') {
-          channelId = await notifee.createChannel({
-            id: 'default',
-            name: 'Default',
-            importance: AndroidImportance.HIGH,
-          });
-          console.log('[FCM][BG][Listener] Android notification channel created:', channelId);
-        }
-        // Prepare notification data with proper type information
-        const notificationData = {
-          ...remoteMessage.data,
-          // Ensure we have a type field for routing
-          type: remoteMessage.data?.type || 
-                (remoteMessage.data?.match_id ? 'chat_message' : 
-                 remoteMessage.data?.user_id ? 'like' : 'default')
-        };
-        console.log('[FCM][BG][Listener] Displaying background notification:', {
-          title: remoteMessage.notification.title,
-          body: remoteMessage.notification.body,
-          data: notificationData
-        });
-        await notifee.displayNotification({
-          title: remoteMessage.notification.title,
-          body: remoteMessage.notification.body,
-          android: {
-            channelId,
-            pressAction: { id: 'default' },
-            importance: AndroidImportance.HIGH,
-          },
-          data: notificationData,
-        });
-      } else {
-        console.warn('[FCM][BG][Listener] RemoteMessage missing notification payload:', remoteMessage);
-      }
-    } catch (err) {
-      console.error('[FCM][BG][Listener][Error] Error processing background FCM message:', err, remoteMessage);
-    }
-  });
-
+  // Background & quit state handled via the top-level setBackgroundMessageHandler only.
+  // No duplicate handler here to avoid double notifications and confusion.
   return unsubscribe;
 }
