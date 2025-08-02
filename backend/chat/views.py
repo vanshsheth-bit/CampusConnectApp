@@ -203,7 +203,11 @@ class DeleteMessageView(APIView):
         if not message_id:
             return Response({'error': 'message_id is required.'}, status=400)
         try:
-            message = ChatMessage.objects.get(id=message_id)
+            message_id_int = int(message_id)
+        except (TypeError, ValueError):
+            return Response({'error': "Invalid message_id: must be an integer."}, status=400)
+        try:
+            message = ChatMessage.objects.get(id=message_id_int)
         except ChatMessage.DoesNotExist:
             return Response({'error': 'Message not found.'}, status=404)
         if message.sender != user:
