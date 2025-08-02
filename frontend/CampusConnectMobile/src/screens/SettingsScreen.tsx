@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, Tex
 import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../utils/api';
+import { removeFcmTokenFromBackend } from '../utils/fcm-api';
 import { useTheme } from '../context/ThemeContext';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
@@ -84,6 +85,12 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   }, [userGender]);
 
   const handleLogout = async () => {
+    try {
+      await removeFcmTokenFromBackend();
+    } catch (err) {
+      // Safe fallback: proceed even if FCM removal fails
+      console.warn('[Logout] FCM token removal failed:', err);
+    }
     await AsyncStorage.removeItem('token');
     await AsyncStorage.removeItem('user_id');
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
@@ -94,6 +101,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     if (deleting) return;
     setDeleting(true);
     try {
+      await removeFcmTokenFromBackend();
       await api.delete('/users/delete-account/');
       await AsyncStorage.removeItem('token');
       await AsyncStorage.removeItem('user_id');

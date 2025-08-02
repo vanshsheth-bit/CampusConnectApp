@@ -27,6 +27,8 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "
 
 
 
+import { saveFcmTokenToBackend } from '../utils/fcm-api';
+import { getFcmToken } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const [form, setForm] = useState({ username: "", password: "" });
@@ -130,10 +132,20 @@ export default function LoginScreen() {
             } else {
               // Returning user
               console.log("🎯 Returning user - navigating to Tabs");
-              navigation.reset({
-                index: 0,
-                routes: [{ name: "Tabs" }],
-              });
+      // Send FCM token to backend after login
+      try {
+        const fcmToken = await getFcmToken();
+        if (fcmToken) {
+          await saveFcmTokenToBackend(fcmToken);
+        }
+      } catch (err) {
+        console.warn('[Login] Unable to send FCM token:', err);
+      }
+      // Navigate to main app
+      navigation.reset({
+        index: 0,
+        routes: [{ name: "Tabs" }],
+      });
             }
           },
         },

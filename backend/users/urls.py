@@ -1,8 +1,9 @@
 from django.urls import path
 from .views import RegisterView, LoginView
-from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration
+from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration, FCMTokenView
 
 urlpatterns = [
+    path('fcm-token/', FCMTokenView.as_view(), name='fcm_token'),
     path('health/', HealthCheckView.as_view(), name='health_check'),
     path('register/', RegisterView.as_view(), name='register'),
     path('login/', LoginView.as_view(), name='login'),
@@ -23,7 +24,6 @@ urlpatterns = [
     path('choices/', ChoicesAPIView.as_view(), name='choices'),
     path('request-otp/', RequestOTPView.as_view(), name='request-otp'),
     path('verify-otp/', VerifyOTPView.as_view(), name='verify-otp'),
-    path('fcm-token/', FCMTokenView.as_view(), name='fcm_token'),
     path('block/', BlockUserView.as_view(), name='block_user'),
     path('unblock/', UnblockUserView.as_view(), name='unblock_user'),
     path('report/', ReportUserView.as_view(), name='report_user'),

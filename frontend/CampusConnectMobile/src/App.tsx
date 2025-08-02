@@ -13,6 +13,7 @@ import type { RootStackParamList } from './navigation/AppNavigator';
 import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { getFcmToken, setupNotificationListeners } from './firebaseMessaging';
+import { saveFcmTokenToBackend } from './utils/fcm-api';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
@@ -25,7 +26,8 @@ export default function App() {
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
       if (token) {
-        // TODO: Send token to backend if needed
+        saveFcmTokenToBackend(token);
+
         console.log('FCM Token:', token);
       }
     });

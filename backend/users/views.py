@@ -1141,18 +1141,65 @@ def public_profile_by_id(request, user_id):
     except CustomUser.DoesNotExist:
         return Response({'error': 'User not found'}, status=404)
 
+import json
+
 class FCMTokenView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        tokens = []
+        if user.fcm_token:
+            try:
+                tokens = json.loads(user.fcm_token)
+                if isinstance(tokens, str):
+                    tokens = [tokens]
+            except Exception:
+                tokens = [user.fcm_token]
+        return Response({'fcm_tokens': tokens}, status=200)
 
     def post(self, request):
         token = request.data.get('fcm_token')
         if not token:
             return Response({'error': 'fcm_token is required.'}, status=400)
         user = request.user
-        user.fcm_token = token
-        user.save()
-        return Response({'success': True, 'fcm_token': token}, status=200)
+        tokens = []
+        if user.fcm_token:
+            try:
+                tokens = json.loads(user.fcm_token)
+                if isinstance(tokens, str):
+                    tokens = [tokens]
+            except Exception:
+                tokens = [user.fcm_token]
+        if token not in tokens:
+            tokens.append(token)
+            user.fcm_token = json.dumps(tokens)
+            user.save(update_fields=['fcm_token'])
+        return Response({'success': True, 'fcm_tokens': tokens}, status=200)
+
+    def delete(self, request):
+        token = request.data.get('fcm_token')
+        if not token:
+            return Response({'error': 'fcm_token is required.'}, status=400)
+        user = request.user
+        tokens = []
+        changed = False
+        if user.fcm_token:
+            try:
+                tokens = json.loads(user.fcm_token)
+                if isinstance(tokens, str):
+                    tokens = [tokens]
+            except Exception:
+                tokens = [user.fcm_token]
+        if token in tokens:
+            tokens.remove(token)
+            changed = True
+        if changed:
+            user.fcm_token = json.dumps(tokens)
+            user.save(update_fields=['fcm_token'])
+        return Response({'success': True, 'fcm_tokens': tokens}, status=200)
+
 
 class BlockUserView(APIView):
     authentication_classes = [TokenAuthentication]
