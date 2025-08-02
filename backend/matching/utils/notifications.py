@@ -12,18 +12,29 @@ from google.auth.transport.requests import Request
 import os
 
 # Load from environment variables for security
-FCM_SERVICE_ACCOUNT_FILE = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS', 'firebase/service-account.json')
+FCM_SERVICE_ACCOUNT_FILE = os.environ.get(
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'firebase', 'service-account.json'))
+)
 FCM_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'your-firebase-project-id')
 FCM_SEND_URL = f'https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send'
 
 def get_fcm_access_token():
+    """
+    Returns a valid access token for FCM HTTP v1 API using service account credentials.
+    """
+    import os
+    abs_path = os.path.abspath(FCM_SERVICE_ACCOUNT_FILE)
+    print(f"[DEBUG] Looking for FCM service account at: {abs_path}")
+    print(f"[DEBUG] File exists: {os.path.exists(abs_path)}")
     credentials = service_account.Credentials.from_service_account_file(
         FCM_SERVICE_ACCOUNT_FILE,
-        scopes=['https://www.googleapis.com/auth/firebase.messaging'],
+        scopes=["https://www.googleapis.com/auth/firebase.messaging"]
     )
     auth_req = Request()
     credentials.refresh(auth_req)
     return credentials.token
+
 def send_fcm_push_notification(token, title, body, data=None):
     """
     Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
