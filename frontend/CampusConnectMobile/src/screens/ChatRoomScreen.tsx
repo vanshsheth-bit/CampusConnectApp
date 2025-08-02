@@ -343,6 +343,13 @@ const ChatRoomScreen: React.FC = () => {
       
       if (unreadMessages.length > 0) {
         ws.current.send(JSON.stringify({ type: 'read' }));
+        
+        // Emit event to refresh badge counts after reading messages
+        console.log('[ChatRoomScreen] Emitting refreshAfterRead event');
+        DeviceEventEmitter.emit('refreshAfterRead');
+        
+        // Also emit event to refresh chat list to update unread counts
+        DeviceEventEmitter.emit('refreshChatList');
       }
     }
   }, [messages, currentUserId, wsConnected]);

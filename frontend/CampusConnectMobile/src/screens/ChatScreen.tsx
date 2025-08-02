@@ -79,6 +79,16 @@ const ChatScreen = () => {
     React.useCallback(() => {
       console.log('[ChatScreen] useFocusEffect: screen focused, refreshing matches');
       fetchMatches();
+      
+      // Listen for new messages while this screen is focused
+      const refreshSub = DeviceEventEmitter.addListener('refreshChatList', () => {
+        console.log('[ChatScreen][useFocusEffect] refreshChatList event received while focused');
+        fetchMatches();
+      });
+      
+      return () => {
+        refreshSub.remove();
+      };
     }, [])
   );
 

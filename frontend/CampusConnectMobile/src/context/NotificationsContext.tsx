@@ -55,7 +55,24 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       setUnreadChatUsersCount(0);
       setUnreadLikedByCount(0);
     });
-    return () => logoutListener.remove();
+    
+    // Listen for refreshAfterRead event to update badge counts
+    const readListener = DeviceEventEmitter.addListener('refreshAfterRead', () => {
+      console.log('[NotificationsContext] refreshAfterRead event received, refreshing badge counts');
+      refreshBadgeCounts();
+    });
+    
+    // Listen for refreshChatList event to update badge counts
+    const chatListListener = DeviceEventEmitter.addListener('refreshChatList', () => {
+      console.log('[NotificationsContext] refreshChatList event received, refreshing badge counts');
+      refreshBadgeCounts();
+    });
+    
+    return () => {
+      logoutListener.remove();
+      readListener.remove();
+      chatListListener.remove();
+    };
   }, []);
 
   // Debug: Log all badge state changes
@@ -170,28 +187,52 @@ const unreadUsers = unreadUserIds.size;
                 msg.includes('liked') ||
                 msg.includes('notification')
               ) {
+                // For chat messages, immediately update the unreadChatUsersCount
+                if (data.type === 'chat_message' && data.match_id) {
+                  // Only increment if we're not in the chat room with this user
+                  if (
+                    !global.currentChatRoom ||
+                    global.currentChatRoom.matchId !== data.match_id ||
+                    global.currentChatRoom.userId !== data.sender_id
+                  ) {
+                    // Real-time update of unreadChatUsersCount without requiring API call
+                    setUnreadChatUsersCount(prev => {
+                      console.log(`[NotificationsContext] Real-time increment of unreadChatUsersCount: ${prev} -> ${prev + 1}`);
+                      return prev + 1;
+                    });
+                  }
+                }
+                
+                // Still refresh badge counts for complete accuracy (but the UI will already be updated)
                 refreshBadgeCounts();
+                
                 // Trigger chat list refresh in ChatScreen for real-time update
                 console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshAfterSend');
-DeviceEventEmitter.emit('refreshAfterSend');
+                DeviceEventEmitter.emit('refreshAfterSend');
                 console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
-DeviceEventEmitter.emit('refreshChatList');
-                // Foreground notification: Only show if not already in the relevant chat room (basic check)
+                DeviceEventEmitter.emit('refreshChatList');
+                
+                // Foreground notification: Only show if not already in the relevant chat room
                 if (data.type === 'chat_message' && data.message && data.match_id) {
                   showForegroundNotification({
                     title: data.sender_username ? `${data.sender_username}` : 'New Message',
                     body: data.message,
                     data: { matchId: data.match_id, senderId: data.sender_id }
                   });
+                  
                   // In-app banner: Only show if not in the relevant ChatRoom
-                  // Use global variable to track current ChatRoom (set in ChatRoomScreen)
                   if (
                     !global.currentChatRoom ||
                     global.currentChatRoom.matchId !== data.match_id ||
                     global.currentChatRoom.userId !== data.sender_id
                   ) {
-                    console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { title: data.sender_username ? `${data.sender_username}` : 'New Message', message: data.message, matchId: data.match_id, userId: data.sender_id });
-DeviceEventEmitter.emit('showInAppBanner', {
+                    console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { 
+                      title: data.sender_username ? `${data.sender_username}` : 'New Message', 
+                      message: data.message, 
+                      matchId: data.match_id, 
+                      userId: data.sender_id 
+                    });
+                    DeviceEventEmitter.emit('showInAppBanner', {
                       title: data.sender_username ? `${data.sender_username}` : 'New Message',
                       message: data.message,
                       matchId: data.match_id,
