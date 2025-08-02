@@ -207,7 +207,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'id', 'username', 'email', 'phone', 'bio', 'hobbies', 'gender', 'intent',
             'profile_photo', 'extra_photos', 'college_name', 'college',
             'referral_code', 'is_verified', 'college_id_photo',
-            'expo_push_token', 'year', 'branch',
+            'year', 'branch',
         ]
         read_only_fields = ['id', 'username', 'email', 'referral_code', 'is_verified', 'college_id_photo']
         extra_kwargs = {
