@@ -22,6 +22,7 @@ export default function App() {
   useEffect(() => {
     // Listen for in-app notification banner events
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
+      console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
       setBanner({
         visible: true,
         title: payload.title,

@@ -12,6 +12,9 @@ interface Props {
 }
 
 const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, onPress, onHide }) => {
+  React.useEffect(() => {
+    console.log('[InAppNotificationBanner] Rendered with props:', { visible, title, message });
+  }, [visible, title, message]);
   const translateY = React.useRef(new Animated.Value(-100)).current;
   useEffect(() => {
     if (visible) {
