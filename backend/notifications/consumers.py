@@ -336,32 +336,32 @@ class ChatConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error marking messages as read: {e}")
 
     async def send_push_notification(self, message):
-    """Send push notification to offline user (FCM only)"""
-    try:
-        from matching.utils.notifications import send_fcm_push_notification
-        chat_partner = await database_sync_to_async(CustomUser.objects.get)(id=self.chat_partner_id)
-        tokens = []
-        if chat_partner.fcm_token:
-            import json
-            try:
-                tokens = json.loads(chat_partner.fcm_token)
-                if isinstance(tokens, str):
-                    tokens = [tokens]
-            except Exception:
-                tokens = [chat_partner.fcm_token]
-        if tokens:
-            sender_name = message.sender.username
-            notification_title = f"New message from {sender_name}"
-            notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
-            data = {
-                'type': 'chat_message',
-                'match_id': self.match_id,
-                'sender_id': message.sender.id
-            }
-            for token in tokens:
-                send_fcm_push_notification(token, notification_title, notification_body, data)
-    except Exception as e:
-        logger.error(f"Error sending push notification: {e}")
+        """Send push notification to offline user (FCM only)"""
+        try:
+            from matching.utils.notifications import send_fcm_push_notification
+            chat_partner = await database_sync_to_async(CustomUser.objects.get)(id=self.chat_partner_id)
+            tokens = []
+            if chat_partner.fcm_token:
+                import json
+                try:
+                    tokens = json.loads(chat_partner.fcm_token)
+                    if isinstance(tokens, str):
+                        tokens = [tokens]
+                except Exception:
+                    tokens = [chat_partner.fcm_token]
+            if tokens:
+                sender_name = message.sender.username
+                notification_title = f"New message from {sender_name}"
+                notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
+                data = {
+                    'type': 'chat_message',
+                    'match_id': self.match_id,
+                    'sender_id': message.sender.id
+                }
+                for token in tokens:
+                    send_fcm_push_notification(token, notification_title, notification_body, data)
+        except Exception as e:
+            logger.error(f"Error sending push notification: {e}")
 
     async def chat_message(self, event):
         """Handle chat message broadcast"""
