@@ -220,18 +220,30 @@ const ChatRoomScreen: React.FC = () => {
                     : msg
                 ));
               } else {
-                // Check if this message already exists (to prevent duplicates)
+                // Robustly match and replace optimistic media messages for real-time update
                 setMessages(prev => {
-                  // Check if we already have this message
-                  const messageExists = prev.some(msg => 
-                    msg.id === data.message.id || 
-                    (msg.message === data.message.message && 
-                     msg.sender === data.message.sender &&
-                     Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
-                  );
-                  
-                  // Only add if it doesn't exist
-                  return messageExists ? prev : [...prev, data.message];
+                  let replaced = false;
+                  const updated = prev.map(msg => {
+                    // Match optimistic media message by local URI and media_type
+                    if (
+                      msg.is_optimistic &&
+                      msg.media && data.message.media &&
+                      (msg.media === data.message.media ||
+                        // Allow for local URI vs. remote URL match by filename (for images/videos)
+                        (msg.media.split('/').pop() && data.message.media.split('/').pop() &&
+                          msg.media.split('/').pop() === data.message.media.split('/').pop())
+                      ) &&
+                      msg.media_type === data.message.media_type &&
+                      Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 60000 // within 1 minute
+                    ) {
+                      replaced = true;
+                      return data.message;
+                    }
+                    return msg;
+                  });
+                  // If not replaced and message doesn't exist, add it
+                  const messageExists = updated.some(msg => msg.id === data.message.id);
+                  return replaced || messageExists ? updated : [...updated, data.message];
                 });
               }
               
