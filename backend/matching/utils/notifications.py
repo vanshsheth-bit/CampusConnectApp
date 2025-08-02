@@ -35,6 +35,7 @@ def send_fcm_push_notification(token, title, body, data=None):
     Returns:
         dict: FCM response JSON
     """
+    logging.info(f"[FCM][send_fcm_push_notification] Called with token={token}, title={title}, body={body}, data={data}")
     access_token = get_fcm_access_token()
     headers = {
         "Authorization": f"Bearer {access_token}",
@@ -51,15 +52,20 @@ def send_fcm_push_notification(token, title, body, data=None):
         }
     }
     try:
+        logging.info(f"[FCM][send_fcm_push_notification] Sending request to FCM: url={FCM_SEND_URL}, headers={headers}, payload={message}")
         response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
+        logging.info(f"[FCM][send_fcm_push_notification] FCM response status: {response.status_code}, body: {response.text}")
         response.raise_for_status()
-        return response.json()
+        result = response.json()
+        logging.info(f"[FCM][send_fcm_push_notification] FCM response JSON: {result}")
+        return result
     except Exception as e:
-        logging.error(f"[FCM Push Error] {str(e)}")
+        logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={token}, title={title}, body={body}, data={data}")
         return {"error": str(e)}
 
 def send_notification(user, message):
     try:
+        logging.info(f"[Notification][send_notification] Saving notification for user={user.id if user else None}, message={message}")
         # Save the notification in DB
         Notification.objects.create(user=user, message=message)
 
@@ -67,6 +73,7 @@ def send_notification(user, message):
         if user and user.is_authenticated:
             group_name = f"user_{user.id}"
             channel_layer = get_channel_layer()
+            logging.info(f"[Notification][send_notification] Sending WebSocket notification to group={group_name}, message={message}")
             async_to_sync(channel_layer.group_send)(
                 group_name,
                 {
@@ -74,5 +81,7 @@ def send_notification(user, message):
                     'message': message
                 }
             )
+        else:
+            logging.warning(f"[Notification][send_notification] User not authenticated or missing: user={user}")
     except Exception as e:
-        logging.error(f"[Notification Error] {str(e)}")
+        logging.error(f"[Notification][send_notification][Error] {str(e)} | user={user}, message={message}")

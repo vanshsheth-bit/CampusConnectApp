@@ -43,23 +43,26 @@ def check_rate_limit(user_id, rate_type, limit):
 class NotificationConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope["user"]
-        logger.info(f"User authenticated: {user.is_authenticated}")
+        logger.info(f"[NotificationConsumer][connect] User authenticated: {user.is_authenticated}, user_id={getattr(user, 'id', None)}")
         
         if user.is_authenticated:
             self.group_name = f"user_{user.id}"
+            logger.info(f"[NotificationConsumer][connect] Adding channel to group: {self.group_name}, channel_name={self.channel_name}")
             await self.channel_layer.group_add(
                 self.group_name,
                 self.channel_name
             )
-            logger.info(f"Successfully connected user {user.id} to group {self.group_name}")
+            logger.info(f"[NotificationConsumer][connect] Successfully connected user {user.id} to group {self.group_name}")
             await self.accept()
         else:
-            logger.warning("User not authenticated, closing connection")
+            logger.warning("[NotificationConsumer][connect] User not authenticated, closing connection")
             await self.close()
 
     async def disconnect(self, close_code):
         user = self.scope["user"]
+        logger.info(f"[NotificationConsumer][disconnect] Disconnecting user_id={getattr(user, 'id', None)}, close_code={close_code}")
         if user.is_authenticated and hasattr(self, 'group_name'):
+            logger.info(f"[NotificationConsumer][disconnect] Removing channel from group: {self.group_name}, channel_name={self.channel_name}")
             await self.channel_layer.group_discard(
                 self.group_name,
                 self.channel_name
@@ -67,7 +70,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def notification_message(self, event):
         message = event["message"]
-        logger.info(f"WebSocket received message: {message}")
+        logger.info(f"[NotificationConsumer][notification_message] WebSocket received message: {message}")
         await self.send(text_data=json.dumps({
             "type": "notification",
             "message": message

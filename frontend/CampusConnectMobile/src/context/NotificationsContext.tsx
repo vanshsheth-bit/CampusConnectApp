@@ -89,11 +89,12 @@ const fetchNotifications = async () => {
   };
 
   const addNotification = (notif: Notification) => {
+    console.log('[NotificationsContext] Adding new notification:', notif);
     setNotifications((prev) => [notif, ...prev]);
     setUnreadCount((prev) => prev + 1);
   };
 
-  // Separate function to refresh badge counts
+  // Define the refreshBadgeCounts function
   const refreshBadgeCounts = async () => {
     try {
       console.log('[NotificationsContext] Refreshing badge counts...');
@@ -108,20 +109,22 @@ const fetchNotifications = async () => {
         }
         return likedByCount;
       });
+
       // Chat badge
       const chatRes = await api.get('/matching/matches/');
       console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
       const unreadUserIds = new Set(
-  matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
-);
-const unreadUsers = unreadUserIds.size;
+        matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
+      );
+      const unreadUsers = unreadUserIds.size;
       setUnreadChatUsersCount((prev) => {
         if (prev !== unreadUsers) {
           console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
         }
         return unreadUsers;
       });
+
       console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
     } catch (err) {
       console.error('[NotificationsContext] Error refreshing badge counts:', err);
