@@ -43,6 +43,9 @@ def send_fcm_push_notification(token, title, body, data=None):
     Returns:
         dict: FCM response JSON
     """
+    # Ensure all data values are strings for FCM compliance
+    if data:
+        data = {k: str(v) for k, v in data.items()}
     logging.info(f"[FCM][send_fcm_push_notification] Called with token={token}, title={title}, body={body}, data={data}")
     access_token = get_fcm_access_token()
     headers = {
