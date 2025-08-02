@@ -16,7 +16,11 @@ class SwipeHistory(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.swiper} {self.action} {self.target} at {self.timestamp}"
+        swiper = str(self.swiper.username) if getattr(self.swiper, 'username', None) else str(self.swiper or "")
+        target = str(self.target.username) if getattr(self.target, 'username', None) else str(self.target or "")
+        action = str(self.action or "")
+        timestamp = str(self.timestamp or "")
+        return f"{swiper} {action} {target} at {timestamp}"
 
 class Match(models.Model):
     user1 = models.ForeignKey(CustomUser, related_name='matches_initiated', on_delete=models.CASCADE)
@@ -37,7 +41,10 @@ class Match(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"Match: {self.user1} & {self.user2} at {self.created_at}"
+        user1 = str(self.user1.username) if getattr(self.user1, 'username', None) else str(self.user1 or "")
+        user2 = str(self.user2.username) if getattr(self.user2, 'username', None) else str(self.user2 or "")
+        created = str(self.created_at or "")
+        return f"Match: {user1} & {user2} at {created}"
 
 class UnlockHint(models.Model):
     unlocker = models.ForeignKey(CustomUser, related_name='hints_unlocked', on_delete=models.CASCADE)
@@ -45,7 +52,10 @@ class UnlockHint(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"{self.unlocker} unlocked {self.unlocked} at {self.created_at}"
+        unlocker = str(self.unlocker.username) if getattr(self.unlocker, 'username', None) else str(self.unlocker or "")
+        unlocked = str(self.unlocked.username) if getattr(self.unlocked, 'username', None) else str(self.unlocked or "")
+        created = str(self.created_at or "")
+        return f"{unlocker} unlocked {unlocked} at {created}"
 
 class BoostedSuggestion(models.Model):
     user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='boosted_suggestions')
@@ -56,7 +66,10 @@ class BoostedSuggestion(models.Model):
         unique_together = ('user', 'suggested_user')
 
     def __str__(self):
-        return f"{self.user} boosted {self.suggested_user} at {self.created_at}"
+        user = str(self.user.username) if getattr(self.user, 'username', None) else str(self.user or "")
+        suggested_user = str(self.suggested_user.username) if getattr(self.suggested_user, 'username', None) else str(self.suggested_user or "")
+        created = str(self.created_at or "")
+        return f"{user} boosted {suggested_user} at {created}"
 
 class BoostQuota(models.Model):
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE)
@@ -64,7 +77,10 @@ class BoostQuota(models.Model):
     last_reset = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f"BoostQuota for {self.user.username}: {self.free_suggestions_used} used, last reset {self.last_reset}"
+        user = str(self.user.username) if getattr(self.user, 'username', None) else str(self.user or "")
+        used = str(self.free_suggestions_used or "")
+        last_reset = str(self.last_reset or "")
+        return f"BoostQuota for {user}: {used} used, last reset {last_reset}"
 
 class ChatMessage(models.Model):
     sender = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name='sent_messages')
@@ -106,7 +122,11 @@ class ChatMessage(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.sender} to {self.receiver} at {self.timestamp}: {self.message[:30]}"
+        sender = str(self.sender.username) if getattr(self.sender, 'username', None) else str(self.sender or "")
+        receiver = str(self.receiver.username) if getattr(self.receiver, 'username', None) else str(self.receiver or "")
+        timestamp = str(self.timestamp or "")
+        msg = self.message[:30] if self.message else ""
+        return f"{sender} to {receiver} at {timestamp}: {msg}"
 
 class WhoLikedYou(models.Model):
     """
@@ -128,7 +148,11 @@ class WhoLikedYou(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        if self.is_revealed:
-            return f"{self.liker.username} liked {self.liked_user.username} (revealed)"
+        liker = getattr(self.liker, 'username', None)
+        liked_user = getattr(self.liked_user, 'username', None)
+        if self.is_revealed and liker and liked_user:
+            return f"{liker} liked {liked_user} (revealed)"
+        elif liked_user:
+            return f"Someone liked {liked_user} (hidden)"
         else:
-            return f"Someone liked {self.liked_user.username} (hidden)"
+            return "Someone liked a user (hidden)"

@@ -99,6 +99,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
       
       // For foreground notifications, we need to display them manually using Notifee
       // since FCM doesn't show them automatically when app is in foreground
+      // --- PATCH: Always show Notifee notification for foreground FCM, just like background ---
       if (remoteMessage && remoteMessage.notification) {
         // Standardize data fields for consistency with background notifications
         const notificationData = {
