@@ -63,22 +63,17 @@ const SwipeScreen: React.FC = () => {
         setCurrentProfile(mapSwipeResponseToProfile(response.data));
         setNoMoreProfiles(false);
         pan.setValue({ x: 0, y: 0 });
+        return true;
       } else {
         setCurrentProfile(null);
         setNoMoreProfiles(true);
+        return false;
       }
     } catch (error: any) {
-      console.error('Error fetching profile:', error);
-      // Check for swipe limit error from backend
-      if (error?.response?.data?.detail && error.response.data.detail.includes('swipe limit')) {
-        Alert.alert('Swipe Limit Reached', 'Your swipe limit has been reached. Spend XP to increase your limit.');
-      } else if (error?.response?.status === 404 || noMoreProfiles) {
-        Alert.alert('No More Profiles', 'No more profiles left!');
-      } else {
-        Alert.alert('Error', 'Failed to load profiles. Please try again.');
-      }
-    } finally {
+      setCurrentProfile(null);
+      setNoMoreProfiles(true);
       setLoading(false);
+      return false;
     }
   };
 
@@ -97,8 +92,14 @@ const SwipeScreen: React.FC = () => {
       setToggleLoading(true);
       const newValue = !filterSameCollege;
       await api.patch('/users/toggle-college-filter/', { filter_same_college: newValue });
-      fetchNextProfile();
+      // Immediately clear current profile and reset noMoreProfiles before fetching
+      setCurrentProfile(null);
+      setNoMoreProfiles(false);
       setFilterSameCollege(newValue);
+      // Fetch new profile for the updated filter
+      const profileFetched = await fetchNextProfile();
+      // If no profile found, set noMoreProfiles to true
+      if (!profileFetched) setNoMoreProfiles(true);
     } catch (err) {
       Alert.alert('Error', 'Failed to update college filter.');
     } finally {
