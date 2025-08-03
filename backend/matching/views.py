@@ -1142,6 +1142,11 @@ class HalfRevealHintView(APIView):
         from users.models import XPHistory
         XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half reveal hint')
 
+        # Mark WhoLikedYou.hint_revealed = True for this pair
+        who_liked = who_like_qs.first()
+        who_liked.hint_revealed = True
+        who_liked.save()
+
         blurred_url = self._get_valid_blurred_photo_url(target_user)
 
         return Response({
