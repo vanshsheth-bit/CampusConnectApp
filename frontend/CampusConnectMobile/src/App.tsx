@@ -132,7 +132,8 @@ export default function App() {
 
     const initializeNotifications = async () => {
       try {
-        unsubscribe = await setupNotificationListeners();
+        unsubscribe = setupNotificationListeners();
+        console.log('[FCM] Notification listeners initialized successfully');
       } catch (error) {
         console.error('[FCM] Failed to initialize notifications:', error);
       }

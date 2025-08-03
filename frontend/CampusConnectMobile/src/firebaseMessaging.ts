@@ -104,8 +104,20 @@ export function setupNotificationListeners() {
       console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered ---');
       console.log('[FCM][FG][DEBUG] Raw remoteMessage:', JSON.stringify(remoteMessage, null, 2));
       
-      // Always emit DeviceEventEmitter event for in-app banner
-      DeviceEventEmitter.emit('showInAppBanner', remoteMessage);
+      // Extract notification data for banner
+      const title = remoteMessage.notification?.title || remoteMessage.data?.title || 'New Notification';
+      const message = remoteMessage.notification?.body || remoteMessage.data?.body || 'You have a new message';
+      const matchId = remoteMessage.data?.match_id || remoteMessage.data?.matchId;
+      const userId = remoteMessage.data?.sender_id || remoteMessage.data?.userId;
+      
+      // Always emit DeviceEventEmitter event for in-app banner with correct payload
+      console.log('[FCM][FG][DEBUG] Emitting showInAppBanner with:', { title, message, matchId, userId });
+      DeviceEventEmitter.emit('showInAppBanner', {
+        title,
+        message,
+        matchId: matchId ? Number(matchId) : undefined,
+        userId: userId ? Number(userId) : undefined
+      });
       
       // For foreground notifications, we need to display them manually using Notifee
       // since FCM doesn't show them automatically when app is in foreground
