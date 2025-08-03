@@ -124,8 +124,15 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             branch=branch,
             is_verified=False
         )
+        user.xp = 20  # Credit new user with 20XP
         user.set_password(validated_data['password'])
         user.save()
+        # Optional: log XP history for transparency
+        try:
+            from users.models import XPHistory
+            XPHistory.objects.create(user=user, change_type='earn', amount=20, reason='Welcome bonus for registration')
+        except Exception as e:
+            print(f'Could not create XPHistory for new user: {e}')
         
         # SMART COLLEGE LOGIC: Track custom college submissions
         if college_name and not college:
