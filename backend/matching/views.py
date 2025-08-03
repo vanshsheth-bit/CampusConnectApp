@@ -460,7 +460,8 @@ class MatchesListView(APIView):
                 revealed_users = xp_data.get('revealed_users', [])
                 if matched_user.id in revealed_users:
                     full_reveal = True
-            if full_reveal:
+            # If the match is unlocked (mutual like), always show real name and profile photo in chat
+            if match.is_unlocked or full_reveal:
                 photo_url = None
                 if matched_user.profile_photo:
                     photo_url = matched_user.profile_photo.url
@@ -550,10 +551,17 @@ class UnlockHintView(APIView):
             return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
         # Check if already unlocked
         if UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
-            # Already unlocked: just return the hint info, do not deduct XP
+            # Already unlocked: return initial and blurred_profile_photo (as in first unlock)
+            blurred_url = self._get_valid_blurred_photo_url(target_user)
             return Response({
-                'year': target_user.year,
-                'branch': target_user.branch,
+                'initial': target_user.username[0].upper() if target_user.username else '?',
+                'blurred_profile_photo': blurred_url,
+                'year': target_user.year or 'Not specified',
+                'branch': target_user.branch or 'Not specified',
+                'college_name': target_user.college_name,
+                'intent': target_user.intent,
+                'remaining_xp': user.xp,
+                'xp_deducted': 0,
             }, status=status.HTTP_200_OK)
         # Configurable XP deduction for hint reveal
         from users.utils.xp_config import get_xp_value
