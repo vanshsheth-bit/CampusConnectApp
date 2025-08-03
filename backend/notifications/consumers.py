@@ -153,6 +153,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         user = self.scope["user"]
         data = json.loads(text_data)
         logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
+        temp_id = data.get('temp_id') if isinstance(data, dict) else None
+        self._last_temp_id = temp_id
         
         # Handle typing event
         if data.get('type') == 'typing':
@@ -190,6 +192,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def handle_chat_message(self, message_text):
         """Handle incoming chat message"""
         user = self.scope["user"]
+        temp_id = getattr(self, '_last_temp_id', None)
         
         try:
             logger.info(f"[WebSocket] Handling chat message from {user.username} to {self.chat_partner_id}")
@@ -261,12 +264,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # Serialize the message for broadcast
             message_data = await serialize_message(saved_message)
             
+            # Attach temp_id if present
+            if temp_id:
+                message_data['temp_id'] = temp_id
+            
             # Broadcast message to all users in the chat
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
                     'type': 'chat_message',
-                    'message': message_data
+                    'message': message_data,
+                    'temp_id': temp_id
                 }
             )
             

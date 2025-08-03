@@ -1,11 +1,11 @@
 # matching/utils/notifications.py
 
 import logging
+import json
 from notifications.models import Notification
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 import requests
-import json
 from google.oauth2 import service_account
 from google.auth.transport.requests import Request
 
@@ -32,7 +32,6 @@ def get_fcm_access_token():
     credentials.refresh(auth_req)
     return credentials.token
 
-import json
 
 def send_fcm_push_notification(token, title, body, data=None):
     """
@@ -56,7 +55,6 @@ def send_fcm_push_notification(token, title, body, data=None):
             raise ValueError("No FCM token provided.")
     if isinstance(token, str) and token.startswith('[') and token.endswith(']'):
         # Try to parse stringified list
-        import json
         try:
             parsed = json.loads(token)
             if isinstance(parsed, list) and len(parsed) > 0:

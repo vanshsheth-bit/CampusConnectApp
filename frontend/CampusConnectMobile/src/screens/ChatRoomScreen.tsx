@@ -213,37 +213,28 @@ const ChatRoomScreen: React.FC = () => {
               
               // Check if this is a response to our optimistic message
               if (data.temp_id) {
-                // Replace the optimistic message with the real one
-                setMessages(prev => prev.map(msg => 
-                  msg.id === data.temp_id || msg.id === data.message.id
-                    ? data.message // Replace with the real message
-                    : msg
-                ));
+                // Remove any optimistic message with this temp_id
+                setMessages(prev => prev.filter(msg => msg.id !== data.temp_id));
+                // Add the real message only if not already present
+                setMessages(prev => {
+                  const exists = prev.some(msg => msg.id === data.message.id);
+                  if (!exists) return [...prev, data.message];
+                  return prev;
+                });
               } else {
                 // Robustly match and replace optimistic media messages for real-time update
                 setMessages(prev => {
-                  let replaced = false;
-                  const updated = prev.map(msg => {
-                    // Match optimistic media message by local URI and media_type
-                    if (
-                      msg.is_optimistic &&
-                      msg.media && data.message.media &&
-                      (msg.media === data.message.media ||
-                        // Allow for local URI vs. remote URL match by filename (for images/videos)
-                        (msg.media.split('/').pop() && data.message.media.split('/').pop() &&
-                          msg.media.split('/').pop() === data.message.media.split('/').pop())
-                      ) &&
-                      msg.media_type === data.message.media_type &&
-                      Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 60000 // within 1 minute
-                    ) {
-                      replaced = true;
-                      return data.message;
-                    }
-                    return msg;
-                  });
-                  // If not replaced and message doesn't exist, add it
-                  const messageExists = updated.some(msg => msg.id === data.message.id);
-                  return replaced || messageExists ? updated : [...updated, data.message];
+                  // Fallback: Remove any duplicate optimistic messages with same content/timestamp/sender
+                  let filtered = prev.filter(msg =>
+                    !(msg._isOptimistic &&
+                      msg.message === data.message.message &&
+                      msg.sender === data.message.sender &&
+                      Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 60000)
+                  );
+                  // Only add if not already present
+                  const exists = filtered.some(msg => msg.id === data.message.id);
+                  if (!exists) filtered = [...filtered, data.message];
+                  return filtered;
                 });
               }
               
