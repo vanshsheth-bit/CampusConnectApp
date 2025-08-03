@@ -58,7 +58,7 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
       // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
       if (remoteMessage && remoteMessage.data) {
         console.log('[FCM][FG][DEBUG] Processing message data:', remoteMessage.data);
-        const { matchId, userId, sender_username, body, title } = remoteMessage.data;
+        const { matchId, userId, sender_username, body, title, message, type, media_type } = remoteMessage.data;
         
         // Check global.currentChatRoom
         if (!global.currentChatRoom || 
@@ -76,13 +76,38 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
             userId: userId ? Number(userId) : undefined
           });
           
-          // Show in-app banner
-          const bannerPayload = {
-            title: title || sender_username || 'New Message',
-            message: body || remoteMessage.notification?.body || '',
-            matchId: matchId ? Number(matchId) : undefined,
-            userId: userId ? Number(userId) : undefined
-          };
+          // --- Banner Payload Construction ---
+          let bannerPayload;
+          if (type === 'chat_message') {
+            let preview = message || body || '';
+            if (media_type === 'image') {
+              preview = '📷 Photo';
+            } else if (media_type === 'file') {
+              preview = '📎 File';
+            } else if (media_type === 'video') {
+              preview = '🎥 Video';
+            }
+            bannerPayload = {
+              title: sender_username || title || 'New Message',
+              message: preview,
+              matchId: matchId ? Number(matchId) : undefined,
+              userId: userId ? Number(userId) : undefined
+            };
+          } else if (type === 'like') {
+            bannerPayload = {
+              title: sender_username ? `${sender_username} liked you!` : 'Someone liked you!',
+              message: 'Open the app to see more.',
+              // Add more fields if needed
+            };
+          } else {
+            // Fallback for other notification types
+            bannerPayload = {
+              title: title || sender_username || 'Notification',
+              message: message || body || remoteMessage.notification?.body || '',
+              matchId: matchId ? Number(matchId) : undefined,
+              userId: userId ? Number(userId) : undefined
+            };
+          }
           
           console.log('[FCM][FG][DEBUG] Emitting showInAppBanner with:', bannerPayload);
           
