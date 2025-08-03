@@ -122,14 +122,24 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
           // --- Banner Payload Construction ---
           let bannerPayload;
           if (type === 'chat_message') {
+            // Ensure we always have a proper preview for media messages
             const preview = 
               media_type === 'image'
                 ? '📷 Photo'
                 : media_type === 'video'
-                  ? '🎬 Video'
-                  : (typeof message === 'string' ? message.trim() : (typeof body === 'string' ? body.trim() : 'New message'));
+                  ? '🎥 Video'
+                  : media_type === 'file'
+                    ? '📎 File'
+                    : (typeof message === 'string' && message.trim() ? message.trim() : 
+                       (typeof body === 'string' && body.trim() ? body.trim() : 'New message'));
+            
+            // Ensure we always have the sender's name
+            const senderName = typeof sender_username === 'string' && sender_username.trim() 
+              ? sender_username.trim() 
+              : (typeof title === 'string' && title.trim() ? title.trim() : 'New Message');
+              
             bannerPayload = {
-              title: sender_username || title || 'New Message',
+              title: senderName,
               message: preview,
               matchId: matchId ? Number(matchId) : undefined,
               userId: userId ? Number(userId) : undefined,

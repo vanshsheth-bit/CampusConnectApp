@@ -217,7 +217,7 @@ const ChatRoomScreen: React.FC = () => {
                 setMessages(prev => prev.map(msg => 
                   msg.id === data.temp_id ? data.message : msg
                 ));
-                console.log('[OptimisticUI] Replaced optimistic media message with real one:', data.temp_id, data.message);
+                console.log('[OptimisticUI] Replaced optimistic message with real one:', data.temp_id, data.message);
               } else {
                 // Check if this message already exists (to prevent duplicates)
                 setMessages(prev => {
@@ -636,6 +636,7 @@ const ChatRoomScreen: React.FC = () => {
               type: 'media_message_sent',
               message_id: res.data.id,
               media_type: type,
+              match_id: matchId, // Include match_id for proper routing
               timestamp: new Date().toISOString()
             }));
             console.log('[WebSocket] Sent media message notification');
@@ -662,18 +663,17 @@ const ChatRoomScreen: React.FC = () => {
         if (err.message.includes('timeout')) {
           errorMessage = 'Upload timed out. Please try with a smaller file or check your connection.';
         } else {
+          errorMessage = err.message;
+        }
       }
-    }
-
-    // Remove only the failed optimistic message (do not remove others)
-    if (failedTempId) {
+      
+      // Remove only the failed optimistic message (do not remove others)
       setMessages(prev => prev.filter(msg => msg.id !== failedTempId));
       console.log('[OptimisticUI] Removed failed optimistic message:', failedTempId);
+      
+      Alert.alert('Error', errorMessage);
     }
-
-    Alert.alert('Error', errorMessage);
-  }
-};
+  };
   const handleAttachmentOption = async (option: 'photo' | 'image' | 'video' | 'cancel') => {
     setAttachmentSheetVisible(false);
     if (option === 'photo') {
