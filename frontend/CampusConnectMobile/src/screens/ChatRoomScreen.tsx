@@ -241,6 +241,61 @@ const ChatRoomScreen: React.FC = () => {
               }
               break;
               
+            case 'media_message':
+              console.log('[WebSocket] Received media message update');
+              
+              // Handle media message updates from other clients
+              if (data.message) {
+                // Check if this message already exists
+                setMessages(prev => {
+                  // Check if we already have this message
+                  const messageExists = prev.some(msg => msg.id === data.message.id);
+                  
+                  // Only add if it doesn't exist
+                  return messageExists ? 
+                    // If it exists, update it (in case there are new fields)
+                    prev.map(msg => msg.id === data.message.id ? data.message : msg) : 
+                    // Otherwise add it
+                    [...prev, data.message];
+                });
+                
+                // Mark message as delivered if we're the receiver
+                if (data.message.receiver === currentUserId) {
+                  markMessageAsDelivered(data.message.id);
+                }
+              }
+              break;
+              
+            // Handle the custom media_message_sent notification
+            case 'media_message_sent':
+              console.log('[WebSocket] Media message sent notification received');
+              
+              // Refresh messages to ensure we have the latest media message
+              if (data.message_id) {
+                // Fetch the specific message from the API
+                api.get(`/chat/message/${data.message_id}/`)
+                  .then(response => {
+                    if (response.data) {
+                      // Update the message in our state
+                      setMessages(prev => {
+                        // Check if we already have this message
+                        const messageExists = prev.some(msg => msg.id === response.data.id);
+                        
+                        // Only add if it doesn't exist
+                        return messageExists ? 
+                          // If it exists, update it
+                          prev.map(msg => msg.id === response.data.id ? response.data : msg) : 
+                          // Otherwise add it
+                          [...prev, response.data];
+                      });
+                    }
+                  })
+                  .catch(err => {
+                    console.error('[WebSocket] Error fetching media message:', err);
+                  });
+              }
+              break;
+              
             case 'typing':
               if (data.user_id !== currentUserId) {
                 setIsTyping(data.is_typing);
@@ -532,7 +587,8 @@ const ChatRoomScreen: React.FC = () => {
         media_type: type,
         timestamp: new Date().toISOString(),
         status: 'sending',
-        is_optimistic: true
+        is_optimistic: true,
+        match_id: matchId // Add match_id to ensure proper WebSocket handling
       };
       
       // Add optimistic message
@@ -565,6 +621,22 @@ const ChatRoomScreen: React.FC = () => {
         setMessages((prev) => prev.map(msg => 
           msg.id === tempMessageId ? res.data : msg
         ));
+        
+        // If WebSocket is connected, send a message to notify other clients
+        if (ws.current && ws.current.readyState === 1) {
+          try {
+            // Send a notification through WebSocket to ensure real-time updates
+            ws.current.send(JSON.stringify({
+              type: 'media_message_sent',
+              message_id: res.data.id,
+              media_type: type,
+              timestamp: new Date().toISOString()
+            }));
+            console.log('[WebSocket] Sent media message notification');
+          } catch (wsError) {
+            console.error('[WebSocket] Error sending media notification:', wsError);
+          }
+        }
         
         // Emit event to refresh chat list
         DeviceEventEmitter.emit('refreshAfterSend');

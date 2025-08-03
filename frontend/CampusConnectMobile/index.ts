@@ -1,11 +1,16 @@
 import { registerRootComponent } from 'expo';
 import notifee, { EventType } from '@notifee/react-native';
+import { handleNotificationPress } from './src/utils/notificationNavigation';
 
 // Register Notifee background event handler at the top level
-notifee.onBackgroundEvent(async ({ type, detail }) => {
-  if (type === EventType.ACTION_PRESS) {
-    console.log('[Notifee][BG] ACTION_PRESS', detail);
-    // You can add navigation or custom logic here if needed
+notifee.onBackgroundEvent(async (event) => {
+  console.log('[Notifee][BG] Background event received:', event);
+  
+  // Handle notification press events for navigation
+  if (event.type === EventType.PRESS) {
+    console.log('[Notifee][BG] Notification pressed in background');
+    // Use the same handler for background and foreground events
+    handleNotificationPress(event);
   }
 });
 

@@ -1,0 +1,137 @@
+import { EventType } from '@notifee/react-native';
+import { DeviceEventEmitter } from 'react-native';
+
+// This is a reference to the root navigation object
+// It will be set by App.tsx
+let navigationRef: any = null;
+
+/**
+ * Set the navigation reference for use in deep linking
+ * @param ref The navigation reference from App.tsx
+ */
+export function setNavigationRef(ref: any) {
+  navigationRef = ref;
+}
+
+/**
+ * Handle notification press events and navigate to the appropriate screen
+ * @param event The notification event from Notifee
+ */
+export function handleNotificationPress(event: any) {
+  console.log('[NotificationNavigation] Handling notification press:', event);
+  
+  // Extract type and detail from the event object
+  const type = event.type;
+  const detail = event.detail;
+  
+  // Only handle press events
+  if (type !== EventType.PRESS) {
+    return;
+  }
+
+  try {
+    // Extract data from the notification
+    const data = detail.notification?.data || {};
+    console.log('[NotificationNavigation] Notification data:', data);
+    
+    // Extract relevant fields for navigation
+    const { type: notificationType, matchId, userId } = data;
+    
+    // Ensure navigation ref is ready
+    if (!navigationRef || !navigationRef.isReady()) {
+      console.log('[NotificationNavigation] Navigation ref not ready, storing intent for later');
+      // Store the navigation intent for when the app is ready
+      DeviceEventEmitter.emit('pendingNotificationNavigation', { notificationType, matchId, userId });
+      return;
+    }
+    
+    // Navigate based on notification type
+    if (notificationType === 'like' || data.title?.toLowerCase().includes('liked you')) {
+      console.log('[NotificationNavigation] Navigating to WhoLikedYou screen');
+      // If we have a specific user ID, highlight that user
+      if (userId) {
+        navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
+      } else {
+        navigationRef.navigate('WhoLikedYou');
+      }
+    } else if (notificationType === 'chat_message' || matchId || userId) {
+      console.log('[NotificationNavigation] Navigating to ChatRoom screen');
+      // Navigate to the specific chat room
+      if (matchId && userId) {
+        // Extract username and photo if available
+        const username = data.sender_username || data.title || 'Chat';
+        const photo = data.sender_photo || null;
+        
+        navigationRef.navigate('ChatRoom', { 
+          matchId: Number(matchId), 
+          userId: Number(userId),
+          username,
+          photo
+        });
+      } else if (userId) {
+        // If we only have userId but no matchId, navigate to user profile
+        navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
+      }
+    } else {
+      // Default to notifications screen if we can't determine the type
+      console.log('[NotificationNavigation] Navigating to Notifications screen (default)');
+      navigationRef.navigate('Notifications');
+    }
+  } catch (error) {
+    console.error('[NotificationNavigation] Error handling notification press:', error);
+  }
+}
+
+/**
+ * Process any pending notification navigation
+ * This is called when the app is ready to navigate
+ */
+export function processPendingNotificationNavigation() {
+  console.log('[NotificationNavigation] Checking for pending notification navigation');
+  
+  // Listen for the one-time event with the pending navigation
+  const subscription = DeviceEventEmitter.addListener(
+    'pendingNotificationNavigation', 
+    (data) => {
+      console.log('[NotificationNavigation] Processing pending navigation:', data);
+      
+      // Clean up the listener
+      subscription.remove();
+      
+      // Only proceed if navigation ref is ready
+      if (!navigationRef || !navigationRef.isReady()) {
+        console.log('[NotificationNavigation] Navigation ref still not ready');
+        return;
+      }
+      
+      const { notificationType, matchId, userId } = data;
+      
+      // Navigate based on notification type
+      if (notificationType === 'like' || data.title?.toLowerCase().includes('liked you')) {
+        if (userId) {
+          navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
+        } else {
+          navigationRef.navigate('WhoLikedYou');
+        }
+      } else if (notificationType === 'chat_message' || matchId || userId) {
+        if (matchId && userId) {
+          // Extract username and photo if available
+          const username = data.sender_username || data.title || 'Chat';
+          const photo = data.sender_photo || null;
+          
+          navigationRef.navigate('ChatRoom', { 
+            matchId: Number(matchId), 
+            userId: Number(userId),
+            username,
+            photo
+          });
+        } else if (userId) {
+          // If we only have userId but no matchId, navigate to user profile
+          navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
+        }
+      } else {
+        navigationRef.navigate('Notifications');
+      }
+    }
+  );
+}

@@ -11,13 +11,25 @@ import { getFcmToken, setupNotificationListeners } from './src/firebaseMessaging
 import { saveFcmTokenToBackend } from './src/utils/fcm-api';
 import { useNavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
+import notifee, { EventType } from '@notifee/react-native';
+import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  
+  // Set up Notifee foreground event listener
+  React.useEffect(() => {
+    console.log('[App][DEBUG] Setting up Notifee foreground event listener');
+    const unsubscribe = notifee.onForegroundEvent(handleNotificationPress);
+    return unsubscribe;
+  }, []);
 
   React.useEffect(() => {
     console.log('[App][DEBUG] App component mounted');
+    
+    // Share the navigation ref with the notification navigation utility
+    setNavigationRef(navigationRef);
     
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
@@ -69,7 +81,14 @@ export default function App() {
     <NotificationsProvider>
       <ThemeProvider>
         <BlockProvider>
-          <NavigationContainer ref={navigationRef}>
+          <NavigationContainer 
+            ref={navigationRef}
+            onReady={() => {
+              console.log('[App][DEBUG] Navigation container is ready');
+              // Process any pending notification navigation
+              processPendingNotificationNavigation();
+            }}
+          >
             <AppNavigator />
             <InAppNotificationBanner
               visible={!!banner?.visible}

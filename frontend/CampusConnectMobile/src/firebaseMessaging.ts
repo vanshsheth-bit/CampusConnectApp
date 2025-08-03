@@ -22,7 +22,9 @@ export async function getFcmToken() {
 
 // Register background handler at the TOP LEVEL for RNFirebase
 messaging().setBackgroundMessageHandler(async remoteMessage => {
-  if (remoteMessage && remoteMessage.notification) {
+  console.log('[FCM][BG][DEBUG] Background message received:', remoteMessage);
+  
+  if (remoteMessage && (remoteMessage.notification || remoteMessage.data)) {
     let channelId = 'default';
     if (Platform.OS === 'android') {
       channelId = await notifee.createChannel({
@@ -31,15 +33,56 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         importance: AndroidImportance.HIGH,
       });
     }
+    
+    // Extract data for notification
+    const { matchId, userId, sender_username, body, title, message, type, media_type } = remoteMessage.data || {};
+    
+    // Prepare notification data for deep linking
+    const notificationData = {
+      ...remoteMessage.data,
+      // Ensure these fields are present for navigation
+      type: type || (message ? 'chat_message' : (typeof title === 'string' && title.includes('liked you')) ? 'like' : 'other'),
+      matchId: matchId || undefined,
+      userId: userId || undefined
+    };
+    
+    // Customize notification title and body based on type
+    let notificationTitle = remoteMessage.notification?.title || title || '';
+    let notificationBody = remoteMessage.notification?.body || body || message || '';
+    
+    // For chat messages with media, customize the preview text
+    if (type === 'chat_message' && media_type) {
+      if (media_type === 'image') {
+        notificationBody = '📷 Photo';
+      } else if (media_type === 'video') {
+        notificationBody = '🎥 Video';
+      } else if (media_type === 'file') {
+        notificationBody = '📎 File';
+      }
+    }
+    
+    // For like notifications, customize if needed
+    if (type === 'like' && sender_username && !notificationTitle) {
+      notificationTitle = `${sender_username} liked you!`;
+      if (!notificationBody) {
+        notificationBody = 'Open to see more';
+      }
+    }
+    
     await notifee.displayNotification({
-      title: remoteMessage.notification.title,
-      body: remoteMessage.notification.body,
+      title: typeof notificationTitle === 'string' ? notificationTitle : String(notificationTitle || ''),
+      body: typeof notificationBody === 'string' ? notificationBody : String(notificationBody || ''),
       android: {
         channelId,
         pressAction: { id: 'default' },
         importance: AndroidImportance.HIGH,
       },
-      data: remoteMessage.data,
+      data: {
+        type: typeof notificationData.type === 'string' ? notificationData.type : String(notificationData.type || ''),
+        matchId: notificationData.matchId ? String(notificationData.matchId) : '',
+        userId: notificationData.userId ? String(notificationData.userId) : '',
+        ...remoteMessage.data
+      },
     });
   }
 });
@@ -91,13 +134,15 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
               title: sender_username || title || 'New Message',
               message: preview,
               matchId: matchId ? Number(matchId) : undefined,
-              userId: userId ? Number(userId) : undefined
+              userId: userId ? Number(userId) : undefined,
+              type: 'chat_message' // Add type for deep linking
             };
           } else if (type === 'like') {
             bannerPayload = {
               title: sender_username ? `${sender_username} liked you!` : 'Someone liked you!',
               message: 'Open the app to see more.',
-              // Add more fields if needed
+              userId: userId ? Number(userId) : undefined, // Add userId for deep linking to WhoLikedYou
+              type: 'like' // Add type for deep linking
             };
           } else {
             // Fallback for other notification types
@@ -105,7 +150,8 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
               title: title || sender_username || 'Notification',
               message: message || body || remoteMessage.notification?.body || '',
               matchId: matchId ? Number(matchId) : undefined,
-              userId: userId ? Number(userId) : undefined
+              userId: userId ? Number(userId) : undefined,
+              type: type || 'other' // Add type for deep linking
             };
           }
           
