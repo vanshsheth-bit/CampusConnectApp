@@ -185,11 +185,29 @@ class SendMessageView(APIView):
         if getattr(receiver, 'fcm_token', None):
             from matching.utils.notifications import send_fcm_push_notification
             push_body = message if message else "You have a new message!"
-            send_fcm_push_notification(
-                receiver.fcm_token,
-                "New message",
-                push_body
-            )
+            # WhatsApp-like: title = sender's name, body = message or media preview
+notification_title = sender.username
+if media_type == 'image':
+    notification_body = '📷 Photo'
+elif media_type == 'video':
+    notification_body = '🎥 Video'
+elif media_type == 'file':
+    notification_body = '📎 File'
+else:
+    notification_body = message if message else "You have a new message!"
+send_fcm_push_notification(
+    receiver.fcm_token,
+    notification_title,
+    notification_body,
+    data={
+        'type': 'chat_message',
+        'sender_username': sender.username,
+        'body': message,
+        'media_type': media_type or '',
+        'match_id': match.id,
+        'sender_id': sender.id
+    }
+)
         return Response(serializer.data, status=201)
 
 
