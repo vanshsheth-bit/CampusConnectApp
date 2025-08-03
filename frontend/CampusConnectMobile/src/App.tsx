@@ -18,6 +18,7 @@ import { saveFcmTokenToBackend } from './utils/fcm-api';
 import notifee, { EventType } from '@notifee/react-native';
 
 export default function App() {
+  console.log('[App][DEBUG] ===== App component started =====');
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
 
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
@@ -26,6 +27,7 @@ export default function App() {
 
   // Check for pending notification actions when app starts
   useEffect(() => {
+    console.log('[App][DEBUG] First useEffect (pending notifications) started');
     const checkPendingNotificationActions = async () => {
       try {
         const pendingActionJson = await AsyncStorage.getItem('PENDING_NOTIFICATION_ACTION');
@@ -85,6 +87,7 @@ export default function App() {
 
   // Handle notification press when app is in foreground
   useEffect(() => {
+    console.log('[App][DEBUG] Second useEffect (notifee foreground) started');
     // Set up foreground event handler for Notifee
     const unsubscribeForeground = notifee.onForegroundEvent(({ type, detail }) => {
       if (type === EventType.PRESS) {
@@ -120,24 +123,33 @@ export default function App() {
 
   // Set up FCM and in-app notification handling
   useEffect(() => {
+    console.log('[App][DEBUG] FCM useEffect started');
     let unsubscribe: (() => void) | undefined;
 
     // FCM: Register for push notifications and set up listeners
+    console.log('[App][DEBUG] About to call getFcmToken()');
     getFcmToken().then(token => {
+      console.log('[App][DEBUG] getFcmToken() resolved with token:', token);
       if (token) {
         saveFcmTokenToBackend(token);
         console.log('[FCM] Token registered:', token);
+      } else {
+        console.warn('[App][DEBUG] No FCM token received!');
       }
+    }).catch(error => {
+      console.error('[App][DEBUG] getFcmToken() failed:', error);
     });
 
     const initializeNotifications = async () => {
       try {
+        console.log('[App][DEBUG] About to call setupNotificationListeners()');
         unsubscribe = setupNotificationListeners();
         console.log('[FCM] Notification listeners initialized successfully');
       } catch (error) {
         console.error('[FCM] Failed to initialize notifications:', error);
       }
     };
+    console.log('[App][DEBUG] About to call initializeNotifications()');
     initializeNotifications();
 
     // Listen for in-app notification banner events
