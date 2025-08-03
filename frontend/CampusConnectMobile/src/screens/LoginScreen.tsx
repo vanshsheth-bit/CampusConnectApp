@@ -28,7 +28,7 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "
 
 
 import { saveFcmTokenToBackend } from '../utils/fcm-api';
-import { getFcmToken } from '../firebaseMessaging';
+import { getFcmToken, setupNotificationListeners } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const [form, setForm] = useState({ username: "", password: "" });
@@ -138,6 +138,11 @@ export default function LoginScreen() {
         if (fcmToken) {
           await saveFcmTokenToBackend(fcmToken);
         }
+        
+        // Set up notification listeners immediately after login
+        console.log('[Login][DEBUG] Setting up notification listeners after login');
+        setupNotificationListeners();
+        console.log('[Login][DEBUG] Notification listeners setup completed');
       } catch (err) {
         console.warn('[Login] Unable to send FCM token:', err);
       }
