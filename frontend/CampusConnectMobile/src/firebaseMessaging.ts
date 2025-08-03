@@ -122,14 +122,12 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
           // --- Banner Payload Construction ---
           let bannerPayload;
           if (type === 'chat_message') {
-            let preview = message || body || '';
-            if (media_type === 'image') {
-              preview = '📷 Photo';
-            } else if (media_type === 'file') {
-              preview = '📎 File';
-            } else if (media_type === 'video') {
-              preview = '🎥 Video';
-            }
+            const preview = 
+              media_type === 'image'
+                ? '📷 Photo'
+                : media_type === 'video'
+                  ? '🎬 Video'
+                  : (typeof message === 'string' ? message.trim() : (typeof body === 'string' ? body.trim() : 'New message'));
             bannerPayload = {
               title: sender_username || title || 'New Message',
               message: preview,
@@ -146,9 +144,13 @@ export function setupNotificationListeners(onMessage: (remoteMessage: any) => vo
             };
           } else {
             // Fallback for other notification types
+            const preview = 
+              typeof message === 'string' && message.trim()
+                ? message.trim()
+                : (typeof body === 'string' && body.trim() ? body.trim() : 'New message');
             bannerPayload = {
               title: title || sender_username || 'Notification',
-              message: message || body || remoteMessage.notification?.body || '',
+              message: preview,
               matchId: matchId ? Number(matchId) : undefined,
               userId: userId ? Number(userId) : undefined,
               type: type || 'other' // Add type for deep linking

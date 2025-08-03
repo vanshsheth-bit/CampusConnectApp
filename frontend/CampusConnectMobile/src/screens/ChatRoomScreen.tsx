@@ -213,12 +213,11 @@ const ChatRoomScreen: React.FC = () => {
               
               // Check if this is a response to our optimistic message
               if (data.temp_id) {
-                // Replace the optimistic message with the real one
+                // Replace ONLY the optimistic message with the real one (avoid double replacement)
                 setMessages(prev => prev.map(msg => 
-                  msg.id === data.temp_id || msg.id === data.message.id
-                    ? data.message // Replace with the real message
-                    : msg
+                  msg.id === data.temp_id ? data.message : msg
                 ));
+                console.log('[OptimisticUI] Replaced optimistic media message with real one:', data.temp_id, data.message);
               } else {
                 // Check if this message already exists (to prevent duplicates)
                 setMessages(prev => {
@@ -541,6 +540,8 @@ const ChatRoomScreen: React.FC = () => {
 
   // Update sendMediaMessage to upload to backend
   const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
+    // Declare tempMessageId at the top so it is available in both try and catch
+    const tempMessageId = `temp-${Date.now()}`;
     try {
       console.log(`Sending ${type} message with URI:`, uri);
       
@@ -577,7 +578,6 @@ const ChatRoomScreen: React.FC = () => {
       });
       
       // Create a temporary optimistic message
-      const tempMessageId = `temp-${Date.now()}`;
       const tempMessage = {
         id: tempMessageId,
         sender: currentUserId,
@@ -591,8 +591,13 @@ const ChatRoomScreen: React.FC = () => {
         match_id: matchId // Add match_id to ensure proper WebSocket handling
       };
       
-      // Add optimistic message
-      setMessages(prev => [...prev, tempMessage]);
+      // Add optimistic message ONLY if not already present (prevent duplicates)
+      setMessages(prev => {
+        if (prev.some(msg => msg.id === tempMessageId)) return prev;
+        return [...prev, tempMessage];
+      });
+      // Keep a log for debugging
+      console.log('[OptimisticUI] Added optimistic media message:', tempMessage);
       
       console.log('Starting media upload to backend...');
       
@@ -617,10 +622,11 @@ const ChatRoomScreen: React.FC = () => {
       console.log('Media upload response:', res.data);
       
       if (res.data) {
-        // Replace the optimistic message with the real one
+        // Replace ONLY the optimistic message with the real one (avoid double replacement)
         setMessages((prev) => prev.map(msg => 
           msg.id === tempMessageId ? res.data : msg
         ));
+        console.log('[OptimisticUI] Replaced optimistic media message with real one:', tempMessageId, res.data);
         
         // If WebSocket is connected, send a message to notify other clients
         if (ws.current && ws.current.readyState === 1) {
@@ -642,6 +648,8 @@ const ChatRoomScreen: React.FC = () => {
         DeviceEventEmitter.emit('refreshAfterSend');
       }
     } catch (err: any) {
+      // Capture tempMessageId in closure for lint safety
+      const failedTempId = tempMessageId;
       console.error('Error sending media message:', err);
       let errorMessage = 'Failed to send media.';
       
@@ -654,17 +662,18 @@ const ChatRoomScreen: React.FC = () => {
         if (err.message.includes('timeout')) {
           errorMessage = 'Upload timed out. Please try with a smaller file or check your connection.';
         } else {
-          errorMessage = err.message;
-        }
       }
-      
-      // Remove any optimistic messages
-      setMessages(prev => prev.filter(msg => !msg.is_optimistic));
-      
-      Alert.alert('Error', errorMessage);
     }
-  };
 
+    // Remove only the failed optimistic message (do not remove others)
+    if (failedTempId) {
+      setMessages(prev => prev.filter(msg => msg.id !== failedTempId));
+      console.log('[OptimisticUI] Removed failed optimistic message:', failedTempId);
+    }
+
+    Alert.alert('Error', errorMessage);
+  }
+};
   const handleAttachmentOption = async (option: 'photo' | 'image' | 'video' | 'cancel') => {
     setAttachmentSheetVisible(false);
     if (option === 'photo') {
@@ -864,7 +873,7 @@ const ChatRoomScreen: React.FC = () => {
     let mediaUrl = null;
     if (item.media) {
       // For optimistic messages (local files)
-      if (item.is_optimistic || item.media.startsWith('file:')) {
+      if (item.is_optimistic || (typeof item.media === 'string' && item.media.startsWith('file:'))) {
         mediaUrl = item.media;
       } 
       // For all other cases, use getImageUrl helper which handles both relative and absolute URLs
@@ -949,11 +958,23 @@ const ChatRoomScreen: React.FC = () => {
                     console.log('Failed URL:', mediaUrl);
                     console.log('Original media path:', item.media);
                     console.log('API_BASE_URL:', API_BASE_URL);
+                    // Show fallback (gray box or icon) for failed optimistic/local images
+                    if (item.is_optimistic) {
+                      setMessages(prev => prev.map(msg =>
+                        msg.id === item.id ? { ...msg, media_failed: true } : msg
+                      ));
+                    }
                   }}
                   onLoad={() => {
                     console.log('Image loaded successfully:', mediaUrl);
                   }}
                 />
+                {item.media_failed && (
+                  <View style={{ position: 'absolute', top: 0, left: 0, width: 180, height: 180, backgroundColor: '#eee', alignItems: 'center', justifyContent: 'center', borderRadius: 12 }}>
+                    <Ionicons name="alert-circle" size={44} color="#f87171" />
+                    <Text style={{ color: '#f87171', marginTop: 8 }}>Failed to load</Text>
+                  </View>
+                )}
               </View>
             </TouchableOpacity>
           ) : null}

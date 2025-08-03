@@ -204,8 +204,9 @@ class SwipeProfileView(APIView):
             is_same_college = parse_bool(same_college)
             if is_same_college:
                 if user.college_name:
-                    queryset = queryset.filter(college_name=user.college_name)
-                    print(f"🏫 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+                    # Exclude users with null or empty college_name
+                    queryset = queryset.filter(college_name=user.college_name).exclude(college_name__isnull=True).exclude(college_name='')
+                    print(f"🏫 Debug - After robust same college filter ({user.college_name}): {queryset.count()} users")
                 else:
                     print(f"⚠️ Debug - User has no college_name, cannot filter by college")
             else:
@@ -548,12 +549,16 @@ class UnlockHintView(APIView):
                 'year': target_user.year,
                 'branch': target_user.branch,
             }, status=status.HTTP_200_OK)
-        # Check XP
-        if user.xp < 50:
-            return Response({'error': 'Insufficient XP to unlock.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Configurable XP deduction for hint reveal
+        from users.utils.xp_config import get_xp_value
+        xp_cost = get_xp_value('xp_hint_reveal', 5)
+        if user.xp < xp_cost:
+            return Response({'error': f'Insufficient XP to unlock. Required: {xp_cost}, Available: {user.xp}'}, status=status.HTTP_400_BAD_REQUEST)
         # Deduct XP and create UnlockHint
-        user.xp -= 50
+        user.xp -= xp_cost
         user.save()
+        from users.models import XPHistory
+        XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Unlock hint')
         UnlockHint.objects.create(unlocker=user, unlocked=target_user)
         # Set hint_revealed=True for the relevant WhoLikedYou entry
         from matching.models import WhoLikedYou
@@ -564,7 +569,7 @@ class UnlockHintView(APIView):
         except WhoLikedYou.DoesNotExist:
             pass
         return Response({
-            'message': f'Unlocked hint for {target_user.username}. 50 XP deducted.',
+            'message': f'Unlocked hint for {target_user.username}. {xp_cost} XP deducted.',
             'remaining_xp': user.xp,
             'year': target_user.year,
             'branch': target_user.branch,
@@ -1120,6 +1125,17 @@ class HalfRevealHintView(APIView):
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
 
+        # Configurable XP deduction for half reveal
+        from users.utils.xp_config import get_xp_value
+        xp_cost = get_xp_value('xp_half_reveal', 20)
+        if user.xp < xp_cost:
+            return Response({'error': f'Insufficient XP to half reveal. Required: {xp_cost}, Available: {user.xp}'}, status=status.HTTP_400_BAD_REQUEST)
+        # Deduct XP and log transaction
+        user.xp -= xp_cost
+        user.save()
+        from users.models import XPHistory
+        XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half reveal hint')
+
         blurred_url = self._get_valid_blurred_photo_url(target_user)
 
         return Response({
@@ -1129,6 +1145,8 @@ class HalfRevealHintView(APIView):
             'branch': target_user.branch or 'Not specified',
             'college_name': target_user.college_name,
             'intent': target_user.intent,
+            'remaining_xp': user.xp,
+            'xp_deducted': xp_cost,
         }, status=status.HTTP_200_OK)
 
     def _get_valid_blurred_photo_url(self, target_user):
