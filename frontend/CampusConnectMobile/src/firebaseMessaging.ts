@@ -1,11 +1,20 @@
 import messaging from '@react-native-firebase/messaging';
-import { Platform, Alert, DeviceEventEmitter } from 'react-native';
+import { Platform, Alert, DeviceEventEmitter, AppState } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
+
+let foregroundUnsubscribe: (() => void) | null = null;
 
 export async function requestUserPermission() {
   try {
     console.log('[FCM][Permission] Requesting user permission for notifications...');
-    const authStatus = await messaging().requestPermission();
+    const authStatus = await messaging().requestPermission({
+      alert: true,
+      announcement: false,
+      badge: true,
+      carPlay: false,
+      provisional: false,
+      sound: true,
+    });
     console.log(`[FCM][Permission] Authorization status: ${authStatus}`);
     const enabled =
       authStatus === messaging.AuthorizationStatus.AUTHORIZED ||
@@ -88,16 +97,15 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
   }
 });
 
-export function setupNotificationListeners(onMessage: (remoteMessage: any) => void) {
+export function setupNotificationListeners() {
   // Foreground messages
   const unsubscribe = messaging().onMessage(remoteMessage => {
     try {
       console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered ---');
       console.log('[FCM][FG][DEBUG] Raw remoteMessage:', JSON.stringify(remoteMessage, null, 2));
       
-      // Always call user handler
-      console.log('[FCM][FG][DEBUG] Calling user-provided onMessage handler...');
-      onMessage(remoteMessage);
+      // Always emit DeviceEventEmitter event for in-app banner
+      DeviceEventEmitter.emit('showInAppBanner', remoteMessage);
       
       // For foreground notifications, we need to display them manually using Notifee
       // since FCM doesn't show them automatically when app is in foreground

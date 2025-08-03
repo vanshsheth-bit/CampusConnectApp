@@ -120,6 +120,8 @@ export default function App() {
 
   // Set up FCM and in-app notification handling
   useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
       if (token) {
@@ -128,23 +130,15 @@ export default function App() {
       }
     });
 
-    const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
-      // Show foreground notification as in-app banner
-      console.log('[App] Received foreground message, emitting showInAppBanner event');
-      if (remoteMessage && remoteMessage.notification) {
-        // Normalize data fields to handle both formats (match_id/matchId and sender_id/userId)
-        const matchId = remoteMessage.data?.match_id || remoteMessage.data?.matchId;
-        const userId = remoteMessage.data?.sender_id || remoteMessage.data?.userId;
-        
-        DeviceEventEmitter.emit('showInAppBanner', {
-          title: remoteMessage.notification?.title || 'Notification',
-          message: remoteMessage.notification?.body || '',
-          matchId: matchId ? Number(matchId) : undefined,
-          userId: userId ? Number(userId) : undefined
-        });
+    const initializeNotifications = async () => {
+      try {
+        unsubscribe = await setupNotificationListeners();
+      } catch (error) {
+        console.error('[FCM] Failed to initialize notifications:', error);
       }
-    });
-    
+    };
+    initializeNotifications();
+
     // Listen for in-app notification banner events
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
       console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
@@ -156,18 +150,19 @@ export default function App() {
         userId: payload.userId
       });
     });
-    
+
     // Listen for forced logout event
     const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
       if (navigationRef.isReady()) {
         navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
       }
     });
-    
+
     // Return cleanup function
     return () => {
-      // Clean up all event listeners
-      unsubscribeFcm();
+      if (unsubscribe) {
+        unsubscribe();
+      }
       bannerSub.remove();
       logoutSub.remove();
     };
