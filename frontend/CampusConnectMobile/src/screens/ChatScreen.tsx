@@ -1,7 +1,7 @@
 // ChatScreen.tsx
 import React, { useEffect, useState } from "react";
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter } from "react-native";
+import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView } from "react-native";
 import api, { fetchBlockedUsers } from "../utils/api";
 import { getProfileImageSource } from '../utils/imageUtils';
 import { useNavigation } from '@react-navigation/native';
@@ -207,16 +207,19 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: themedStyles.list.backgroundColor }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: themedStyles.list.backgroundColor }}>
       <Text style={themedStyles.heading}>Chats</Text>
       <FlatList
         data={matches}
         keyExtractor={(item) => item.user_id?.toString() || item.name}
         renderItem={renderItem}
-        contentContainerStyle={[themedStyles.list, { marginTop: 0 }]}
+        contentContainerStyle={[
+          themedStyles.list,
+          { marginTop: 0, paddingBottom: 36 } // Add extra bottom padding to ensure last item is fully visible
+        ]}
         showsVerticalScrollIndicator={false}
       />
-    </View>
+    </SafeAreaView>
   );
 };
 
