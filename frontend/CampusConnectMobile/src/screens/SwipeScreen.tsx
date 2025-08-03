@@ -51,13 +51,23 @@ const SwipeScreen: React.FC = () => {
       let params: any = {};
       if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
       if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
-      // Always send same_college as boolean
       params.same_college = !!filterSameCollege;
       let response;
-      if (Object.keys(params).length > 0) {
-        response = await swipeAPI.getNextProfile(params);
-      } else {
-        response = await swipeAPI.getNextProfile();
+      try {
+        if (Object.keys(params).length > 0) {
+          response = await swipeAPI.getNextProfile(params);
+        } else {
+          response = await swipeAPI.getNextProfile();
+        }
+      } catch (err: any) {
+        // If backend returns 404 (no user), set noMoreProfiles
+        if (err?.response?.status === 404) {
+          setCurrentProfile(null);
+          setNoMoreProfiles(true);
+          return false;
+        } else {
+          throw err;
+        }
       }
       if (response.data && response.data.user_id) {
         setCurrentProfile(mapSwipeResponseToProfile(response.data));
@@ -70,10 +80,11 @@ const SwipeScreen: React.FC = () => {
         return false;
       }
     } catch (error: any) {
-      setCurrentProfile(null);
-      setNoMoreProfiles(true);
-      setLoading(false);
+      // Only set noMoreProfiles for explicit 404, otherwise show error
+      Alert.alert('Error', 'Failed to load profiles. Please try again.');
       return false;
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -92,14 +103,11 @@ const SwipeScreen: React.FC = () => {
       setToggleLoading(true);
       const newValue = !filterSameCollege;
       await api.patch('/users/toggle-college-filter/', { filter_same_college: newValue });
-      // Immediately clear current profile and reset noMoreProfiles before fetching
+      // Clear UI and reset before fetching
       setCurrentProfile(null);
       setNoMoreProfiles(false);
       setFilterSameCollege(newValue);
-      // Fetch new profile for the updated filter
-      const profileFetched = await fetchNextProfile();
-      // If no profile found, set noMoreProfiles to true
-      if (!profileFetched) setNoMoreProfiles(true);
+      await fetchNextProfile();
     } catch (err) {
       Alert.alert('Error', 'Failed to update college filter.');
     } finally {
