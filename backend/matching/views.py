@@ -200,19 +200,25 @@ class SwipeProfileView(APIView):
                 return False
             return str(val).strip().lower() in ['true', '1', 'yes', 'on']
 
-        if same_college is not None:
-            is_same_college = parse_bool(same_college)
-            if is_same_college:
-                if user.college_name:
-                    # Exclude users with null or empty college_name
-                    queryset = queryset.filter(college_name=user.college_name).exclude(college_name__isnull=True).exclude(college_name='')
-                    print(f"🏫 Debug - After robust same college filter ({user.college_name}): {queryset.count()} users")
-                else:
-                    print(f"⚠️ Debug - User has no college_name, cannot filter by college")
+        # Always apply college filter based on user preference or parameter
+        is_same_college = parse_bool(same_college)
+        print(f"🔍 Debug - College filter value: {is_same_college} (from param: {same_college})")
+        
+        if is_same_college:
+            if user.college_name:
+                # Filter to show only users from the same college
+                queryset = queryset.filter(college_name=user.college_name).exclude(college_name__isnull=True).exclude(college_name='')
+                print(f"🏫 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+                
+                # Debug: Show which users are being considered
+                for u in queryset[:3]:  # Show first 3 users
+                    print(f"  Available user: {u.username}, Intent: {u.intent}, College: {u.college_name}")
             else:
-                print(f"🌍 Debug - Same college filter disabled, showing all colleges")
+                print(f"⚠️ Debug - User has no college_name, cannot filter by college")
+                # If user has no college, return empty queryset when same_college is True
+                queryset = queryset.none()
         else:
-            print(f"🌍 Debug - No college filter parameter, showing all colleges")
+            print(f"🌍 Debug - Same college filter disabled, showing all colleges")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
