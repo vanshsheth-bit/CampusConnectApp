@@ -208,7 +208,7 @@ send_fcm_push_notification(
         'sender_id': sender.id
     }
 )
-        return Response(serializer.data, status=201)
+    return Response(serializer.data, status=201)
 
 
 class DeleteMessageView(APIView):
