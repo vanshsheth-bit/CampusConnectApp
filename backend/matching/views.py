@@ -551,17 +551,10 @@ class UnlockHintView(APIView):
             return Response({'error': 'You cannot unlock yourself.'}, status=status.HTTP_400_BAD_REQUEST)
         # Check if already unlocked
         if UnlockHint.objects.filter(unlocker=user, unlocked=target_user).exists():
-            # Already unlocked: return initial and blurred_profile_photo (as in first unlock)
-            blurred_url = self._get_valid_blurred_photo_url(target_user)
+            # Already unlocked: just return the hint info for unlock (NO blurred photo logic here)
             return Response({
-                'initial': target_user.username[0].upper() if target_user.username else '?',
-                'blurred_profile_photo': blurred_url,
-                'year': target_user.year or 'Not specified',
-                'branch': target_user.branch or 'Not specified',
-                'college_name': target_user.college_name,
-                'intent': target_user.intent,
-                'remaining_xp': user.xp,
-                'xp_deducted': 0,
+                'year': target_user.year,
+                'branch': target_user.branch,
             }, status=status.HTTP_200_OK)
         # Configurable XP deduction for hint reveal
         from users.utils.xp_config import get_xp_value
@@ -1139,24 +1132,32 @@ class HalfRevealHintView(APIView):
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Configurable XP deduction for half reveal
+        # Mark WhoLikedYou.hint_revealed = True for this pair, but only deduct XP if not already revealed
+        who_liked = WhoLikedYou.objects.get(liked_user=user, liker=target_user)
+        blurred_url = self._get_valid_blurred_photo_url(target_user)
+        if who_liked.hint_revealed:
+            # Already half revealed: do not deduct XP, just return info
+            return Response({
+                'initial': target_user.username[0].upper() if target_user.username else '?',
+                'blurred_profile_photo': blurred_url,
+                'year': target_user.year or 'Not specified',
+                'branch': target_user.branch or 'Not specified',
+                'college_name': target_user.college_name,
+                'intent': target_user.intent,
+                'remaining_xp': user.xp,
+                'xp_deducted': 0,
+            }, status=status.HTTP_200_OK)
+        # Not yet revealed: deduct XP, mark as revealed, return info
         from users.utils.xp_config import get_xp_value
         xp_cost = get_xp_value('xp_half_reveal', 20)
         if user.xp < xp_cost:
             return Response({'error': f'Insufficient XP to half reveal. Required: {xp_cost}, Available: {user.xp}'}, status=status.HTTP_400_BAD_REQUEST)
-        # Deduct XP and log transaction
         user.xp -= xp_cost
         user.save()
         from users.models import XPHistory
         XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half reveal hint')
-
-        # Mark WhoLikedYou.hint_revealed = True for this pair
-        who_liked = who_like_qs.first()
         who_liked.hint_revealed = True
         who_liked.save()
-
-        blurred_url = self._get_valid_blurred_photo_url(target_user)
-
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,
