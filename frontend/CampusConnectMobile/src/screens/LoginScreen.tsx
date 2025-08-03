@@ -132,25 +132,27 @@ export default function LoginScreen() {
             } else {
               // Returning user
               console.log("🎯 Returning user - navigating to Tabs");
-      // Send FCM token to backend after login
-      try {
-        const fcmToken = await getFcmToken();
-        if (fcmToken) {
-          await saveFcmTokenToBackend(fcmToken);
-        }
-        
-        // Set up notification listeners immediately after login
-        console.log('[Login][DEBUG] Setting up notification listeners after login');
-        setupNotificationListeners();
-        console.log('[Login][DEBUG] Notification listeners setup completed');
-      } catch (err) {
-        console.warn('[Login] Unable to send FCM token:', err);
-      }
-      // Navigate to main app
-      navigation.reset({
-        index: 0,
-        routes: [{ name: "Tabs" }],
-      });
+              
+              // Send FCM token to backend after login
+              try {
+                const fcmToken = await getFcmToken();
+                if (fcmToken) {
+                  await saveFcmTokenToBackend(fcmToken);
+                }
+                
+                // Set up notification listeners immediately after login
+                console.log('[Login][DEBUG] Setting up notification listeners after login');
+                setupNotificationListeners();
+                console.log('[Login][DEBUG] Notification listeners setup completed');
+              } catch (err) {
+                console.warn('[Login] Unable to send FCM token:', err);
+              }
+              
+              // Navigate to main app
+              navigation.reset({
+                index: 0,
+                routes: [{ name: "Tabs" }],
+              });
             }
           },
         },
