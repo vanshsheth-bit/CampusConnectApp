@@ -1,9 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 
-
-
-
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,7 +56,6 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     return () => {
       logoutListener.remove();
       readListener.remove();
-      chatListListener.remove();
     };
   }, []);
 
@@ -89,12 +85,11 @@ const fetchNotifications = async () => {
   };
 
   const addNotification = (notif: Notification) => {
-    console.log('[NotificationsContext] Adding new notification:', notif);
     setNotifications((prev) => [notif, ...prev]);
     setUnreadCount((prev) => prev + 1);
   };
 
-  // Define the refreshBadgeCounts function
+  // Separate function to refresh badge counts
   const refreshBadgeCounts = async () => {
     try {
       console.log('[NotificationsContext] Refreshing badge counts...');
@@ -109,22 +104,20 @@ const fetchNotifications = async () => {
         }
         return likedByCount;
       });
-
       // Chat badge
       const chatRes = await api.get('/matching/matches/');
       console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
       const unreadUserIds = new Set(
-        matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
-      );
-      const unreadUsers = unreadUserIds.size;
+  matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
+);
+const unreadUsers = unreadUserIds.size;
       setUnreadChatUsersCount((prev) => {
         if (prev !== unreadUsers) {
           console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
         }
         return unreadUsers;
       });
-
       console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
     } catch (err) {
       console.error('[NotificationsContext] Error refreshing badge counts:', err);
@@ -203,25 +196,35 @@ const fetchNotifications = async () => {
                 console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
                 DeviceEventEmitter.emit('refreshChatList');
                 
-                // In-app banner: Only show if not in the relevant ChatRoom
-                if (
-                  !global.currentChatRoom ||
-                  global.currentChatRoom.matchId !== data.match_id ||
-                  global.currentChatRoom.userId !== data.sender_id
-                ) {
-                  console.log('[NotificationsContext][DeviceEventEmitter] Emitting showInAppBanner:', { 
-                    title: data.sender_username ? `${data.sender_username}` : 'New Message', 
-                    message: data.message, 
-                    matchId: data.match_id, 
-                    userId: data.sender_id 
-                  });
-                  DeviceEventEmitter.emit('showInAppBanner', {
-                    title: data.sender_username ? `${data.sender_username}` : 'New Message',
-                    message: data.message,
-                    matchId: data.match_id,
-                    userId: data.sender_id
-                  });
+                // Foreground notification: Only show if not already in the relevant chat room
+                if (data.type === 'chat_message' && data.message && data.match_id) {
                   
+                  
+                  // In-app banner: Only show if not in the relevant ChatRoom
+                  if (
+                    !global.currentChatRoom ||
+                    global.currentChatRoom.matchId !== data.match_id ||
+                    global.currentChatRoom.userId !== data.sender_id
+                  ) {
+                    const bannerPayload = {
+                      title: data.sender_username ? `${data.sender_username}` : 'New Message',
+                      message: data.message,
+                      matchId: data.match_id,
+                      userId: data.sender_id
+                    };
+                    console.log('[NotificationsContext][DEBUG] Preparing to emit showInAppBanner with payload:', bannerPayload);
+                    
+                    try {
+                      // Use setTimeout to ensure this runs after the current execution context
+                      setTimeout(() => {
+                        console.log('[NotificationsContext][DEBUG] Emitting showInAppBanner event');
+                        DeviceEventEmitter.emit('showInAppBanner', bannerPayload);
+                        console.log('[NotificationsContext][DEBUG] Successfully emitted showInAppBanner event');
+                      }, 0);
+                    } catch (error) {
+                      console.error('[NotificationsContext][ERROR] Failed to emit showInAppBanner event:', error);
+                    }
+                  }
                 }
               }
             }

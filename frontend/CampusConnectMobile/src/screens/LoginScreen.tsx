@@ -134,19 +134,33 @@ export default function LoginScreen() {
               console.log("🎯 Returning user - navigating to Tabs");
               
               // Send FCM token to backend after login
+              console.log('[Login][DEBUG] Starting FCM setup process');
               try {
+                console.log('[Login][DEBUG] About to call getFcmToken()');
                 const fcmToken = await getFcmToken();
+                console.log('[Login][DEBUG] getFcmToken() completed, token:', fcmToken ? 'received' : 'null');
+                
                 if (fcmToken) {
+                  console.log('[Login][DEBUG] About to save FCM token to backend');
                   await saveFcmTokenToBackend(fcmToken);
+                  console.log('[Login][DEBUG] FCM token saved to backend successfully');
                 }
                 
                 // Set up notification listeners immediately after login
-                console.log('[Login][DEBUG] Setting up notification listeners after login');
-                setupNotificationListeners();
-                console.log('[Login][DEBUG] Notification listeners setup completed');
+                console.log('[Login][DEBUG] About to setup notification listeners');
+                setupNotificationListeners(remoteMessage => {
+                  console.log('[FCM][FG][DEBUG] Foreground message received in LoginScreen handler:', remoteMessage);
+                  // This callback will be called when a foreground message is received
+                  if (remoteMessage && remoteMessage.notification) {
+                    console.log('[FCM][FG][DEBUG] Processing notification in LoginScreen callback');
+                  }
+                });
+                console.log('[Login][DEBUG] Notification listeners setup completed successfully');
               } catch (err) {
+                console.error('[Login][ERROR] FCM setup failed:', err);
                 console.warn('[Login] Unable to send FCM token:', err);
               }
+              console.log('[Login][DEBUG] FCM setup process finished');
               
               // Navigate to main app
               navigation.reset({

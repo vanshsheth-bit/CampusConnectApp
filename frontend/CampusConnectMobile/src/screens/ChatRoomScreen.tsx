@@ -213,28 +213,25 @@ const ChatRoomScreen: React.FC = () => {
               
               // Check if this is a response to our optimistic message
               if (data.temp_id) {
-                // Remove any optimistic message with this temp_id
-                setMessages(prev => prev.filter(msg => msg.id !== data.temp_id));
-                // Add the real message only if not already present
-                setMessages(prev => {
-                  const exists = prev.some(msg => msg.id === data.message.id);
-                  if (!exists) return [...prev, data.message];
-                  return prev;
-                });
+                // Replace the optimistic message with the real one
+                setMessages(prev => prev.map(msg => 
+                  msg.id === data.temp_id || msg.id === data.message.id
+                    ? data.message // Replace with the real message
+                    : msg
+                ));
               } else {
-                // Robustly match and replace optimistic media messages for real-time update
+                // Check if this message already exists (to prevent duplicates)
                 setMessages(prev => {
-                  // Fallback: Remove any duplicate optimistic messages with same content/timestamp/sender
-                  let filtered = prev.filter(msg =>
-                    !(msg._isOptimistic &&
-                      msg.message === data.message.message &&
-                      msg.sender === data.message.sender &&
-                      Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 60000)
+                  // Check if we already have this message
+                  const messageExists = prev.some(msg => 
+                    msg.id === data.message.id || 
+                    (msg.message === data.message.message && 
+                     msg.sender === data.message.sender &&
+                     Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
                   );
-                  // Only add if not already present
-                  const exists = filtered.some(msg => msg.id === data.message.id);
-                  if (!exists) filtered = [...filtered, data.message];
-                  return filtered;
+                  
+                  // Only add if it doesn't exist
+                  return messageExists ? prev : [...prev, data.message];
                 });
               }
               
@@ -346,13 +343,6 @@ const ChatRoomScreen: React.FC = () => {
       
       if (unreadMessages.length > 0) {
         ws.current.send(JSON.stringify({ type: 'read' }));
-        
-        // Emit event to refresh badge counts after reading messages
-        console.log('[ChatRoomScreen] Emitting refreshAfterRead event');
-        DeviceEventEmitter.emit('refreshAfterRead');
-        
-        // Also emit event to refresh chat list to update unread counts
-        DeviceEventEmitter.emit('refreshChatList');
       }
     }
   }, [messages, currentUserId, wsConnected]);

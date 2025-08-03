@@ -13,54 +13,77 @@ interface Props {
 
 const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, onPress, onHide }) => {
   React.useEffect(() => {
-    console.log('[InAppNotificationBanner] Rendered with props:', { visible, title, message });
-  }, [visible, title, message]);
-  
-  const translateY = React.useRef(new Animated.Value(-100)).current;
-  
-  // Reset animation value when component mounts
-  React.useEffect(() => {
-    translateY.setValue(-100);
-  }, []);
-  
-  useEffect(() => {
-    console.log('[InAppNotificationBanner] Visibility changed:', visible);
+    console.log('[InAppNotificationBanner][DEBUG] Rendered with props:', { visible, title, message });
     if (visible) {
-      // Reset position before animating in
-      translateY.setValue(-100);
-      
-      // Animate in
+      console.log('[InAppNotificationBanner][DEBUG] Banner should be visible now');
+      // Force a re-render to ensure the animation starts
+      requestAnimationFrame(() => {
+        console.log('[InAppNotificationBanner][DEBUG] Forcing animation frame for visibility');
+      });
+    } else {
+      console.log('[InAppNotificationBanner][DEBUG] Banner is hidden');
+    }
+  }, [visible, title, message]);
+  const translateY = React.useRef(new Animated.Value(-100)).current;
+  useEffect(() => {
+    if (visible) {
+      console.log('[InAppNotificationBanner][DEBUG] Starting show animation');
       Animated.spring(translateY, {
         toValue: 0,
         useNativeDriver: true,
-        friction: 8,
-        tension: 50
-      }).start();
+      }).start(({finished}) => {
+        console.log('[InAppNotificationBanner][DEBUG] Show animation finished:', finished);
+      });
       
       // Auto-hide after 3.5s
+      console.log('[InAppNotificationBanner][DEBUG] Setting auto-hide timer for 3.5s');
       const timer = setTimeout(() => {
+        console.log('[InAppNotificationBanner][DEBUG] Auto-hide timer triggered');
         Animated.timing(translateY, {
           toValue: -100,
           duration: 300,
           useNativeDriver: true,
-        }).start(() => {
-          console.log('[InAppNotificationBanner] Auto-hiding banner');
+        }).start(({finished}) => {
+          console.log('[InAppNotificationBanner][DEBUG] Hide animation finished:', finished);
           onHide();
         });
       }, 3500);
       
-      return () => clearTimeout(timer);
+      return () => {
+        console.log('[InAppNotificationBanner][DEBUG] Clearing auto-hide timer');
+        clearTimeout(timer);
+      };
     } else {
-      // Animate out
+      console.log('[InAppNotificationBanner][DEBUG] Starting hide animation');
       Animated.timing(translateY, {
         toValue: -100,
         duration: 250,
         useNativeDriver: true,
-      }).start();
+      }).start(({finished}) => {
+        console.log('[InAppNotificationBanner][DEBUG] Hide animation finished:', finished);
+      });
     }
-  }, [visible, onHide]);
+  }, [visible]);
+  // Only render the component when it's visible or animating
+  // Use a ref to track the current value of translateY
+  const [currentTranslateY, setCurrentTranslateY] = React.useState(-100);
+  
+  // Update the current value when translateY changes
+  React.useEffect(() => {
+    const id = translateY.addListener(({ value }) => {
+      setCurrentTranslateY(value);
+    });
+    return () => translateY.removeListener(id);
+  }, [translateY]);
+  
+  if (!visible && currentTranslateY === -100) {
+    console.log('[InAppNotificationBanner][DEBUG] Skipping render - banner is fully hidden');
+    return null;
+  }
+  
+  console.log('[InAppNotificationBanner][DEBUG] Rendering banner with translateY:', currentTranslateY);
   return (
-    <Animated.View style={[styles.container, { transform: [{ translateY }], opacity: visible ? 1 : 0 }] }>
+    <Animated.View style={[styles.container, { transform: [{ translateY }] }]}>
       <TouchableOpacity style={styles.touch} activeOpacity={0.85} onPress={onPress}>
         <View style={styles.content}>
           <Text style={styles.title} numberOfLines={1}>{title}</Text>
