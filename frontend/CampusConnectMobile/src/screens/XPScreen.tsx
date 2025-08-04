@@ -218,20 +218,31 @@ const XPScreen = () => {
   : 'ca-app-pub-3247932382543944/REPLACE_WITH_YOUR_UNIT_ID'; // <-- Replace in prod
 
 const showRewardedAdAndEarnXP = async (action: any) => {
+  console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
+
   setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
   try {
     const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
       requestNonPersonalizedAdsOnly: true,
     });
+    console.log('[AdMob][DEBUG] Created RewardedAd instance with unit ID:', REWARDED_AD_UNIT_ID);
+
     let adRewarded: boolean = false;
     let adClosed: boolean = false;
     let adError: Error | null = null;
 
     // Correct event names and unsubscribing pattern
     const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
-      rewarded.show();
+      console.log('[AdMob][DEBUG] Ad event: LOADED');
+      try {
+        rewarded.show();
+        console.log('[AdMob][DEBUG] Called rewarded.show()');
+      } catch (showErr) {
+        console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
+      }
     });
-    const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async () => {
+    const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async (reward?: any) => {
+      console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
       adRewarded = true;
       try {
         const res = await api.post('/users/xp/rewarded_ad/');
@@ -247,6 +258,7 @@ const showRewardedAdAndEarnXP = async (action: any) => {
       }
     });
     const unsubscribeClosed = rewarded.addAdEventListener(RewardedAdEventType['CLOSED'], () => {
+      console.log('[AdMob][DEBUG] Ad event: CLOSED');
       adClosed = true;
       unsubscribeLoaded();
       unsubscribeReward();
@@ -259,6 +271,7 @@ const showRewardedAdAndEarnXP = async (action: any) => {
     });
     // Use FAILED_TO_LOAD instead of ERROR
     const unsubscribeFailed = rewarded.addAdEventListener(RewardedAdEventType['FAILED_TO_LOAD'], (payload: any) => {
+      console.log('[AdMob][ERROR] Ad event: FAILED_TO_LOAD', payload);
       // payload may be Error, RewardedAdReward, AppEvent, or undefined
       if (payload instanceof Error) {
         adError = payload;
@@ -272,6 +285,7 @@ const showRewardedAdAndEarnXP = async (action: any) => {
       setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
       Alert.alert('Ad Error', 'Failed to load or show ad. Please try again later.');
     });
+    console.log('[AdMob][DEBUG] Calling rewarded.load()');
     rewarded.load();
   } catch (err) {
     setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
