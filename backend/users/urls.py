@@ -11,6 +11,7 @@ urlpatterns = [
     path('xp/status/', XPStatusView.as_view(), name='xp_status'),
     path('xp/spend/', XPSpendView.as_view(), name='xp_spend'),
     path('xp/earn/', XPEarnView.as_view(), name='xp_earn'),
+    path('xp/rewarded_ad/', RewardedAdXPView.as_view(), name='xp_rewarded_ad'),
     path('xp/unlock/', XPUnlockView.as_view(), name='xp_unlock'),
     path('payment/reveal/', PaymentRevealView.as_view(), name='payment_reveal'),
     path('xp/history/', XPHistoryView.as_view(), name='xp_history'),

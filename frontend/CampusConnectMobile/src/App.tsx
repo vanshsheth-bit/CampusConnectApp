@@ -78,22 +78,12 @@ export default function App() {
         title={banner?.title || ''}
         message={banner?.message || ''}
         onPress={() => {
-          console.log('[src/App][DEBUG] Banner pressed, navigating to chat room if applicable');
           if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
             navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
           }
-          // Reset banner state
-          setBanner(prev => prev ? {...prev, visible: false} : null);
-          // Complete reset after animation
-          setTimeout(() => setBanner(null), 300);
+          setBanner(null);
         }}
-        onHide={() => {
-          console.log('[src/App][DEBUG] Banner hide triggered');
-          // Reset banner state
-          setBanner(prev => prev ? {...prev, visible: false} : null);
-          // Complete reset after animation
-          setTimeout(() => setBanner(null), 300);
-        }}
+        onHide={() => setBanner(null)}
       />
     </NavigationContainer>
   </NotificationsProvider>

@@ -691,6 +691,42 @@ class PaymentRevealView(APIView):
             "xp": user.xp
         }, status=status.HTTP_200_OK)
 
+class RewardedAdXPView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        today = timezone.now().date()
+        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
+        # Prevent multiple rewards per day
+        if xp_data.get('rewarded_ad_xp_date') == str(today):
+            return Response({
+                'error': 'You have already claimed your XP reward from watching an ad today.',
+                'xp': user.xp
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Grant XP (configurable via XPConfig)
+        from users.utils.xp_config import get_xp_value
+        XP_REWARD = int(get_xp_value('xp_rewarded_ad', 10))
+        user.xp += XP_REWARD
+        xp_data['rewarded_ad_xp_date'] = str(today)
+        user.set_xp_data(xp_data)
+        user.save()
+        # Log XP transaction
+        XPHistory.objects.create(
+            user=user,
+            change_type='earn',
+            amount=XP_REWARD,
+            reason='Earned XP by watching a rewarded ad'
+        )
+        return Response({
+            'message': f'You earned {XP_REWARD} XP by watching an ad!',
+            'xp_earned': XP_REWARD,
+            'new_xp': user.xp
+        }, status=status.HTTP_200_OK)
+
+
 class XPHistoryView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]

@@ -16,6 +16,9 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
+import { RewardedAd, TestIds } from 'react-native-google-mobile-ads';
+// @ts-ignore
+import RewardedAdEventType from 'react-native-google-mobile-ads/lib/commonjs/RewardedAdEventType';
 
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -210,7 +213,73 @@ const XPScreen = () => {
     }
   };
 
-  const handleEarnAction = async (action: any) => {
+  const REWARDED_AD_UNIT_ID = __DEV__
+  ? TestIds.REWARDED
+  : 'ca-app-pub-3247932382543944/REPLACE_WITH_YOUR_UNIT_ID'; // <-- Replace in prod
+
+const showRewardedAdAndEarnXP = async (action: any) => {
+  setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
+  try {
+    const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
+      requestNonPersonalizedAdsOnly: true,
+    });
+    let adRewarded: boolean = false;
+    let adClosed: boolean = false;
+    let adError: Error | null = null;
+
+    // Correct event names and unsubscribing pattern
+    const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
+      rewarded.show();
+    });
+    const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async () => {
+      adRewarded = true;
+      try {
+        const res = await api.post('/users/xp/rewarded_ad/');
+        setCurrentXP(res.data.new_xp);
+        fetchXPData();
+        Alert.alert('XP Earned!', res.data.message || 'You earned XP by watching an ad!');
+      } catch (err: any) {
+        if (err?.response?.status === 400 && err?.response?.data?.error) {
+          Alert.alert('Already Claimed', err.response.data.error);
+        } else {
+          Alert.alert('Error', 'Failed to grant XP after ad.');
+        }
+      }
+    });
+    const unsubscribeClosed = rewarded.addAdEventListener(RewardedAdEventType['CLOSED'], () => {
+      adClosed = true;
+      unsubscribeLoaded();
+      unsubscribeReward();
+      unsubscribeClosed();
+      unsubscribeFailed();
+      setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
+      if (!adRewarded && !adError) {
+        Alert.alert('Ad Not Completed', 'You must watch the full ad to earn XP.');
+      }
+    });
+    // Use FAILED_TO_LOAD instead of ERROR
+    const unsubscribeFailed = rewarded.addAdEventListener(RewardedAdEventType['FAILED_TO_LOAD'], (payload: any) => {
+      // payload may be Error, RewardedAdReward, AppEvent, or undefined
+      if (payload instanceof Error) {
+        adError = payload;
+      } else {
+        adError = null;
+      }
+      unsubscribeLoaded();
+      unsubscribeReward();
+      unsubscribeClosed();
+      unsubscribeFailed();
+      setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
+      Alert.alert('Ad Error', 'Failed to load or show ad. Please try again later.');
+    });
+    rewarded.load();
+  } catch (err) {
+    setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
+    Alert.alert('Error', 'Failed to show rewarded ad.');
+  }
+};
+
+const handleEarnAction = async (action: any) => {
     if (!action.available) {
       Alert.alert('Not Available', 'This action is not currently available.');
       return;
@@ -234,6 +303,11 @@ const XPScreen = () => {
       return;
     }
     
+    // Special case: Watch Ad action uses AdMob
+    if (action.backendAction === 'watch_ad') {
+      showRewardedAdAndEarnXP(action);
+      return;
+    }
     setActionLoading((prev) => ({ ...prev, [action.id]: true }));
     try {
       let payload: any = { action: action.backendAction };
