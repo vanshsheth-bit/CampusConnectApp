@@ -8,7 +8,10 @@ interface RewardedAdManagerProps {
   onClosed?: () => void;
 }
 
-const DEFAULT_AD_UNIT_ID = 'ca-app-pub-3247932382543944/6932193467'; // Replace with your real ad unit ID
+// Use test ad unit ID for development
+const DEFAULT_AD_UNIT_ID = __DEV__ 
+  ? 'ca-app-pub-3940256099942544/5224354917' // Google's test ad unit ID for rewarded ads
+  : 'ca-app-pub-3247932382543944/6932193467'; // Production ad unit ID
 
 export default function RewardedAdManager({ adUnitId = DEFAULT_AD_UNIT_ID, onReward, onError, onClosed }: RewardedAdManagerProps) {
   const adRef = useRef<RewardedAd | null>(null);
