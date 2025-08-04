@@ -27,7 +27,7 @@
       "edgeToEdgeEnabled": true,
       "package": "com.campusconnect",
       "config": {
-        "googleMobileAdsAppId": "ca-app-pub-3247932382543944~2684064508"
+        "googleMobileAdsAppId": "ca-app-pub-3940256099942544~3347511713"
       }
     },
     "web": {
@@ -35,13 +35,13 @@
     },
     "extra": {
       "eas": {
-        "projectId": "8d308b1d-0bad-4583-bbbe-7e5b30d87443"
+        "projectId": "eed8a0d9-373f-4aba-8803-9d4f8b0265e3"
       }
     },
     "plugins": [
       "expo-build-properties"
     ],
-    "owner": "vrushti28"
+    "owner": "vansh_2808"
   },
   "env": {
     "EXPO_PUBLIC_API_URL": "https://campusconnect-backend-366k.onrender.com/api",
