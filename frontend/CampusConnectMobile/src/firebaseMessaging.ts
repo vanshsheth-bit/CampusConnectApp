@@ -1,4 +1,5 @@
 import messaging from '@react-native-firebase/messaging';
+import api from './utils/api';
 import { Platform, Alert, DeviceEventEmitter } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 
@@ -44,14 +45,35 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
   }
 });
 
-export function setupNotificationListeners(onMessage: (remoteMessage: any) => void) {
+// Register FCM token with backend at startup
+export async function registerFCMTokenWithBackend() {
+  try {
+    const token = await messaging().getToken();
+    if (token) {
+      await api.post('/users/update_fcm_token/', { token });
+      console.log('[FCM][DEBUG] Registered FCM token with backend:', token);
+    }
+  } catch (err) {
+    console.log('[FCM][ERROR] Failed to register FCM token with backend:', err);
+  }
+}
+
+// Listen for token refresh and update backend
+messaging().onTokenRefresh(async (token) => {
+  try {
+    await api.post('/users/update_fcm_token/', { token });
+    console.log('[FCM][DEBUG] Refreshed FCM token registered with backend:', token);
+  } catch (err) {
+    console.log('[FCM][ERROR] Failed to update refreshed FCM token with backend:', err);
+  }
+});
+
+export const setupNotificationListeners = (onMessage: (remoteMessage: any) => void) => {
   console.log('[FCM][DEBUG] Setting up notification listeners');
   
   // Foreground messages
-  const unsubscribe = messaging().onMessage(remoteMessage => {
-    console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered ---', remoteMessage);
-    
-    // Always call user handler
+  const unsubscribe = messaging().onMessage(async (remoteMessage) => {
+    console.log('[FCM][FG][DEBUG] Foreground message received:', remoteMessage);
     onMessage(remoteMessage);
     
     // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner

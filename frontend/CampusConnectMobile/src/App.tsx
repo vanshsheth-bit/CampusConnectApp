@@ -12,8 +12,7 @@ import type { RootStackParamList } from './navigation/AppNavigator';
 
 import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
-import { getFcmToken, setupNotificationListeners } from './firebaseMessaging';
-import { saveFcmTokenToBackend } from './utils/fcm-api';
+import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
@@ -26,15 +25,7 @@ export default function App() {
     console.log('[src/App][DEBUG] src/App.tsx component mounted');
     
     // FCM: Register for push notifications and set up listeners
-    // NOTE: This is now handled in the root App.tsx, but keeping for backward compatibility
-    getFcmToken().then(token => {
-      if (token) {
-        console.log('[src/App][FCM][Token] Device FCM token:', token);
-        saveFcmTokenToBackend(token);
-      }
-    });
-
-    // NOTE: This is now handled in the root App.tsx, but keeping for backward compatibility
+    registerFCMTokenWithBackend();
     console.log('[src/App][DEBUG] Setting up notification listeners in src/App.tsx');
     const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
       console.log('[src/App][FCM][FG][DEBUG] --- Foreground message handler triggered in src/App.tsx ---', remoteMessage);
