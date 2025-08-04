@@ -758,25 +758,27 @@ class WatchAdRefillView(APIView):
 
     def post(self, request):
         user = request.user
-        xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
-        today_str = str(timezone.now().date())
-        if xp_data.get('swipe_date') != today_str:
-            xp_data['daily_swipes'] = 0
-            xp_data['watched_ad_today'] = False
-            xp_data['refilled_with_xp_today'] = False
-            xp_data['swipe_date'] = today_str
-            xp_data['ad_bonus'] = 0
-            xp_data['xp_bonus'] = 0
-        if xp_data.get('watched_ad_today', False):
-            return Response({
-                'error': 'Already used ad refill today'
-            }, status=400)
-        xp_data['ad_bonus'] = xp_data.get('ad_bonus', 0) + 5
-        xp_data['watched_ad_today'] = True
-        user.set_xp_data(xp_data)
+        from users.utils.xp_config import get_xp_value
+        from users.models import XPHistory
+        # Get the XP value for watching an ad (admin configurable)
+        xp_to_add = get_xp_value('xp_watch_ad', 1)
+        try:
+            xp_to_add = int(xp_to_add)
+        except Exception:
+            xp_to_add = 1
+        # Grant XP
+        user.xp = (user.xp or 0) + xp_to_add
         user.save()
+        # Log XP history
+        XPHistory.objects.create(
+            user=user,
+            change_type='EARN',
+            amount=xp_to_add,
+            reason='Watched rewarded ad'
+        )
         return Response({
-            'message': 'You earned 5 extra swipes by watching an ad.'
+            'message': f'You earned {xp_to_add} XP by watching an ad.',
+            'xp': user.xp
         }, status=200)
 
 class XPRefillSwipeView(APIView):

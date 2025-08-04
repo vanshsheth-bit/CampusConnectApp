@@ -16,6 +16,8 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import RewardedAdManager from '../components/RewardedAdManager';
 
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
@@ -59,18 +61,77 @@ const XPScreen = () => {
   const [earnActions, setEarnActions] = useState<any[]>([]);
   const [spendActions, setSpendActions] = useState<any[]>([]);
   const [transactionHistory, setTransactionHistory] = useState<any[]>([]);
-  const [actionLoading, setActionLoading] = useState<{[key:string]: boolean}>({});
+  const [showAd, setShowAd] = useState(false);
+  const [adLoading, setAdLoading] = useState(false);
+  const [adError, setAdError] = useState<string | null>(null);
   const [referralCode, setReferralCode] = useState<string | null>(null);
   const [referralEarnXP, setReferralEarnXP] = useState<number | null>(null);
+  const [adCount, setAdCount] = useState(0);
+  const [adDate, setAdDate] = useState('');
+  const [actionLoading, setActionLoading] = useState<Record<string, boolean>>({});
   const [referralFriendXP, setReferralFriendXP] = useState<number | null>(null);
+
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
-  // Fetch XP status and history on mount
+  // --- Rewarded Ad Logic ---
   useEffect(() => {
-    fetchXPData();
-    fetchReferralCode();
+    // On mount, load today's ad count from AsyncStorage
+    const loadAdCount = async () => {
+      const today = new Date().toISOString().split('T')[0];
+      setAdDate(today);
+      const key = `xp_ads_${today}`;
+      const countStr = await AsyncStorage.getItem(key);
+      setAdCount(countStr ? parseInt(countStr, 10) : 0);
+    };
+    loadAdCount();
   }, []);
+
+  const handleWatchAd = async () => {
+    const today = new Date().toISOString().split('T')[0];
+    const key = `xp_ads_${today}`;
+    const countStr = await AsyncStorage.getItem(key);
+    const count = countStr ? parseInt(countStr, 10) : 0;
+    if (count >= 3) {
+      Alert.alert('Limit Reached', 'You can only earn XP from ads 3 times per day.');
+      return;
+    }
+    setShowAd(true);
+    setAdLoading(true);
+    setAdError(null);
+  };
+
+  const handleAdReward = async (reward: { type: string; amount: number }) => {
+    setAdLoading(false);
+    setShowAd(false);
+    const today = new Date().toISOString().split('T')[0];
+    const key = `xp_ads_${today}`;
+    let countStr = await AsyncStorage.getItem(key);
+    let count = countStr ? parseInt(countStr, 10) : 0;
+    count += 1;
+    await AsyncStorage.setItem(key, count.toString());
+    setAdCount(count);
+    try {
+      const res = await api.post('/users/watch-ad-refill/');
+      Alert.alert('XP Earned', res.data.message || 'You earned XP!');
+      fetchXPData();
+    } catch (err: any) {
+      setAdError(err?.response?.data?.error || 'Failed to grant XP.');
+      Alert.alert('Error', adError || 'Failed to grant XP.');
+    }
+  };
+
+  const handleAdClosed = () => {
+    setAdLoading(false);
+    setShowAd(false);
+  };
+
+  const handleAdError = (error: any) => {
+    setAdLoading(false);
+    setShowAd(false);
+    setAdError('Ad failed to load.');
+    Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -234,14 +295,14 @@ const XPScreen = () => {
       return;
     }
     
-    setActionLoading((prev) => ({ ...prev, [action.id]: true }));
+    setActionLoading((prev: Record<string, boolean>) => ({ ...prev, [action.id]: true }));
     try {
       let payload: any = { action: action.backendAction };
       await earnXPRequest(payload, action);
     } catch (err: any) {
       Alert.alert('Error', 'Failed to perform action.');
     } finally {
-      setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+      setActionLoading((prev: Record<string, boolean>) => ({ ...prev, [action.id]: false }));
     }
   };
 
@@ -279,7 +340,7 @@ const XPScreen = () => {
       Alert.alert('Insufficient XP', 'You don\'t have enough XP for this action.');
       return;
     }
-    setActionLoading((prev) => ({ ...prev, [action.id]: true }));
+    setActionLoading((prev: Record<string, boolean>) => ({ ...prev, [action.id]: true }));
     try {
       let payload: any = { action: action.backendAction };
       // For hint_reveal, etc., you may need to prompt for a target user id
@@ -289,14 +350,14 @@ const XPScreen = () => {
           payload.target_user_id = targetUserId;
           await spendXPRequest(payload, action);
         });
-        setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+        setActionLoading((prev: Record<string, boolean>) => ({ ...prev, [action.id]: false }));
         return;
       }
       await spendXPRequest(payload, action);
     } catch (err: any) {
       Alert.alert('Error', 'Failed to perform action.');
     } finally {
-      setActionLoading((prev) => ({ ...prev, [action.id]: false }));
+      setActionLoading((prev: Record<string, boolean>) => ({ ...prev, [action.id]: false }));
     }
   };
 
@@ -474,6 +535,24 @@ const XPScreen = () => {
                 <View style={themedStyles.sectionDivider} />
                 {spendActions.map(action => renderActionCard(action, true))}
               </View>
+
+              {/* Watch Ad to Earn XP Button */}
+              <TouchableOpacity
+                style={[themedStyles.actionButton, adLoading && themedStyles.actionButtonDisabled]}
+                onPress={handleWatchAd}
+                disabled={adLoading}
+              >
+                <Text style={themedStyles.actionButtonText}>
+                  {adLoading ? 'Loading Ad...' : 'Watch Ad to Earn XP'}
+                </Text>
+              </TouchableOpacity>
+              {showAd && (
+                <RewardedAdManager
+                  onReward={handleAdReward}
+                  onClosed={handleAdClosed}
+                  onError={handleAdError}
+                />
+              )}
 
               {/* Transaction History */}
               <View style={themedStyles.sectionBlock}>

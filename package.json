@@ -2,6 +2,7 @@
   "dependencies": {
     "@notifee/react-native": "^9.1.8",
     "@react-native-community/cli": "latest",
-    "dayjs": "^1.11.13"
+    "dayjs": "^1.11.13",
+    "react-native-google-mobile-ads": "^15.4.0"
   }
 }
