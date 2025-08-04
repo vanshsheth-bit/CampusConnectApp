@@ -213,9 +213,7 @@ const XPScreen = () => {
     }
   };
 
-const REWARDED_AD_UNIT_ID = __DEV__
-  ? TestIds.REWARDED
-  : 'ca-app-pub-3247932382543944/REPLACE_WITH_YOUR_UNIT_ID'; // <-- Replace in prod
+const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all builds
 
   const showRewardedAdAndEarnXP = async (action: any) => {
     console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
