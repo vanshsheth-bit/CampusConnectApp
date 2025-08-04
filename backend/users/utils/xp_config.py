@@ -17,7 +17,6 @@ def initialize_default_xp_configs():
         'xp_swipe_boost': 25,
         'xp_boost_profile': 75,  # Cost to boost profile for 1 hour
         'xp_who_liked_reveal': 50,  # New: Cost to reveal who liked you
-        'xp_watch_ad': 1,  # XP awarded for watching a rewarded ad (admin configurable)
     }
     
     for key, value in default_configs.items():

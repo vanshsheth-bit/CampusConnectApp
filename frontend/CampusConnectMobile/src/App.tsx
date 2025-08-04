@@ -14,8 +14,6 @@ import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { getFcmToken, setupNotificationListeners } from './firebaseMessaging';
 import { saveFcmTokenToBackend } from './utils/fcm-api';
-import notifee, { EventType } from '@notifee/react-native';
-import messaging from '@react-native-firebase/messaging';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
@@ -34,12 +32,6 @@ export default function App() {
         console.log('[src/App][FCM][Token] Device FCM token:', token);
         saveFcmTokenToBackend(token);
       }
-    });
-
-    // Listen for FCM token refresh and always update backend
-    const unsubscribeFcmTokenRefresh = messaging().onTokenRefresh(async (token: string) => {
-      console.log('[src/App][FCM][TokenRefresh] New FCM token:', token);
-      await saveFcmTokenToBackend(token);
     });
 
     // NOTE: This is now handled in the root App.tsx, but keeping for backward compatibility
@@ -69,39 +61,10 @@ export default function App() {
       }
     });
 
-    // --- Notifee notification tap deep linking ---
-    function handleNotificationNavigation(data: any) {
-      if (!data) return;
-      if (data.type === 'like') {
-        if (navigationRef.isReady()) {
-          navigationRef.navigate('WhoLikedYou', {});
-        }
-      } else if (data.type === 'chat_message' && data.matchId && data.userId) {
-        if (navigationRef.isReady()) {
-          navigationRef.navigate('ChatRoom', {
-            matchId: Number(data.matchId),
-            userId: Number(data.userId)
-          });
-        }
-      }
-    }
-    const unsubscribeNotifeeFg = notifee.onForegroundEvent(({ type, detail }) => {
-      if (type === EventType.PRESS) {
-        handleNotificationNavigation(detail.notification?.data);
-      }
-    });
-    notifee.onBackgroundEvent(async ({ type, detail }) => {
-      if (type === EventType.PRESS) {
-        handleNotificationNavigation(detail.notification?.data);
-      }
-    });
-
     return () => {
       bannerSub.remove();
       logoutSub.remove();
       unsubscribeFcm();
-      unsubscribeNotifeeFg();
-      unsubscribeFcmTokenRefresh();
     };
   }, [navigationRef]);
 

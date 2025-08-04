@@ -1,7 +1,6 @@
 import { registerRootComponent } from 'expo';
 import notifee, { EventType } from '@notifee/react-native';
 import { handleNotificationPress } from './src/utils/notificationNavigation';
-import { initializeAdMob } from './src/utils/adMobConfig';
 
 // Register Notifee background event handler at the top level
 notifee.onBackgroundEvent(async (event) => {
@@ -13,13 +12,6 @@ notifee.onBackgroundEvent(async (event) => {
     // Use the same handler for background and foreground events
     handleNotificationPress(event);
   }
-});
-
-// Initialize AdMob SDK
-initializeAdMob().then(success => {
-  console.log('[AdMob] Initialization completed with status:', success ? 'success' : 'failure');
-}).catch(error => {
-  console.error('[AdMob] Initialization error:', error);
 });
 
 import App from './App';

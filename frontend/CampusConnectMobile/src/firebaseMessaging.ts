@@ -47,13 +47,8 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
     };
     
     // Customize notification title and body based on type
-    // Prefer data.title and data.body for chat_message (WhatsApp-like)
-    let notificationTitle = (remoteMessage.data?.type === 'chat_message' && remoteMessage.data?.sender_username)
-      ? remoteMessage.data.sender_username
-      : (remoteMessage.data?.title || remoteMessage.notification?.title || title || '');
-    let notificationBody = (remoteMessage.data?.type === 'chat_message' && remoteMessage.data?.body)
-      ? remoteMessage.data.body
-      : (remoteMessage.data?.body || remoteMessage.notification?.body || body || message || '');
+    let notificationTitle = remoteMessage.notification?.title || title || '';
+    let notificationBody = remoteMessage.notification?.body || body || message || '';
     
     // For chat messages with media, customize the preview text
     if (type === 'chat_message' && media_type) {

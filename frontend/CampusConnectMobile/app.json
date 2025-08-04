@@ -25,36 +25,20 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.campusconnect",
-      "config": {
-        "googleMobileAdsAppId": "ca-app-pub-3940256099942544~3347511713"
-      }
+      "package": "com.campusconnect"
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "extra": {
       "eas": {
-        "projectId": "eed8a0d9-373f-4aba-8803-9d4f8b0265e3"
+        "projectId": "8d308b1d-0bad-4583-bbbe-7e5b30d87443"
       }
     },
     "plugins": [
-      [
-        "expo-build-properties",
-        {
-          "android": {
-            "extraMeta": [
-              {
-                "tag": "meta-data",
-                "android:name": "com.google.android.gms.ads.APPLICATION_ID",
-                "android:value": "ca-app-pub-3940256099942544~3347511713"
-              }
-            ]
-          }
-        }
-      ]
+      "expo-build-properties"
     ],
-    "owner": "vansh_2808"
+    "owner": "vrushti28"
   },
   "env": {
     "EXPO_PUBLIC_API_URL": "https://campusconnect-backend-366k.onrender.com/api",
