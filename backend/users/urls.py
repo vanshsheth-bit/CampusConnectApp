@@ -1,4 +1,5 @@
 from django.urls import path
+from .views import RewardedAdXPView
 from .views import RegisterView, LoginView
 from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration, FCMTokenView
 
