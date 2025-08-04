@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler'; // must be at top
-import React from 'react';
+import React, { useEffect } from 'react';
+import mobileAds from 'react-native-google-mobile-ads';
 import { NavigationContainer } from '@react-navigation/native';
 import { DeviceEventEmitter } from 'react-native';
 import AppNavigator from './src/navigation/AppNavigator';
@@ -17,6 +18,18 @@ import { setNavigationRef, handleNotificationPress, processPendingNotificationNa
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  
+  // Initialize Google Mobile Ads SDK
+  useEffect(() => {
+    mobileAds()
+      .initialize()
+      .then(adapterStatuses => {
+        console.log('[AdMob][DEBUG] SDK initialized successfully:', adapterStatuses);
+      })
+      .catch(error => {
+        console.log('[AdMob][ERROR] SDK initialization failed:', error);
+      });
+  }, []);
   
   // Set up Notifee foreground event listener
   React.useEffect(() => {

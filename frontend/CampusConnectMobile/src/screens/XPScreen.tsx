@@ -208,7 +208,7 @@ const XPScreen = () => {
     try {
       const { data } = await api.get('/users/dashboard/');
       setReferralCode(data.referral_code ?? null);
-    } catch (err) {
+    } catch (err: any) {
       // fallback: do nothing
     }
   };
@@ -217,79 +217,84 @@ const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all bui
 
   const showRewardedAdAndEarnXP = async (action: any) => {
     console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
+    setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
 
-  setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
-  try {
-    const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
-      requestNonPersonalizedAdsOnly: true,
-    });
-    console.log('[AdMob][DEBUG] Created RewardedAd instance with unit ID:', REWARDED_AD_UNIT_ID);
+    try {
+      const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
+        requestNonPersonalizedAdsOnly: true,
+      });
+      console.log('[AdMob][DEBUG] Created RewardedAd instance with unit ID:', REWARDED_AD_UNIT_ID);
 
-    let adRewarded: boolean = false;
-    let adClosed: boolean = false;
-    let adError: Error | null = null;
+      let adLoadTimeout: NodeJS.Timeout;
 
-    // Correct event names and unsubscribing pattern
-    const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
-      console.log('[AdMob][DEBUG] Ad event: LOADED');
-      try {
-        rewarded.show();
-        console.log('[AdMob][DEBUG] Called rewarded.show()');
-      } catch (showErr) {
-        console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
-      }
-    });
-    const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async (reward?: any) => {
-      console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
-      adRewarded = true;
-      try {
-        const res = await api.post('/users/xp/rewarded_ad/');
-        setCurrentXP(res.data.new_xp);
-        fetchXPData();
-        Alert.alert('XP Earned!', res.data.message || 'You earned XP by watching an ad!');
-      } catch (err: any) {
-        if (err?.response?.status === 400 && err?.response?.data?.error) {
-          Alert.alert('Already Claimed', err.response.data.error);
-        } else {
-          Alert.alert('Error', 'Failed to grant XP after ad.');
+      const cleanup = () => {
+        if (adLoadTimeout) clearTimeout(adLoadTimeout);
+        setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
+      };
+
+      const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
+        console.log('[AdMob][DEBUG] Ad event: LOADED');
+        clearTimeout(adLoadTimeout);
+        try {
+          rewarded.show();
+          console.log('[AdMob][DEBUG] Called rewarded.show()');
+        } catch (showErr) {
+          console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
+          cleanup();
+          Alert.alert('Ad Error', 'Failed to show ad. Please try again later.');
         }
-      }
-    });
-    const unsubscribeClosed = rewarded.addAdEventListener(RewardedAdEventType['CLOSED'], () => {
-      console.log('[AdMob][DEBUG] Ad event: CLOSED');
-      adClosed = true;
-      unsubscribeLoaded();
-      unsubscribeReward();
-      unsubscribeClosed();
-      unsubscribeFailed();
+      });
+
+      const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async (reward?: any) => {
+        console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
+        try {
+          const res = await api.post('/users/xp/rewarded_ad/');
+          setCurrentXP(res.data.new_xp);
+          Alert.alert('Success', `You earned ${reward.amount || ''} XP!`);
+        } catch (err: any) {
+          Alert.alert('Error', err?.response?.data?.error || 'Failed to earn XP.');
+        }
+      });
+
+      const unsubscribeClosed = rewarded.addAdEventListener(RewardedAdEventType.CLOSED, () => {
+        console.log('[AdMob][DEBUG] Ad event: CLOSED');
+        unsubscribeLoaded();
+        unsubscribeReward();
+        unsubscribeClosed();
+        unsubscribeFailed();
+        cleanup();
+      });
+
+      const unsubscribeFailed = rewarded.addAdEventListener(RewardedAdEventType.FAILED_TO_LOAD, (error: any) => {
+        console.log('[AdMob][ERROR] Ad event: FAILED_TO_LOAD', error);
+        unsubscribeLoaded();
+        unsubscribeReward();
+        unsubscribeClosed();
+        unsubscribeFailed();
+        cleanup();
+        Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
+      });
+
+      // Add timeout for ad loading
+      adLoadTimeout = setTimeout(() => {
+        console.log('[AdMob][ERROR] Ad load timeout after 30 seconds');
+        unsubscribeLoaded();
+        unsubscribeReward();
+        unsubscribeClosed();
+        unsubscribeFailed();
+        cleanup();
+        Alert.alert('Ad Error', 'Ad loading timed out. Please try again later.');
+      }, 30000);
+
+      console.log('[AdMob][DEBUG] Calling rewarded.load()');
+      rewarded.load();
+
+    } catch (err: any) {
       setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-      if (!adRewarded && !adError) {
-        Alert.alert('Ad Not Completed', 'You must watch the full ad to earn XP.');
-      }
-    });
-    // Use FAILED_TO_LOAD instead of ERROR
-    const unsubscribeFailed = rewarded.addAdEventListener(RewardedAdEventType['FAILED_TO_LOAD'], (payload: any) => {
-      console.log('[AdMob][ERROR] Ad event: FAILED_TO_LOAD', payload);
-      // payload may be Error, RewardedAdReward, AppEvent, or undefined
-      if (payload instanceof Error) {
-        adError = payload;
-      } else {
-        adError = null;
-      }
-      unsubscribeLoaded();
-      unsubscribeReward();
-      unsubscribeClosed();
-      unsubscribeFailed();
-      setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-      Alert.alert('Ad Error', 'Failed to load or show ad. Please try again later.');
-    });
-    console.log('[AdMob][DEBUG] Calling rewarded.load()');
-    rewarded.load();
-  } catch (err) {
-    setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-    Alert.alert('Error', 'Failed to show rewarded ad.');
-  }
-};
+      console.log('[AdMob][ERROR] Exception in showRewardedAdAndEarnXP:', err);
+      Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
+    }
+  };
 
 const handleEarnAction = async (action: any) => {
     if (!action.available) {
@@ -868,4 +873,4 @@ const stylesDark = StyleSheet.create({
   emptyHistory: { ...styles.emptyHistory, color: '#a1a1aa' },
 });
 
-export default XPScreen; 
+export default XPScreen;
