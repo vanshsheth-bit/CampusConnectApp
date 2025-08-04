@@ -213,12 +213,12 @@ const XPScreen = () => {
     }
   };
 
-  const REWARDED_AD_UNIT_ID = __DEV__
+const REWARDED_AD_UNIT_ID = __DEV__
   ? TestIds.REWARDED
   : 'ca-app-pub-3247932382543944/REPLACE_WITH_YOUR_UNIT_ID'; // <-- Replace in prod
 
-const showRewardedAdAndEarnXP = async (action: any) => {
-  console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
+  const showRewardedAdAndEarnXP = async (action: any) => {
+    console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
 
   setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
   try {
