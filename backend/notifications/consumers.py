@@ -71,10 +71,18 @@ class NotificationConsumer(AsyncWebsocketConsumer):
     async def notification_message(self, event):
         message = event["message"]
         logger.info(f"[NotificationConsumer][notification_message] WebSocket received message: {message}")
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             "type": "notification",
             "message": message
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -181,10 +189,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if data.get('message'):
             if not check_rate_limit(user.id, 'messages', 30):
                 logger.warning(f"Rate limit exceeded for messages: user {user.id}")
-                await self.send(text_data=json.dumps({
+                try:
+    await self.send(text_data=json.dumps({
                     'type': 'error',
                     'message': 'Rate limit exceeded. Please wait before sending more messages.'
                 }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
                 return
                 
             await self.handle_chat_message(data['message'])
@@ -244,10 +260,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
             
             if not match.is_unlocked:
                 logger.warning(f"[WebSocket] Match {match.id} is not unlocked")
-                await self.send(text_data=json.dumps({
+                try:
+    await self.send(text_data=json.dumps({
                     'type': 'error',
                     'message': 'Match is not unlocked. Please unlock the match first.'
                 }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
                 return
             
             # Get receiver
@@ -286,25 +310,49 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 
         except Match.DoesNotExist:
             logger.error(f"[WebSocket] Match {self.match_id} not found")
-            await self.send(text_data=json.dumps({
+            try:
+    await self.send(text_data=json.dumps({
                 'type': 'error',
                 'message': 'Match not found.'
             }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
         except CustomUser.DoesNotExist:
             logger.error(f"[WebSocket] Receiver {self.chat_partner_id} not found")
-            await self.send(text_data=json.dumps({
+            try:
+    await self.send(text_data=json.dumps({
                 'type': 'error',
                 'message': 'Receiver not found.'
             }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
         except Exception as e:
             logger.error(f"[WebSocket] Error handling chat message: {e}")
             logger.error(f"[WebSocket] Error type: {type(e)}")
             import traceback
             logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
-            await self.send(text_data=json.dumps({
+            try:
+    await self.send(text_data=json.dumps({
                 'type': 'error',
                 'message': f'Failed to send message: {str(e)}'
             }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 
     async def mark_messages_as_read(self):
         """Mark messages as read"""
@@ -376,41 +424,81 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def chat_message(self, event):
         """Handle chat message broadcast"""
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             'type': 'chat_message',
             'message': event['message']
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 
     async def typing(self, event):
         """Handle typing indicator"""
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             'type': 'typing',
             'user_id': event['user_id'],
             'is_typing': event['is_typing']
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 
     async def status_update(self, event):
         """Handle message status update"""
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             'type': 'status_update',
             'message_id': event['message_id'],
             'status': event['status']
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 
     async def user_status(self, event):
         """Handle user online/offline status"""
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             'type': 'user_status',
             'user_id': event['user_id'],
             'status': event['status']
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
         
     async def message_deleted(self, event):
         """Handle message deletion event"""
         logger.info(f"[WebSocket] Message deleted: {event['message_id']} by user {event['sender_id']}")
-        await self.send(text_data=json.dumps({
+        try:
+    await self.send(text_data=json.dumps({
             'type': 'message_deleted',
             'message_id': event['message_id'],
             'sender_id': event['sender_id']
         }))
+except Exception as e:
+    import logging
+    from autobahn.exception import Disconnected
+    if isinstance(e, Disconnected):
+        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+    else:
+        logging.error(f"[WebSocket] Unexpected send error: {e}")
 

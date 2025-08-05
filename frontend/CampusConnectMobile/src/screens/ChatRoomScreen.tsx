@@ -379,6 +379,8 @@ const ChatRoomScreen: React.FC = () => {
       
       if (unreadMessages.length > 0) {
         ws.current.send(JSON.stringify({ type: 'read' }));
+        console.log('[ChatRoomScreen] Marked messages as read, emitting refreshAfterRead event');
+        DeviceEventEmitter.emit('refreshAfterRead');
       }
     }
   }, [messages, currentUserId, wsConnected]);
