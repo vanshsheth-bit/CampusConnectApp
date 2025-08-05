@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView } from "react-native";
 import api, { fetchBlockedUsers } from "../utils/api";
+import { PerformanceCache, APIOptimizer, CACHE_KEYS } from '../utils/performanceUtils';
 import { getProfileImageSource } from '../utils/imageUtils';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -43,33 +44,38 @@ const ChatScreen = () => {
     fetchUserId();
     fetchMatches();
     fetchBlocked();
-    const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => {
+    // Invalidate chat list cache before refreshing on any event that changes the chat list
+    const invalidateAndFetch = () => {
+      APIOptimizer.invalidateCache(CACHE_KEYS.MATCHES);
       fetchMatches();
+    };
+    const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => {
+      invalidateAndFetch();
       fetchBlocked();
     });
     const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => {
-      fetchMatches();
+      invalidateAndFetch();
       fetchBlocked();
     });
     const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => {
-      fetchMatches();
+      invalidateAndFetch();
       fetchBlocked();
     });
     // Listen for refresh after sending a message
     const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received');
-      fetchMatches();
+      console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received');
+      invalidateAndFetch();
     });
     // Listen for real-time chat list refresh on new message
     const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received');
-      fetchMatches();
+      console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received');
+      invalidateAndFetch();
     });
     // Listen for refresh after reading a chat
     const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received');
+      console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received');
       console.log('[ChatScreen] refreshAfterRead event received, refreshing matches');
-      fetchMatches();
+      invalidateAndFetch();
     });
     return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
   }, []);
@@ -83,25 +89,32 @@ const ChatScreen = () => {
   );
 
   const fetchMatches = async () => {
-    console.log('[ChatScreen] fetchMatches called');
-    setLoading(true);
-    try {
-      const res = await api.get("/matching/matches/");
-      console.log('API /matching/matches/ response:', res.data.matches);
-      const matchesList = res.data.matches || [];
-      setMatches(matchesList);
-console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
-      setLoading(false);
-      // Calculate unreadChatUsersCount and update context
-      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
-      setUnreadChatUsersCount(unreadUsers);
-      console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
-    } catch (err) {
-      setMatches([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  console.log('[ChatScreen] fetchMatches called');
+  setLoading(true);
+  try {
+    // Use APIOptimizer to cache the matches list for 5 minutes
+    const matchesList = await APIOptimizer.optimizedCall(
+      CACHE_KEYS.MATCHES,
+      async () => {
+        const res = await api.get("/matching/matches/");
+        console.log('API /matching/matches/ response:', res.data.matches);
+        return res.data.matches || [];
+      },
+      true, // useCache
+      5 * 60 * 1000 // 5 minutes
+    );
+    setMatches(matchesList);
+    console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
+    // Calculate unreadChatUsersCount and update context
+    const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
+    setUnreadChatUsersCount(unreadUsers);
+    console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
+  } catch (err) {
+    setMatches([]);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const fetchBlocked = async () => {
     try {
