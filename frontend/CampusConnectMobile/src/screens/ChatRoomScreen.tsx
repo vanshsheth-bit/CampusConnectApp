@@ -22,10 +22,6 @@ import { API_BASE_URL } from '../utils/api';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
-import { PerformanceCache } from '../utils/performanceUtils';
-
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-const getChatHistoryCacheKey = (matchId: number) => `cache_chat_history_${matchId}`;
 
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
@@ -94,8 +90,6 @@ const ChatRoomScreen: React.FC = () => {
 
   // Track if user is near the bottom of the chat
   const [isNearBottom, setIsNearBottom] = useState(true);
-  const [userScrolledUp, setUserScrolledUp] = useState(false);
-  const [initialLoad, setInitialLoad] = useState(true);
 
   // Get current user ID from AsyncStorage
   useEffect(() => {
@@ -110,33 +104,14 @@ const ChatRoomScreen: React.FC = () => {
   useEffect(() => {
     const fetchHistory = async () => {
       setLoading(true);
-      // Try to load cached messages instantly
-      const cacheKey = getChatHistoryCacheKey(matchId);
-      let usedCache = false;
-      try {
-        const cachedMessages = await PerformanceCache.get<any[]>(cacheKey);
-        if (cachedMessages && Array.isArray(cachedMessages)) {
-          setMessages(cachedMessages);
-          usedCache = true;
-          console.log(`[ChatRoomScreen] Loaded messages from cache for matchId ${matchId}`);
-        }
-      } catch (err) {
-        console.warn('[ChatRoomScreen] Error loading cache:', err);
-      }
-      // Always fetch fresh messages in the background
       try {
         const res = await api.get(`/chat/history/${userId}/`);
         setMessages(res.data || []);
-        // Update cache
-        await PerformanceCache.set(cacheKey, res.data || [], CACHE_DURATION);
-        console.log('[ChatRoomScreen] Fetched messages from API and updated cache:', res.data);
+        console.log('Fetched messages:', res.data); // Debug log
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
           setHasBlockedMe(err.response.data.has_blocked_me || false);
-        }
-        if (!usedCache) {
-          setMessages([]);
         }
       } finally {
         setLoading(false);
@@ -256,18 +231,7 @@ const ChatRoomScreen: React.FC = () => {
                   );
                   
                   // Only add if it doesn't exist
-                  if (messageExists) return prev;
-                  
-                  const newMessages = [...prev, data.message];
-                  
-                  // Auto-scroll only if user is at bottom and hasn't scrolled up
-                  if (isNearBottom && !userScrolledUp) {
-                    setTimeout(() => {
-                      flatListRef.current?.scrollToEnd({ animated: true });
-                    }, 100);
-                  }
-                  
-                  return newMessages;
+                  return messageExists ? prev : [...prev, data.message];
                 });
               }
               
@@ -379,8 +343,6 @@ const ChatRoomScreen: React.FC = () => {
       
       if (unreadMessages.length > 0) {
         ws.current.send(JSON.stringify({ type: 'read' }));
-        console.log('[ChatRoomScreen] Marked messages as read, emitting refreshAfterRead event');
-        DeviceEventEmitter.emit('refreshAfterRead');
       }
     }
   }, [messages, currentUserId, wsConnected]);
@@ -435,8 +397,6 @@ const ChatRoomScreen: React.FC = () => {
 
   // Send message
   const handleSend = async () => {
-  // Invalidate chat history cache for this match
-  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     if (!input.trim() || sending) return;
     
     const messageText = input.trim();
@@ -697,8 +657,6 @@ const ChatRoomScreen: React.FC = () => {
   };
   // Handler for Clear Chat
   const handleClearChat = async () => {
-  // Invalidate chat history cache for this match
-  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     setMenuVisible(false);
     try {
       await api.post('/chat/clear/', { match_id: matchId });
@@ -719,8 +677,6 @@ const ChatRoomScreen: React.FC = () => {
   
   // Handler for deleting a single message
   const handleDeleteMessage = async (messageId: number) => {
-  // Invalidate chat history cache for this match
-  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     try {
       await api.post('/chat/delete/', { message_id: messageId });
       // UI will be updated by the WebSocket message_deleted event
@@ -1169,63 +1125,28 @@ const ChatRoomScreen: React.FC = () => {
                 </View>
               )}
               <FlatList
-                ref={flatListRef}
-                data={messages}
-                renderItem={renderItem}
-                keyExtractor={(item: any, idx: number) => item.id?.toString() || idx.toString()}
-                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
-                style={{ flex: 1 }}
-                keyboardShouldPersistTaps="always"
-                extraData={searchIndex}
-                // Performance optimizations
-                removeClippedSubviews={true}
-                maxToRenderPerBatch={10}
-                windowSize={10}
-                initialNumToRender={20}
-                getItemLayout={(data, index) => ({
-                  length: 80, // Estimated item height
-                  offset: 80 * index,
-                  index,
-                })}
-                // Scroll behavior
-                maintainVisibleContentPosition={{
-                  minIndexForVisible: 0,
-                  autoscrollToTopThreshold: 10,
-                }}
-                onScroll={(event) => {
-                  const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-                  const paddingToBottom = 100;
-                  const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
-                  
-                  // Track if user manually scrolled up
-                  if (!isAtBottom && !userScrolledUp) {
-                    setUserScrolledUp(true);
-                  } else if (isAtBottom && userScrolledUp) {
-                    setUserScrolledUp(false);
-                  }
-                  
-                  setIsNearBottom(isAtBottom);
-                }}
-                onContentSizeChange={(contentWidth, contentHeight) => {
-                  // Only auto-scroll if:
-                  // 1. Initial load, OR
-                  // 2. User is at bottom and hasn't scrolled up
-                  if (initialLoad || (isNearBottom && !userScrolledUp)) {
-                    setTimeout(() => {
-                      flatListRef.current?.scrollToEnd({ animated: !initialLoad });
-                      if (initialLoad) {
-                        setInitialLoad(false);
-                      }
-                    }, 50);
-                  }
-                }}
-                onScrollBeginDrag={() => {
-                  // User started scrolling manually
-                  if (!isNearBottom) {
-                    setUserScrolledUp(true);
-                  }
-                }}
-              />
+  ref={flatListRef}
+  data={messages}
+  renderItem={renderItem}
+  keyExtractor={(item: any, idx: number) => idx.toString()}
+  contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+  style={{ flex: 1 }}
+  keyboardShouldPersistTaps="always"
+  extraData={searchIndex}
+  onScroll={event => {
+    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+    // WhatsApp-like: user is near bottom if within 100px of end
+    const paddingToBottom = 100;
+    const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+    setIsNearBottom(isAtBottom);
+  }}
+  onContentSizeChange={() => {
+    // If user is already at bottom, keep isNearBottom true
+    if (flatListRef.current) {
+      flatListRef.current.scrollToEnd({ animated: false });
+    }
+  }}
+/>
 
             </>
         )}
@@ -1233,51 +1154,6 @@ const ChatRoomScreen: React.FC = () => {
           <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
               <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
           </View>
-        )}
-        
-        {/* Scroll to bottom button - WhatsApp style */}
-        {userScrolledUp && !isNearBottom && (
-          <TouchableOpacity
-            style={{
-              position: 'absolute',
-              right: 20,
-              bottom: 80,
-              backgroundColor: '#6C63FF',
-              borderRadius: 25,
-              width: 50,
-              height: 50,
-              justifyContent: 'center',
-              alignItems: 'center',
-              elevation: 5,
-              shadowColor: '#000',
-              shadowOffset: { width: 0, height: 2 },
-              shadowOpacity: 0.25,
-              shadowRadius: 4,
-            }}
-            onPress={() => {
-              if (flatListRef.current && messages.length > 0) {
-                // Use scrollToOffset to force scroll to the true end (WhatsApp-like)
-                setTimeout(() => {
-                  try {
-                    if (flatListRef.current) {
-                      flatListRef.current.scrollToOffset({ offset: Number.MAX_SAFE_INTEGER, animated: true });
-                      console.log('[ArrowDown] scrollToOffset called with MAX_SAFE_INTEGER');
-                    }
-                  } catch (err) {
-                    // fallback to scrollToEnd
-                    if (flatListRef.current) {
-                      flatListRef.current.scrollToEnd({ animated: true });
-                      console.log('[ArrowDown] scrollToEnd fallback');
-                    }
-                  }
-                  setUserScrolledUp(false);
-                  setIsNearBottom(true);
-                }, 10);
-              }
-            }}
-          >
-            <Ionicons name="chevron-down" size={24} color="#fff" />
-          </TouchableOpacity>
         )}
       </View>
 

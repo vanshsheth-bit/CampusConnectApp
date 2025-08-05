@@ -640,8 +640,7 @@ class XPUnlockView(APIView):
             send_fcm_push_notification(
                 target_user.fcm_token,
                 "Chat unlocked!",
-                f"{user.username} unlocked your chat with XP!",
-                user=target_user
+                f"{user.username} unlocked your chat with XP!"
             )
 
         # Log XP history

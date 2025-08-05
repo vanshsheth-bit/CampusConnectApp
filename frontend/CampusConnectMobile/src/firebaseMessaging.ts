@@ -89,7 +89,6 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
         console.log('[FCM][FG][DEBUG] User not in relevant chat room, showing notification');
         
         // Update chat badge (refresh badge counts)
-        console.log('[FCM][FG][DEBUG] Emitting refreshChatList for chat cache invalidation');
         DeviceEventEmitter.emit('refreshChatList');
         
         // Move chat to top in ChatScreen

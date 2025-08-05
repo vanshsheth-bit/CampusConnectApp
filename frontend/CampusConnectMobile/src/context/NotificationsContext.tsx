@@ -196,10 +196,6 @@ const unreadUsers = unreadUserIds.size;
                 console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
                 DeviceEventEmitter.emit('refreshChatList');
                 
-                // Also emit refreshChatList for robust cache invalidation (deduped)
-                console.log('[NotificationsContext][DeviceEventEmitter] (WebSocket) Ensuring refreshChatList emitted for chat cache invalidation');
-                DeviceEventEmitter.emit('refreshChatList');
-                
                 // Foreground notification: Only show if not already in the relevant chat room
                 if (data.type === 'chat_message' && data.message && data.match_id) {
                   
