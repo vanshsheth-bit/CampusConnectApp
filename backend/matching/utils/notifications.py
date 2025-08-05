@@ -57,7 +57,24 @@ def remove_invalid_fcm_token(user, invalid_token):
         if invalid_token in tokens:
             tokens.remove(invalid_token)
             user.fcm_token = json.dumps(tokens)
-            user.save(update_fields=['fcm_token'])
+            try:
+                import asyncio
+                from asgiref.sync import sync_to_async
+                if asyncio.get_event_loop().is_running():
+                    # In async context
+                    logging.info(f"[FCM][remove_invalid_fcm_token] Using sync_to_async for user.save (user {user.id})")
+                    import sys
+                    if sys.version_info >= (3, 7):
+                        asyncio.create_task(sync_to_async(user.save, thread_sensitive=True)(update_fields=['fcm_token']))
+                    else:
+                        loop = asyncio.get_event_loop()
+                        loop.create_task(sync_to_async(user.save, thread_sensitive=True)(update_fields=['fcm_token']))
+                else:
+                    # In sync context
+                    logging.info(f"[FCM][remove_invalid_fcm_token] Using direct user.save (user {user.id})")
+                    user.save(update_fields=['fcm_token'])
+            except Exception as e:
+                logging.error(f"[FCM][remove_invalid_fcm_token][Error - save] {str(e)} | user={user}, token={invalid_token}")
             logging.info(f"[FCM][remove_invalid_fcm_token] Removed invalid token for user {user.id}: {invalid_token[:20]}...")
         
     except Exception as e:
