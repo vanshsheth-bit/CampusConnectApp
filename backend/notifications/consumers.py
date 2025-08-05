@@ -72,17 +72,17 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         message = event["message"]
         logger.info(f"[NotificationConsumer][notification_message] WebSocket received message: {message}")
         try:
-    await self.send(text_data=json.dumps({
-            "type": "notification",
-            "message": message
-        }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
+            await self.send(text_data=json.dumps({
+                "type": "notification",
+                "message": message
+            }))
+        except Exception as e:
+            import logging
+            from autobahn.exception import Disconnected
+            if isinstance(e, Disconnected):
+                logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+            else:
+                logging.error(f"[WebSocket] Unexpected send error: {e}")
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):

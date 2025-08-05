@@ -1255,9 +1255,25 @@ const ChatRoomScreen: React.FC = () => {
               shadowRadius: 4,
             }}
             onPress={() => {
-              flatListRef.current?.scrollToEnd({ animated: true });
-              setUserScrolledUp(false);
-              setIsNearBottom(true);
+              if (flatListRef.current && messages.length > 0) {
+                // Use scrollToOffset to force scroll to the true end (WhatsApp-like)
+                setTimeout(() => {
+                  try {
+                    if (flatListRef.current) {
+                      flatListRef.current.scrollToOffset({ offset: Number.MAX_SAFE_INTEGER, animated: true });
+                      console.log('[ArrowDown] scrollToOffset called with MAX_SAFE_INTEGER');
+                    }
+                  } catch (err) {
+                    // fallback to scrollToEnd
+                    if (flatListRef.current) {
+                      flatListRef.current.scrollToEnd({ animated: true });
+                      console.log('[ArrowDown] scrollToEnd fallback');
+                    }
+                  }
+                  setUserScrolledUp(false);
+                  setIsNearBottom(true);
+                }, 10);
+              }
             }}
           >
             <Ionicons name="chevron-down" size={24} color="#fff" />
