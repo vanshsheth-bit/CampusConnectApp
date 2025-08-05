@@ -16,11 +16,12 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
-import { RewardedAd, TestIds } from 'react-native-google-mobile-ads';
-// @ts-ignore
-import RewardedAdEventType from 'react-native-google-mobile-ads/lib/commonjs/RewardedAdEventType';
+import { RewardedAd, RewardedAdEventType, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
+
+// AdMob Test Unit ID for rewarded ads
+const REWARDED_AD_UNIT_ID = TestIds.REWARDED;
 
 // Helper to format transaction time in user's local time zone
 function formatLocalTime(transaction: any): string {
@@ -256,7 +257,7 @@ const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all bui
         }
       });
 
-      const unsubscribeClosed = rewarded.addAdEventListener(RewardedAdEventType.CLOSED, () => {
+      const unsubscribeClosed = rewarded.addAdEventListener(AdEventType.CLOSED, () => {
         console.log('[AdMob][DEBUG] Ad event: CLOSED');
         unsubscribeLoaded();
         unsubscribeReward();
@@ -265,8 +266,8 @@ const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all bui
         cleanup();
       });
 
-      const unsubscribeFailed = rewarded.addAdEventListener(RewardedAdEventType.FAILED_TO_LOAD, (error: any) => {
-        console.log('[AdMob][ERROR] Ad event: FAILED_TO_LOAD', error);
+      const unsubscribeFailed = rewarded.addAdEventListener(AdEventType.ERROR, (error: any) => {
+        console.log('[AdMob][ERROR] Ad event: ERROR', error);
         unsubscribeLoaded();
         unsubscribeReward();
         unsubscribeClosed();
