@@ -331,19 +331,28 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 }))
             except Exception as e:
                 import logging
-                'type': 'error',
-                'message': 'Receiver not found.'
-            }))
+                from autobahn.exception import Disconnected
+                if isinstance(e, Disconnected):
+                    logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+                else:
+                    logging.error(f"[WebSocket] Unexpected send error: {e}")
         except Exception as e:
-            import logging
-            from autobahn.exception import Disconnected
-            if isinstance(e, Disconnected):
-                logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-            else:
-                logging.error(f"[WebSocket] Unexpected send error: {e}")
-    except Exception as e:
-        logger.error(f"[WebSocket] Error handling chat message: {e}")
-        logger.error(f"[WebSocket] Error type: {type(e)}")
+            logger.error(f"[WebSocket] Error handling chat message: {e}")
+            logger.error(f"[WebSocket] Error type: {type(e)}")
+            import traceback
+            logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
+            try:
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': f'Failed to send message: {str(e)}'
+                }))
+            except Exception as e:
+                import logging
+                from autobahn.exception import Disconnected
+                if isinstance(e, Disconnected):
+                    logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+                else:
+                    logging.error(f"[WebSocket] Unexpected send error: {e}")
         import traceback
         logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
                 'type': 'error',
@@ -360,10 +369,10 @@ except Exception as e:
     async def mark_messages_as_read(self):
         """Mark messages as read"""
         user = self.scope["user"]
-        
+
         try:
             from matching.models import ChatMessage
-            
+
             # Mark all unseen messages from chat partner to user as read
             logger.info(f"[mark_messages_as_read] user={user.id}, chat_partner_id={self.chat_partner_id}, match_id={self.match_id}")
             updated = await database_sync_to_async(ChatMessage.objects.filter(
@@ -373,7 +382,7 @@ except Exception as e:
                 is_read=False
             ).update)(is_read=True, status='read')
             logger.info(f"[mark_messages_as_read] Marked {updated} messages as read for user={user.id} in match_id={self.match_id}")
-            
+
             # Get all messages that were just marked as read
             read_messages = await database_sync_to_async(list)(ChatMessage.objects.filter(
                 sender_id=self.chat_partner_id,
@@ -382,7 +391,7 @@ except Exception as e:
                 status='read'
             ).order_by('-timestamp')[:10])  # Limit to recent messages
             logger.info(f"[mark_messages_as_read] Most recent read messages: {[msg.id for msg in read_messages]}")
-            
+
             # Broadcast read status updates
             for msg in read_messages:
                 await self.channel_layer.group_send(
@@ -392,10 +401,6 @@ except Exception as e:
                         'message_id': msg.id,
                         'status': 'read'
                     }
-                )
-                
-        except Exception as e:
-            logger.error(f"Error marking messages as read: {e}")
 
     async def send_push_notification(self, message):
         """Send push notification to offline user (FCM only)"""
