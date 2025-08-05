@@ -190,17 +190,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             if not check_rate_limit(user.id, 'messages', 30):
                 logger.warning(f"Rate limit exceeded for messages: user {user.id}")
                 try:
-    await self.send(text_data=json.dumps({
-                    'type': 'error',
-                    'message': 'Rate limit exceeded. Please wait before sending more messages.'
-                }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
+                    await self.send(text_data=json.dumps({
+                        'type': 'error',
+                        'message': 'Rate limit exceeded. Please wait before sending more messages.'
+                    }))
+                except Exception as e:
+                    import logging
+                    from autobahn.exception import Disconnected
+                    if isinstance(e, Disconnected):
+                        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+                    else:
+                        logging.error(f"[WebSocket] Unexpected send error: {e}")
                 return
                 
             await self.handle_chat_message(data['message'])
