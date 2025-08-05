@@ -370,7 +370,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'sender_id': message.sender.id
                 }
                 for token in tokens:
-                    send_fcm_push_notification(token, notification_title, notification_body, data)
+                    send_fcm_push_notification(token, notification_title, notification_body, data, user=chat_partner)
         except Exception as e:
             logger.error(f"Error sending push notification: {e}")
 

@@ -399,7 +399,8 @@ class SwipeActionView(APIView):
                 send_fcm_push_notification(
                     target_user.fcm_token,
                     "You got a new like!",
-                    "Someone just liked you on CampusConnect. Open the app to see more!"
+                    "Someone just liked you on CampusConnect. Open the app to see more!",
+                    user=target_user
                 )
             
             # Check if target user has already liked this user
@@ -423,14 +424,16 @@ class SwipeActionView(APIView):
                         send_fcm_push_notification(
                             user.fcm_token,
                             "It's a Match!",
-                            f"You matched with {target_user.username} on CampusConnect!"
+                            f"You matched with {target_user.username} on CampusConnect!",
+                            user=user
                         )
                     send_notification(target_user, f"🎉 You matched with {user.username}!")
                     if getattr(target_user, 'fcm_token', None):
                         send_fcm_push_notification(
                             target_user.fcm_token,
                             "It's a Match!",
-                            f"You matched with {user.username} on CampusConnect!"
+                            f"You matched with {user.username} on CampusConnect!",
+                            user=target_user
                         )
         return Response({
             'success': True,
