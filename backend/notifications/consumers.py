@@ -261,17 +261,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             if not match.is_unlocked:
                 logger.warning(f"[WebSocket] Match {match.id} is not unlocked")
                 try:
-    await self.send(text_data=json.dumps({
-                    'type': 'error',
-                    'message': 'Match is not unlocked. Please unlock the match first.'
-                }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
+                    await self.send(text_data=json.dumps({
+                        'type': 'error',
+                        'message': 'Match is not unlocked. Please unlock the match first.'
+                    }))
+                except Exception as e:
+                    import logging
+                    from autobahn.exception import Disconnected
+                    if isinstance(e, Disconnected):
+                        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+                    else:
+                        logging.error(f"[WebSocket] Unexpected send error: {e}")
                 return
             
             # Get receiver
@@ -311,38 +311,41 @@ except Exception as e:
         except Match.DoesNotExist:
             logger.error(f"[WebSocket] Match {self.match_id} not found")
             try:
-    await self.send(text_data=json.dumps({
-                'type': 'error',
-                'message': 'Match not found.'
-            }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': 'Match not found.'
+                }))
+            except Exception as e:
+                import logging
+                from autobahn.exception import Disconnected
+                if isinstance(e, Disconnected):
+                    logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+                else:
+                    logging.error(f"[WebSocket] Unexpected send error: {e}")
         except CustomUser.DoesNotExist:
             logger.error(f"[WebSocket] Receiver {self.chat_partner_id} not found")
             try:
-    await self.send(text_data=json.dumps({
+                await self.send(text_data=json.dumps({
+                    'type': 'error',
+                    'message': 'Receiver not found.'
+                }))
+            except Exception as e:
+                import logging
                 'type': 'error',
                 'message': 'Receiver not found.'
             }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
         except Exception as e:
-            logger.error(f"[WebSocket] Error handling chat message: {e}")
-            logger.error(f"[WebSocket] Error type: {type(e)}")
-            import traceback
-            logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
-            try:
-    await self.send(text_data=json.dumps({
+            import logging
+            from autobahn.exception import Disconnected
+            if isinstance(e, Disconnected):
+                logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+            else:
+                logging.error(f"[WebSocket] Unexpected send error: {e}")
+    except Exception as e:
+        logger.error(f"[WebSocket] Error handling chat message: {e}")
+        logger.error(f"[WebSocket] Error type: {type(e)}")
+        import traceback
+        logger.error(f"[WebSocket] Traceback: {traceback.format_exc()}")
                 'type': 'error',
                 'message': f'Failed to send message: {str(e)}'
             }))
