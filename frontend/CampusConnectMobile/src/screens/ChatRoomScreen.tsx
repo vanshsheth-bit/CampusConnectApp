@@ -94,6 +94,8 @@ const ChatRoomScreen: React.FC = () => {
 
   // Track if user is near the bottom of the chat
   const [isNearBottom, setIsNearBottom] = useState(true);
+  const [userScrolledUp, setUserScrolledUp] = useState(false);
+  const [initialLoad, setInitialLoad] = useState(true);
 
   // Get current user ID from AsyncStorage
   useEffect(() => {
@@ -254,7 +256,18 @@ const ChatRoomScreen: React.FC = () => {
                   );
                   
                   // Only add if it doesn't exist
-                  return messageExists ? prev : [...prev, data.message];
+                  if (messageExists) return prev;
+                  
+                  const newMessages = [...prev, data.message];
+                  
+                  // Auto-scroll only if user is at bottom and hasn't scrolled up
+                  if (isNearBottom && !userScrolledUp) {
+                    setTimeout(() => {
+                      flatListRef.current?.scrollToEnd({ animated: true });
+                    }, 100);
+                  }
+                  
+                  return newMessages;
                 });
               }
               
@@ -1154,28 +1167,63 @@ const ChatRoomScreen: React.FC = () => {
                 </View>
               )}
               <FlatList
-  ref={flatListRef}
-  data={messages}
-  renderItem={renderItem}
-  keyExtractor={(item: any, idx: number) => idx.toString()}
-  contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
-  style={{ flex: 1 }}
-  keyboardShouldPersistTaps="always"
-  extraData={searchIndex}
-  onScroll={event => {
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    // WhatsApp-like: user is near bottom if within 100px of end
-    const paddingToBottom = 100;
-    const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
-    setIsNearBottom(isAtBottom);
-  }}
-  onContentSizeChange={() => {
-    // If user is already at bottom, keep isNearBottom true
-    if (flatListRef.current) {
-      flatListRef.current.scrollToEnd({ animated: false });
-    }
-  }}
-/>
+                ref={flatListRef}
+                data={messages}
+                renderItem={renderItem}
+                keyExtractor={(item: any, idx: number) => item.id?.toString() || idx.toString()}
+                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+                style={{ flex: 1 }}
+                keyboardShouldPersistTaps="always"
+                extraData={searchIndex}
+                // Performance optimizations
+                removeClippedSubviews={true}
+                maxToRenderPerBatch={10}
+                windowSize={10}
+                initialNumToRender={20}
+                getItemLayout={(data, index) => ({
+                  length: 80, // Estimated item height
+                  offset: 80 * index,
+                  index,
+                })}
+                // Scroll behavior
+                maintainVisibleContentPosition={{
+                  minIndexForVisible: 0,
+                  autoscrollToTopThreshold: 10,
+                }}
+                onScroll={(event) => {
+                  const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+                  const paddingToBottom = 100;
+                  const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
+                  
+                  // Track if user manually scrolled up
+                  if (!isAtBottom && !userScrolledUp) {
+                    setUserScrolledUp(true);
+                  } else if (isAtBottom && userScrolledUp) {
+                    setUserScrolledUp(false);
+                  }
+                  
+                  setIsNearBottom(isAtBottom);
+                }}
+                onContentSizeChange={(contentWidth, contentHeight) => {
+                  // Only auto-scroll if:
+                  // 1. Initial load, OR
+                  // 2. User is at bottom and hasn't scrolled up
+                  if (initialLoad || (isNearBottom && !userScrolledUp)) {
+                    setTimeout(() => {
+                      flatListRef.current?.scrollToEnd({ animated: !initialLoad });
+                      if (initialLoad) {
+                        setInitialLoad(false);
+                      }
+                    }, 50);
+                  }
+                }}
+                onScrollBeginDrag={() => {
+                  // User started scrolling manually
+                  if (!isNearBottom) {
+                    setUserScrolledUp(true);
+                  }
+                }}
+              />
 
             </>
         )}
@@ -1183,6 +1231,35 @@ const ChatRoomScreen: React.FC = () => {
           <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
               <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
           </View>
+        )}
+        
+        {/* Scroll to bottom button - WhatsApp style */}
+        {userScrolledUp && !isNearBottom && (
+          <TouchableOpacity
+            style={{
+              position: 'absolute',
+              right: 20,
+              bottom: 80,
+              backgroundColor: '#6C63FF',
+              borderRadius: 25,
+              width: 50,
+              height: 50,
+              justifyContent: 'center',
+              alignItems: 'center',
+              elevation: 5,
+              shadowColor: '#000',
+              shadowOffset: { width: 0, height: 2 },
+              shadowOpacity: 0.25,
+              shadowRadius: 4,
+            }}
+            onPress={() => {
+              flatListRef.current?.scrollToEnd({ animated: true });
+              setUserScrolledUp(false);
+              setIsNearBottom(true);
+            }}
+          >
+            <Ionicons name="chevron-down" size={24} color="#fff" />
+          </TouchableOpacity>
         )}
       </View>
 
