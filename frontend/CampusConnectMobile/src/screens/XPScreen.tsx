@@ -250,10 +250,33 @@ const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all bui
         console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
         try {
           const res = await api.post('/users/xp/rewarded_ad/');
+          console.log('[AdMob][DEBUG] Rewarded ad API response:', res.data);
+          
+          // Update XP
           setCurrentXP(res.data.new_xp);
-          Alert.alert('Success', `You earned ${reward.amount || ''} XP!`);
+          
+          // Refresh transaction history to show the latest activity
+          await fetchXPData();
+          
+          const xpEarned = res.data.xp_earned || 10;
+          const remainingAds = res.data.remaining_ads_today || 0;
+          
+          let message = `You earned ${xpEarned} XP by watching an ad!`;
+          if (remainingAds > 0) {
+            message += `\n\nYou can watch ${remainingAds} more ad${remainingAds > 1 ? 's' : ''} today.`;
+          } else {
+            message += `\n\nYou've reached your daily limit. Come back tomorrow!`;
+          }
+          
+          Alert.alert('Success', message);
         } catch (err: any) {
-          Alert.alert('Error', err?.response?.data?.error || 'Failed to earn XP.');
+          console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
+          const errorMsg = err?.response?.data?.error;
+          if (errorMsg === '3 times done. Come back tomorrow') {
+            Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
+          } else {
+            Alert.alert('Error', errorMsg || 'Failed to earn XP.');
+          }
         }
       });
 
@@ -349,8 +372,8 @@ const handleEarnAction = async (action: any) => {
         const errorMsg = err?.response?.data?.error;
         if (errorMsg?.includes('Already earned XP for login today')) {
           Alert.alert('Already Completed', 'You have already earned XP for logging in today. Come back tomorrow!');
-        } else if (errorMsg?.includes('Already watched maximum ads')) {
-          Alert.alert('Daily Limit Reached', 'You have already watched the maximum number of ads for today. Come back tomorrow!');
+        } else if (errorMsg?.includes('Already watched maximum ads') || errorMsg === '3 times done. Come back tomorrow') {
+          Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
         } else if (errorMsg?.includes('already been used')) {
           Alert.alert('Already Used', 'This referral code has already been used.');
         } else {

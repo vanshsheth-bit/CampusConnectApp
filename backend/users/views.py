@@ -699,20 +699,50 @@ class RewardedAdXPView(APIView):
         user = request.user
         today = timezone.now().date()
         xp_data = user.get_xp_data() if hasattr(user, 'get_xp_data') else {}
-        # Prevent multiple rewards per day
-        if xp_data.get('rewarded_ad_xp_date') == str(today):
+        
+        # Check current ad count for today
+        today_str = str(today)
+        ad_count_key = f'rewarded_ad_count_{today_str}'
+        current_count = xp_data.get(ad_count_key, 0)
+        
+        # Maximum 3 ads per day
+        MAX_ADS_PER_DAY = 3
+        
+        if current_count >= MAX_ADS_PER_DAY:
             return Response({
-                'error': 'You have already claimed your XP reward from watching an ad today.',
-                'xp': user.xp
+                'error': '3 times done. Come back tomorrow',
+                'xp': user.xp,
+                'ads_watched_today': current_count,
+                'max_ads_per_day': MAX_ADS_PER_DAY
             }, status=status.HTTP_400_BAD_REQUEST)
 
         # Grant XP (configurable via XPConfig)
         from users.utils.xp_config import get_xp_value
         XP_REWARD = int(get_xp_value('xp_rewarded_ad', 10))
         user.xp += XP_REWARD
-        xp_data['rewarded_ad_xp_date'] = str(today)
+        
+        # Update ad count for today
+        xp_data[ad_count_key] = current_count + 1
+        
+        # Clean up old ad count data (keep only last 7 days to prevent data bloat)
+        from datetime import timedelta
+        cutoff_date = today - timedelta(days=7)
+        keys_to_remove = []
+        for key in xp_data.keys():
+            if key.startswith('rewarded_ad_count_'):
+                try:
+                    date_str = key.replace('rewarded_ad_count_', '')
+                    key_date = timezone.datetime.strptime(date_str, '%Y-%m-%d').date()
+                    if key_date < cutoff_date:
+                        keys_to_remove.append(key)
+                except:
+                    pass
+        for key in keys_to_remove:
+            del xp_data[key]
+        
         user.set_xp_data(xp_data)
         user.save()
+        
         # Log XP transaction
         XPHistory.objects.create(
             user=user,
@@ -720,10 +750,17 @@ class RewardedAdXPView(APIView):
             amount=XP_REWARD,
             reason='Earned XP by watching a rewarded ad'
         )
+        
+        new_count = current_count + 1
+        remaining_ads = MAX_ADS_PER_DAY - new_count
+        
         return Response({
             'message': f'You earned {XP_REWARD} XP by watching an ad!',
             'xp_earned': XP_REWARD,
-            'new_xp': user.xp
+            'new_xp': user.xp,
+            'ads_watched_today': new_count,
+            'remaining_ads_today': remaining_ads,
+            'max_ads_per_day': MAX_ADS_PER_DAY
         }, status=status.HTTP_200_OK)
 
 
