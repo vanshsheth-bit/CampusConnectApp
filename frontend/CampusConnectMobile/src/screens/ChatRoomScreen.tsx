@@ -22,6 +22,10 @@ import { API_BASE_URL } from '../utils/api';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
+import { PerformanceCache } from '../utils/performanceUtils';
+
+const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
+const getChatHistoryCacheKey = (matchId: number) => `cache_chat_history_${matchId}`;
 
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
@@ -104,14 +108,33 @@ const ChatRoomScreen: React.FC = () => {
   useEffect(() => {
     const fetchHistory = async () => {
       setLoading(true);
+      // Try to load cached messages instantly
+      const cacheKey = getChatHistoryCacheKey(matchId);
+      let usedCache = false;
+      try {
+        const cachedMessages = await PerformanceCache.get<any[]>(cacheKey);
+        if (cachedMessages && Array.isArray(cachedMessages)) {
+          setMessages(cachedMessages);
+          usedCache = true;
+          console.log(`[ChatRoomScreen] Loaded messages from cache for matchId ${matchId}`);
+        }
+      } catch (err) {
+        console.warn('[ChatRoomScreen] Error loading cache:', err);
+      }
+      // Always fetch fresh messages in the background
       try {
         const res = await api.get(`/chat/history/${userId}/`);
         setMessages(res.data || []);
-        console.log('Fetched messages:', res.data); // Debug log
+        // Update cache
+        await PerformanceCache.set(cacheKey, res.data || [], CACHE_DURATION);
+        console.log('[ChatRoomScreen] Fetched messages from API and updated cache:', res.data);
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
           setHasBlockedMe(err.response.data.has_blocked_me || false);
+        }
+        if (!usedCache) {
+          setMessages([]);
         }
       } finally {
         setLoading(false);
@@ -397,6 +420,8 @@ const ChatRoomScreen: React.FC = () => {
 
   // Send message
   const handleSend = async () => {
+  // Invalidate chat history cache for this match
+  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     if (!input.trim() || sending) return;
     
     const messageText = input.trim();
@@ -657,6 +682,8 @@ const ChatRoomScreen: React.FC = () => {
   };
   // Handler for Clear Chat
   const handleClearChat = async () => {
+  // Invalidate chat history cache for this match
+  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     setMenuVisible(false);
     try {
       await api.post('/chat/clear/', { match_id: matchId });
@@ -677,6 +704,8 @@ const ChatRoomScreen: React.FC = () => {
   
   // Handler for deleting a single message
   const handleDeleteMessage = async (messageId: number) => {
+  // Invalidate chat history cache for this match
+  await PerformanceCache.invalidate(getChatHistoryCacheKey(matchId));
     try {
       await api.post('/chat/delete/', { message_id: messageId });
       // UI will be updated by the WebSocket message_deleted event
