@@ -492,16 +492,16 @@ except Exception as e:
         """Handle message deletion event"""
         logger.info(f"[WebSocket] Message deleted: {event['message_id']} by user {event['sender_id']}")
         try:
-    await self.send(text_data=json.dumps({
-            'type': 'message_deleted',
-            'message_id': event['message_id'],
-            'sender_id': event['sender_id']
-        }))
-except Exception as e:
-    import logging
-    from autobahn.exception import Disconnected
-    if isinstance(e, Disconnected):
-        logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
-    else:
-        logging.error(f"[WebSocket] Unexpected send error: {e}")
+            await self.send(text_data=json.dumps({
+                'type': 'message_deleted',
+                'message_id': event['message_id'],
+                'sender_id': event['sender_id']
+            }))
+        except Exception as e:
+            import logging
+            from autobahn.exception import Disconnected
+            if isinstance(e, Disconnected):
+                logging.warning("[WebSocket] Tried to send on closed socket. Ignoring.")
+            else:
+                logging.error(f"[WebSocket] Unexpected send error: {e}")
 
