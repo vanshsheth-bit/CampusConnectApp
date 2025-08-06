@@ -57,19 +57,36 @@ export function handleNotificationPress(event: any) {
     } else if (notificationType === 'chat_message' || matchId || userId) {
       // Robustly extract matchId and userId from all possible casings
       const resolvedMatchId = data.matchId || data.matchid || data.match_id;
-      const resolvedUserId = data.userId || data.userid || data.user_id;
+      // Robustly determine chat partner's ID (never own ID)
+      const senderId = data.sender_id || data.senderId;
+      const userIdRaw = data.userId || data.userid || data.user_id;
+      const matchIdRaw = data.matchId || data.matchid || data.match_id;
+      const currentUserId = getCurrentUserId(); // Get current user ID
+
+// Placeholder: implement this using your auth/user context
+function getCurrentUserId(): string | number {
+  // Example: return AuthContext.user.id or from Redux, etc.
+  // TODO: Replace this with your actual user ID getter
+  return '';
+}
+
       console.log('[NotificationNavigation][DEBUG] Notification data:', data);
-      console.log('[NotificationNavigation][DEBUG] Resolved matchId:', resolvedMatchId, 'userId:', resolvedUserId);
-      if (resolvedMatchId && resolvedUserId) {
-        // Extract username and photo if available
+      console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'userIdRaw:', userIdRaw, 'senderId:', senderId, 'currentUserId:', currentUserId);
+      let chatPartnerId = null;
+      if (senderId && String(senderId) !== String(currentUserId)) {
+        chatPartnerId = senderId;
+      } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
+        chatPartnerId = userIdRaw;
+      }
+      if (matchIdRaw && chatPartnerId) {
         const username = data.sender_username || data.title || 'Chat';
         const photo = data.sender_photo || null;
-        
-        navigationRef.navigate('ChatRoom', { 
-          matchId: Number(resolvedMatchId), 
-          userId: Number(resolvedUserId),
+        navigationRef.navigate('ChatRoom', {
+          matchId: Number(matchIdRaw),
+          userId: Number(chatPartnerId),
           username,
-          photo
+          photo,
+          fromNotification: true
         });
       } else if (userId) {
         // If we only have userId but no matchId, navigate to user profile
