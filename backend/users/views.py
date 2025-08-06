@@ -1245,10 +1245,9 @@ class FCMTokenView(APIView):
                     tokens = [tokens]
             except Exception:
                 tokens = [user.fcm_token]
-        if token not in tokens:
-            tokens.append(token)
-            user.fcm_token = json.dumps(tokens)
-            user.save(update_fields=['fcm_token'])
+        # Always replace token list with the new token (single-device logic, robust against stale tokens)
+        user.fcm_token = json.dumps([token])
+        user.save(update_fields=['fcm_token'])
         return Response({'success': True, 'fcm_tokens': tokens}, status=200)
 
     def delete(self, request):
