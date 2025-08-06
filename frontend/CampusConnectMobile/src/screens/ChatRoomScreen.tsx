@@ -40,6 +40,11 @@ const ChatRoomScreen: React.FC = () => {
   // Debug: Track mount/unmount
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
+    // Debug: Log navigation params
+    console.log('[ChatRoomScreen][DEBUG] Navigation params:', { matchId, userId });
+    // Debug: Log chat history API call URL
+    const url = `/chat/history/${userId}/`;
+    console.log('[ChatRoomScreen][DEBUG] Fetching chat history from:', url);
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
