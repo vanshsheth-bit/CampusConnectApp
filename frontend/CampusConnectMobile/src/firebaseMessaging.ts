@@ -79,7 +79,10 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
     // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
     if (remoteMessage && remoteMessage.data) {
       console.log('[FCM][FG][DEBUG] Processing message data:', remoteMessage.data);
-      const { matchId, userId, sender_username, body, title } = remoteMessage.data;
+      // Extract matchId and userId from both camelCase and snake_case variants
+      const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
+      const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
+      const { sender_username, body, title } = remoteMessage.data;
       
       // Check global.currentChatRoom
       if (!global.currentChatRoom || 
