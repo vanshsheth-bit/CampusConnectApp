@@ -24,15 +24,19 @@ class MessageHistoryView(APIView):
 
     def get(self, request, partner_id):
         user = request.user
+        print(f"[DEBUG][History] Request by user_id={user.id} for chat history with partner_id={partner_id}")
 
         try:
             partner = CustomUser.objects.get(id=partner_id)
         except CustomUser.DoesNotExist:
+            print(f"[DEBUG][History] Partner with id={partner_id} does not exist.")
             return Response({'error': 'Receiver not found.'}, status=404)
 
         is_blocked_by_me = Block.objects.filter(blocker=request.user, blocked=partner).exists()
         has_blocked_me = Block.objects.filter(blocker=partner, blocked=request.user).exists()
+        print(f"[DEBUG][History] Block status: is_blocked_by_me={is_blocked_by_me}, has_blocked_me={has_blocked_me}")
         if is_blocked_by_me or has_blocked_me:
+            print(f"[DEBUG][History] User is blocked. Returning 403.")
             return Response({
                 'detail': 'You cannot chat with this user.',
                 'is_blocked_by_me': is_blocked_by_me,
@@ -43,6 +47,11 @@ class MessageHistoryView(APIView):
             (models.Q(sender=user, receiver_id=partner_id) |
              models.Q(sender_id=partner_id, receiver=user))
         ).order_by('timestamp')
+
+        message_count = messages.count()
+        print(f"[DEBUG][History] Found {message_count} messages between user_id={user.id} and partner_id={partner_id}")
+        if message_count == 0:
+            print(f"[DEBUG][History] No messages found for this chat pair.")
 
         serializer = MessageSerializer(messages, many=True, context={'request': request})
         # Debug log for every message
