@@ -221,7 +221,7 @@ class SendMessageView(APIView):
                     'body': message,
                     'media_type': media_type or '',
                     'matchId': match.id,
-                    'userId': receiver.id
+                    'userId': sender.id if receiver == request.user else receiver.id
                 }
             )
             return Response(serializer.data, status=201)
