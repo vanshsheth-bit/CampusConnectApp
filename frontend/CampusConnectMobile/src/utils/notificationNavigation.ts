@@ -55,16 +55,19 @@ export function handleNotificationPress(event: any) {
         navigationRef.navigate('WhoLikedYou');
       }
     } else if (notificationType === 'chat_message' || matchId || userId) {
-      console.log('[NotificationNavigation] Navigating to ChatRoom screen');
-      // Navigate to the specific chat room
-      if (matchId && userId) {
+      // Robustly extract matchId and userId from all possible casings
+      const resolvedMatchId = data.matchId || data.matchid || data.match_id;
+      const resolvedUserId = data.userId || data.userid || data.user_id;
+      console.log('[NotificationNavigation][DEBUG] Notification data:', data);
+      console.log('[NotificationNavigation][DEBUG] Resolved matchId:', resolvedMatchId, 'userId:', resolvedUserId);
+      if (resolvedMatchId && resolvedUserId) {
         // Extract username and photo if available
         const username = data.sender_username || data.title || 'Chat';
         const photo = data.sender_photo || null;
         
         navigationRef.navigate('ChatRoom', { 
-          matchId: Number(matchId), 
-          userId: Number(userId),
+          matchId: Number(resolvedMatchId), 
+          userId: Number(resolvedUserId),
           username,
           photo
         });
