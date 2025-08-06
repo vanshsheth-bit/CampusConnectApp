@@ -367,7 +367,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 data = {
                     'type': 'chat_message',
                     'match_id': self.match_id,
-                    'sender_id': message.sender.id
+                    'sender_id': message.sender.id,
+                    'sender_username': sender_name,
+                    'body': notification_body
                 }
                 for token in tokens:
                     send_fcm_push_notification(token, notification_title, notification_body, data)
