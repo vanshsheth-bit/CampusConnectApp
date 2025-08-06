@@ -40,11 +40,29 @@ const ChatRoomScreen: React.FC = () => {
   // Debug: Track mount/unmount
   useEffect(() => {
     console.log('ChatRoomScreen mounted');
-    // Debug: Log navigation params
-    console.log('[ChatRoomScreen][DEBUG] Navigation params:', { matchId, userId });
-    // Debug: Log chat history API call URL
-    const url = `/chat/history/${userId}/`;
-    console.log('[ChatRoomScreen][DEBUG] Fetching chat history from:', url);
+    // Debug: Log navigation params and trigger for every param change
+    console.log('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
+    // Fetch user profile and chat history when userId or matchId changes
+    const fetchUserProfile = async () => {
+      console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
+      try {
+        const res = await api.get(`/users/profile/${userId}/`);
+        console.log('[ChatRoomScreen][DEBUG] Fetched user profile:', res.data);
+      } catch (err: any) {
+        console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
+      }
+    };
+    const fetchChatHistory = async () => {
+      console.log('[ChatRoomScreen][DEBUG] Fetching chat history from:', `/chat/history/${userId}/`);
+      try {
+        const res = await api.get(`/chat/history/${userId}/`);
+        console.log('[ChatRoomScreen][DEBUG] Fetched chat history:', res.data);
+      } catch (err: any) {
+        console.log('[ChatRoomScreen][DEBUG] Error fetching chat history:', err);
+      }
+    };
+    fetchUserProfile();
+    fetchChatHistory();
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
