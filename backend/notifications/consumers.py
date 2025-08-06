@@ -370,7 +370,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'user_id': str(chat_partner.id),  # receiver
                     'sender_id': str(message.sender.id),
                     'sender_username': sender_name,
-                    'body': notification_body
+                    'body': notification_body,
+                    'sender_photo': str(message.sender.profile_photo.url) if message.sender.profile_photo else ''
                 }
                 for token in tokens:
                     send_fcm_push_notification(token, notification_title, notification_body, data)

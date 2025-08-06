@@ -82,7 +82,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
       // Extract matchId and userId from both camelCase and snake_case variants
       const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
       const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
-      const { sender_username, body, title } = remoteMessage.data;
+      const { sender_username, body, title, sender_photo } = remoteMessage.data;
       
       // Check global.currentChatRoom
       if (!global.currentChatRoom || 
@@ -110,7 +110,8 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
           title: title || sender_username || 'New Message',
           message: body || remoteMessage.notification?.body || '',
           matchId: matchId ? Number(matchId) : undefined,
-          userId: userId ? Number(userId) : undefined
+          userId: userId ? Number(userId) : undefined,
+          photo: sender_photo || null
         });
       } else {
         console.log('[FCM][FG][DEBUG] User already in chat room, skipping notification');

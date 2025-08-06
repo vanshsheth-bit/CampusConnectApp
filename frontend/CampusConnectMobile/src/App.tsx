@@ -15,7 +15,7 @@ import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
 
 export default function App() {
-  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
+  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
 
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   // Removed NotificationResponse reference after expo-notifications migration
@@ -42,7 +42,8 @@ export default function App() {
         title: payload.title,
         message: payload.message,
         matchId: payload.matchId,
-        userId: payload.userId
+        userId: payload.userId,
+        photo: payload.photo
       });
     });
     // Listen for forced logout event
@@ -70,7 +71,12 @@ export default function App() {
         message={banner?.message || ''}
         onPress={() => {
           if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
-            navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
+            navigationRef.navigate('ChatRoom', { 
+              matchId: banner.matchId, 
+              userId: banner.userId,
+              photo: banner.photo,
+              username: banner.title
+            });
           }
           setBanner(null);
         }}

@@ -210,7 +210,8 @@ const unreadUsers = unreadUserIds.size;
                       title: data.sender_username ? `${data.sender_username}` : 'New Message',
                       message: data.message,
                       matchId: data.match_id,
-                      userId: data.sender_id
+                      userId: data.sender_id,
+                      photo: data.sender_photo || null
                     };
                     console.log('[NotificationsContext][DEBUG] Preparing to emit showInAppBanner with payload:', bannerPayload);
                     

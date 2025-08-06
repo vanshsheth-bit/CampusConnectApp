@@ -230,7 +230,8 @@ class SendMessageView(APIView):
                     'body': message,
                     'media_type': media_type or '',
                     'matchId': match.id,
-                    'userId': sender.id if receiver == request.user else receiver.id
+                    'userId': sender.id if receiver == request.user else receiver.id,
+                    'sender_photo': str(sender.profile_photo.url) if sender.profile_photo else ''
                 }
             )
             return Response(serializer.data, status=201)
