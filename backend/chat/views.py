@@ -151,10 +151,26 @@ class SendMessageView(APIView):
                 status='sent'
             )
             print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
+            # Broadcast to WebSocket group for instant delivery
+            try:
+                from channels.layers import get_channel_layer
+                from asgiref.sync import async_to_sync
+                from matching.serializers import ChatMessageSerializer
+                channel_layer = get_channel_layer()
+                room_group_name = f'chat_{match.id}'
+                serializer = ChatMessageSerializer(chat_message, context={'request': request})
+                async_to_sync(channel_layer.group_send)(
+                    room_group_name,
+                    {
+                        'type': 'chat_message',
+                        'message': serializer.data
+                    }
+                )
+                print(f"[DEBUG] WebSocket chat_message event sent for message ID {chat_message.id}")
+            except Exception as ws_exc:
+                print(f"[ERROR] Failed to broadcast WebSocket chat_message: {ws_exc}")
             if chat_message.media:
                 # Robustly print media URL for both images and videos
-                from matching.serializers import ChatMessageSerializer
-                serializer = ChatMessageSerializer(chat_message, context={'request': request})
                 media_url = serializer.data.get('media')
                 print(f"[DEBUG] Media URL: {media_url}")
         except ValidationError as ve:
