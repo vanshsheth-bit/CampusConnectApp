@@ -30,13 +30,14 @@ function formatLocalTime(transaction: any): string {
     try {
       const dt = new Date(transaction.timestamp_iso);
       if (!isNaN(dt.getTime())) {
-        let hours = dt.getHours();
-        let minutes = dt.getMinutes();
-        const ampm = hours >= 12 ? 'PM' : 'AM';
-        hours = hours % 12;
-        hours = hours ? hours : 12;
-        const mins = minutes < 10 ? '0' + minutes : minutes;
-        return `${hours}:${mins} ${ampm}`;
+        // Use user's local time zone
+        const dateStr = dt.toLocaleDateString(undefined, {
+          year: 'numeric', month: 'short', day: 'numeric',
+        });
+        const timeStr = dt.toLocaleTimeString(undefined, {
+          hour: 'numeric', minute: '2-digit', hour12: true,
+        });
+        return `${dateStr} • ${timeStr}`;
       }
     } catch (e) {}
   }
@@ -47,13 +48,13 @@ function formatLocalTime(transaction: any): string {
     if (dateStr && timeStr) {
       const dt = new Date(`${dateStr}T${timeStr}`);
       if (!isNaN(dt.getTime())) {
-        let hours = dt.getHours();
-        let minutes = dt.getMinutes();
-        const ampm = hours >= 12 ? 'PM' : 'AM';
-        hours = hours % 12;
-        hours = hours ? hours : 12;
-        const mins = minutes < 10 ? '0' + minutes : minutes;
-        return `${hours}:${mins} ${ampm}`;
+        const localDate = dt.toLocaleDateString(undefined, {
+          year: 'numeric', month: 'short', day: 'numeric',
+        });
+        const localTime = dt.toLocaleTimeString(undefined, {
+          hour: 'numeric', minute: '2-digit', hour12: true,
+        });
+        return `${localDate} • ${localTime}`;
       }
     }
   } catch (e) {}
