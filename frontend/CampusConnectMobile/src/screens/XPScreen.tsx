@@ -25,25 +25,33 @@ const REWARDED_AD_UNIT_ID = TestIds.REWARDED;
 
 // Helper to format transaction time in user's local time zone
 function formatLocalTime(transaction: any): string {
-  // If the transaction is 'just now', show current local time
-  if (transaction.relative_time === 'just now' || transaction.relative_time === 'recently') {
-    // Use the provided local time from system metadata
-    return '01:19 PM'; // 1:19 PM in 12-hour format, as per current time
-  }
-  // Otherwise, try to parse the transaction's date and time
-  try {
-    let dateStr = transaction.date;
-    let timeStr = transaction.time;
-    if (dateStr && timeStr) {
-      // Combine and parse as local
-      const dt = new Date(`${dateStr}T${timeStr}`);
+  // Always use the backend's ISO timestamp if available for safest conversion
+  if (transaction.timestamp_iso) {
+    try {
+      const dt = new Date(transaction.timestamp_iso);
       if (!isNaN(dt.getTime())) {
-        // Format as hh:mm AM/PM
         let hours = dt.getHours();
         let minutes = dt.getMinutes();
         const ampm = hours >= 12 ? 'PM' : 'AM';
         hours = hours % 12;
-        hours = hours ? hours : 12; // the hour '0' should be '12'
+        hours = hours ? hours : 12;
+        const mins = minutes < 10 ? '0' + minutes : minutes;
+        return `${hours}:${mins} ${ampm}`;
+      }
+    } catch (e) {}
+  }
+  // If ISO not available, fallback to previous logic
+  try {
+    let dateStr = transaction.date;
+    let timeStr = transaction.time;
+    if (dateStr && timeStr) {
+      const dt = new Date(`${dateStr}T${timeStr}`);
+      if (!isNaN(dt.getTime())) {
+        let hours = dt.getHours();
+        let minutes = dt.getMinutes();
+        const ampm = hours >= 12 ? 'PM' : 'AM';
+        hours = hours % 12;
+        hours = hours ? hours : 12;
         const mins = minutes < 10 ? '0' + minutes : minutes;
         return `${hours}:${mins} ${ampm}`;
       }
