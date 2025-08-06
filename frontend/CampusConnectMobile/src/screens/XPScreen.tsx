@@ -54,6 +54,8 @@ function formatLocalTime(transaction: any): string {
 }
 
 const XPScreen = () => {
+  // Track how many ads can still be watched today
+  const [remainingAdsToday, setRemainingAdsToday] = useState<number>(3);
   const [refreshing, setRefreshing] = useState(false);
 
   const navigation = useNavigation<XPScreenNavigationProp>();
@@ -83,6 +85,7 @@ const XPScreen = () => {
   };
 
   const fetchXPData = async () => {
+    // ...
     setLoading(true);
     try {
       console.log('🔍 Fetching XP data...');
@@ -90,6 +93,8 @@ const XPScreen = () => {
       // XP balance
       const xpRes = await api.get('/users/xp/status/');
       console.log('XP STATUS RESPONSE:', xpRes.data); // <-- Debug log
+      // Track remaining ads today (default 3 if not present)
+      setRemainingAdsToday(typeof xpRes.data.remaining_ads_today === 'number' ? xpRes.data.remaining_ads_today : 3);
       
       if (xpRes.data && typeof xpRes.data.xp === 'number') {
         setCurrentXP(xpRes.data.xp);
@@ -346,6 +351,10 @@ const handleEarnAction = async (action: any) => {
     
     // Special case: Watch Ad action uses AdMob
     if (action.backendAction === 'watch_ad') {
+      if (remainingAdsToday <= 0) {
+        Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
+        return;
+      }
       showRewardedAdAndEarnXP(action);
       return;
     }
