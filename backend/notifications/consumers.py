@@ -366,8 +366,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
                 data = {
                     'type': 'chat_message',
-                    'match_id': self.match_id,
-                    'sender_id': message.sender.id,
+                    'match_id': str(self.match_id),
+                    'user_id': str(chat_partner.id),  # receiver
+                    'sender_id': str(message.sender.id),
                     'sender_username': sender_name,
                     'body': notification_body
                 }
