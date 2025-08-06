@@ -220,8 +220,8 @@ class SendMessageView(APIView):
                     'sender_username': sender.username,
                     'body': message,
                     'media_type': media_type or '',
-                    'match_id': match.id,
-                    'sender_id': sender.id
+                    'matchId': match.id,
+                    'userId': sender.id
                 }
             )
             return Response(serializer.data, status=201)
