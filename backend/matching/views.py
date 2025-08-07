@@ -427,11 +427,16 @@ class SwipeActionView(APIView):
                         )
                     send_notification(target_user, f"🎉 You matched with {user.username}!")
                     if getattr(target_user, 'fcm_token', None):
+                        from matching.utils.notifications import send_fcm_push_notification
                         send_fcm_push_notification(
                             target_user.fcm_token,
                             "It's a Match!",
                             f"You matched with {user.username} on CampusConnect!"
                         )
+                    # Notify match
+                    from matching.utils.notifications import notify_match
+                    notify_match(user, target_user, match)
+                    notify_match(target_user, user, match)
         return Response({
             'success': True,
             'match_created': match_created,
@@ -575,6 +580,9 @@ class UnlockHintView(APIView):
             who_liked.save()
         except WhoLikedYou.DoesNotExist:
             pass
+        # Notify unlock
+        from matching.utils.notifications import notify_unlock
+        notify_unlock(user, target_user)
         return Response({
             'message': f'Unlocked hint for {target_user.username}. {xp_cost} XP deducted.',
             'remaining_xp': user.xp,
@@ -855,6 +863,10 @@ class RevealWhoLikedYouView(APIView):
             except Match.DoesNotExist:
                 pass
             
+            # Notify unlock
+            from matching.utils.notifications import notify_unlock
+            notify_unlock(user, who_liked.liker)
+            
             return Response({
                 'message': f'Revealed! {xp_cost} XP deducted.',
                 'remaining_xp': user.xp,
@@ -896,6 +908,10 @@ class RevealWhoLikedYouView(APIView):
                         u.save()
             except Match.DoesNotExist:
                 pass
+            
+            # Notify unlock
+            from matching.utils.notifications import notify_unlock
+            notify_unlock(user, who_liked.liker)
             
             return Response({
                 'message': 'Payment successful! Identity revealed.',
@@ -1009,6 +1025,11 @@ class RevealAllWhoLikedYouView(APIView):
                 except Match.DoesNotExist:
                     pass
             
+            # Notify unlock
+            from matching.utils.notifications import notify_unlock
+            for like in hidden_likes:
+                notify_unlock(user, like.liker)
+            
             return Response({
                 'message': f'Revealed {hidden_likes.count()} likes! {total_xp_cost} XP deducted.',
                 'remaining_xp': user.xp,
@@ -1033,6 +1054,11 @@ class RevealAllWhoLikedYouView(APIView):
                     like.liker,
                     f"👀 {user.username} just revealed your like!"
                 )
+            
+            # Notify unlock
+            from matching.utils.notifications import notify_unlock
+            for like in hidden_likes:
+                notify_unlock(user, like.liker)
             
             return Response({
                 'message': f'Payment successful! Revealed {hidden_likes.count()} likes.',
@@ -1087,6 +1113,10 @@ def accept_like(request):
             u.save()
 
     print(f'[accept_like] Match id={match.id} is_unlocked={match.is_unlocked} user1_id={match.user1_id} user2_id={match.user2_id}')
+    # Notify match
+    from matching.utils.notifications import notify_match
+    notify_match(user, liker, match)
+    notify_match(liker, user, match)
     return Response({'success': True, 'match_created': match_created}, status=status.HTTP_200_OK)
 
 
@@ -1158,6 +1188,9 @@ class HalfRevealHintView(APIView):
         XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half reveal hint')
         who_liked.hint_revealed = True
         who_liked.save()
+        # Send half reveal notification (push) to target_user
+        from matching.utils.notifications import notify_half_reveal
+        notify_half_reveal(target_user, user)
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,

@@ -58,7 +58,13 @@ export function handleNotificationPress(event: any) {
     }
     
     // Navigate based on notification type
-    if (notificationType === 'like' || data.title?.toLowerCase().includes('liked you')) {
+    if (
+      notificationType === 'like' ||
+      data.title?.toLowerCase().includes('liked you') ||
+      notificationType === 'unlock' ||
+      notificationType === 'hint_reveal' ||
+      notificationType === 'half_reveal'
+    ) {
       console.log('[NotificationNavigation] Navigating to WhoLikedYou screen');
       // If we have a specific user ID, highlight that user
       if (userId) {
@@ -135,11 +141,33 @@ export function processPendingNotificationNavigation() {
       const { notificationType, matchId, userId } = data;
       
       // Navigate based on notification type
-      if (notificationType === 'like' || data.title?.toLowerCase().includes('liked you')) {
+      if (
+        notificationType === 'like' ||
+        data.title?.toLowerCase().includes('liked you') ||
+        notificationType === 'unlock' ||
+        notificationType === 'hint_reveal' ||
+        notificationType === 'half_reveal'
+      ) {
         if (userId) {
           navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
         } else {
           navigationRef.navigate('WhoLikedYou');
+        }
+      } else if (notificationType === 'match') {
+        // Match notification: navigate to ChatRoom
+        const matchIdRaw = data.matchId || data.matchid || data.match_id;
+        const userIdRaw = data.userId || data.userid || data.user_id;
+        const username = data.sender_username || data.title || 'Match';
+        const photo = data.sender_photo || data.photo || null;
+        if (matchIdRaw && userIdRaw) {
+          navigationRef.navigate('ChatRoom', {
+            matchId: Number(matchIdRaw),
+            userId: Number(userIdRaw),
+            username,
+            photo
+          });
+        } else {
+          navigationRef.navigate('Notifications');
         }
       } else if (notificationType === 'chat_message' || matchId || userId) {
         if (matchId && userId) {

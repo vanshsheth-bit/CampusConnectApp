@@ -129,6 +129,149 @@ def send_fcm_push_notification(token, title, body, data=None):
         logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={token}, title={title}, body={body}, data={data}")
         return {"error": str(e)}
 
+
+def notify_match(user, partner, match):
+    """
+    Send a match notification to `user` about `partner` and match object.
+    """
+    import logging
+    from users.models import CustomUser
+    from django.conf import settings
+    logger = logging.getLogger(__name__)
+    def get_photo_url(u):
+        if hasattr(u, 'profile_photo') and u.profile_photo:
+            try:
+                return u.profile_photo.url if hasattr(u.profile_photo, 'url') else ''
+            except Exception as e:
+                logger.error(f"[notify_match] Error getting photo URL for user {u.id}: {e}")
+                return ''
+        return ''
+    try:
+        logger.info(f"[notify_match] Preparing to notify user={user.id} about partner={partner.id}, match={match.id}")
+        if getattr(user, 'fcm_token', None):
+            logger.info(f"[notify_match] Sending FCM to user={user.id} token={user.fcm_token}")
+            send_fcm_push_notification(
+                user.fcm_token,
+                "It's a Match!",
+                f"You matched with {partner.username} on CampusConnect!",
+                data={
+                    "type": "match",
+                    "userId": str(partner.id),
+                    "matchId": str(match.id),
+                    "sender_username": partner.username,
+                    "sender_photo": get_photo_url(partner),
+                }
+            )
+        else:
+            logger.warning(f"[notify_match] No FCM token for user {user.id}")
+    except Exception as e:
+        logger.error(f"[notify_match] Error sending match notification to user={getattr(user, 'id', None)}: {e}")
+
+def notify_unlock(liker, revealer):
+    """
+    Send an unlock notification to the liker when revealer reveals their like.
+    """
+    import logging
+    from users.models import CustomUser
+    logger = logging.getLogger(__name__)
+    def get_photo_url(u):
+        if hasattr(u, 'profile_photo') and u.profile_photo:
+            try:
+                return u.profile_photo.url if hasattr(u.profile_photo, 'url') else ''
+            except Exception as e:
+                logger.error(f"[notify_unlock] Error getting photo URL for user {u.id}: {e}")
+                return ''
+        return ''
+    try:
+        logger.info(f"[notify_unlock] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        if getattr(liker, 'fcm_token', None):
+            logger.info(f"[notify_unlock] Sending FCM to liker={liker.id} token={liker.fcm_token}")
+            send_fcm_push_notification(
+                liker.fcm_token,
+                "Your like was revealed!",
+                f"{revealer.username} just revealed your like!",
+                data={
+                    "type": "unlock",
+                    "userId": str(revealer.id),
+                    "sender_username": revealer.username,
+                    "sender_photo": get_photo_url(revealer),
+                }
+            )
+        else:
+            logger.warning(f"[notify_unlock] No FCM token for liker {liker.id}")
+    except Exception as e:
+        logger.error(f"[notify_unlock] Error sending unlock notification to liker={getattr(liker, 'id', None)}: {e}")
+
+def notify_hint_reveal(liker, revealer):
+    """
+    Send a hint reveal notification to the liker.
+    """
+    import logging
+    from users.models import CustomUser
+    logger = logging.getLogger(__name__)
+    def get_photo_url(u):
+        if hasattr(u, 'profile_photo') and u.profile_photo:
+            try:
+                return u.profile_photo.url if hasattr(u.profile_photo, 'url') else ''
+            except Exception as e:
+                logger.error(f"[notify_hint_reveal] Error getting photo URL for user {u.id}: {e}")
+                return ''
+        return ''
+    try:
+        logger.info(f"[notify_hint_reveal] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        if getattr(liker, 'fcm_token', None):
+            logger.info(f"[notify_hint_reveal] Sending FCM to liker={liker.id} token={liker.fcm_token}")
+            send_fcm_push_notification(
+                liker.fcm_token,
+                "A hint was revealed!",
+                f"{revealer.username} just revealed a hint about your like!",
+                data={
+                    "type": "hint_reveal",
+                    "userId": str(revealer.id),
+                    "sender_username": revealer.username,
+                    "sender_photo": get_photo_url(revealer),
+                }
+            )
+        else:
+            logger.warning(f"[notify_hint_reveal] No FCM token for liker {liker.id}")
+    except Exception as e:
+        logger.error(f"[notify_hint_reveal] Error sending hint reveal notification to liker={getattr(liker, 'id', None)}: {e}")
+
+def notify_half_reveal(liker, revealer):
+    """
+    Send a half reveal notification to the liker.
+    """
+    import logging
+    from users.models import CustomUser
+    logger = logging.getLogger(__name__)
+    def get_photo_url(u):
+        if hasattr(u, 'profile_photo') and u.profile_photo:
+            try:
+                return u.profile_photo.url if hasattr(u.profile_photo, 'url') else ''
+            except Exception as e:
+                logger.error(f"[notify_half_reveal] Error getting photo URL for user {u.id}: {e}")
+                return ''
+        return ''
+    try:
+        logger.info(f"[notify_half_reveal] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        if getattr(liker, 'fcm_token', None):
+            logger.info(f"[notify_half_reveal] Sending FCM to liker={liker.id} token={liker.fcm_token}")
+            send_fcm_push_notification(
+                liker.fcm_token,
+                "A partial reveal occurred!",
+                f"{revealer.username} just performed a half reveal!",
+                data={
+                    "type": "half_reveal",
+                    "userId": str(revealer.id),
+                    "sender_username": revealer.username,
+                    "sender_photo": get_photo_url(revealer),
+                }
+            )
+        else:
+            logger.warning(f"[notify_half_reveal] No FCM token for liker {liker.id}")
+    except Exception as e:
+        logger.error(f"[notify_half_reveal] Error sending half reveal notification to liker={getattr(liker, 'id', None)}: {e}")
+
 def send_notification(user, message):
     try:
         logging.info(f"[Notification][send_notification] Saving notification for user={user.id if user else None}, message={message}")
