@@ -30,6 +30,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
+import ProfileSkeleton from '../components/ProfileSkeleton';
 
 interface ProfileResponse {
   id: number;
@@ -77,6 +78,38 @@ export default function YourProfileScreen() {
   const [genderOptions, setGenderOptions] = useState<{ label: string; value: string }[]>([]);
   const [missingFields, setMissingFields] = useState<{ [key: string]: boolean }>({});
   const [referralCopied, setReferralCopied] = useState(false);
+  const [loading, setLoading] = useState(true); // <-- add loading state
+
+  // Load cached profile for instant render
+  useEffect(() => {
+    const loadCacheAndInit = async () => {
+      try {
+        const cached = await AsyncStorage.getItem('profile_cache');
+        if (cached) {
+          const data = JSON.parse(cached);
+          setProfile(data);
+          setFullName(data.username);
+          setBio(data.bio || '');
+          setGender(data.gender);
+          setHobbies(data.hobbies || '');
+          setEmail(data.email);
+          setYear(data.year || '');
+          setBranch(data.branch || '');
+          setCollege(data.college_name || '');
+          setReferralCode(data.referral_code ?? null);
+          setIsVerified(data.is_verified);
+          setProfilePhoto(data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '');
+          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image })).filter((photo: any) => photo.image && photo.image.startsWith('http'));
+          setUploadedPhotos(photos.slice(0, 6));
+        }
+      } catch (e) {
+        // Ignore cache errors
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadCacheAndInit();
+  }, []);
 
   // Fetch profile and choices
   useEffect(() => {
@@ -102,7 +135,6 @@ export default function YourProfileScreen() {
   const fetchProfile = useCallback(async () => {
     try {
       const { data } = await api.get<ProfileResponse>('/users/profile/');
-      
       setProfile(data);
       setFullName(data.username);
       setBio(data.bio || '');
@@ -114,17 +146,17 @@ export default function YourProfileScreen() {
       setCollege(data.college_name || '');
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
-      // Only use server URLs, not local file paths
       const profilePhotoUrl = data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '';
       setProfilePhoto(profilePhotoUrl);
-      // Set uploadedPhotos from server
-      const photos = (data.extra_photos || []).map(photo => ({
+      const photos = (data.extra_photos || []).map((photo: any) => ({
         id: photo.id,
         image: photo.image
-      })).filter(photo => photo.image && photo.image.startsWith('http'));
+      })).filter((photo: any) => photo.image && photo.image.startsWith('http'));
       setUploadedPhotos(photos.slice(0, 6));
-      setPendingPhotos([]); // Clear pending after fetch
+      setPendingPhotos([]);
       setDeletedPhotoIds([]);
+      // Save to cache for instant UI next time
+      await AsyncStorage.setItem('profile_cache', JSON.stringify(data));
     } catch (error) {
       console.error('Profile fetch error:', error);
       Alert.alert('Error', 'Unable to load profile.');
@@ -279,6 +311,9 @@ export default function YourProfileScreen() {
     }
   };
 
+  if (loading && !profile) {
+    return <ProfileSkeleton />;
+  }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: '#f4f4fa' }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
