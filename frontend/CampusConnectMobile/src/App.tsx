@@ -70,13 +70,30 @@ export default function App() {
         title={banner?.title || ''}
         message={banner?.message || ''}
         onPress={() => {
-          if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
-            navigationRef.navigate('ChatRoom', { 
-              matchId: banner.matchId, 
-              userId: banner.userId,
-              photo: banner.photo,
-              username: banner.title
-            });
+          if (banner?.matchId && navigationRef.isReady()) {
+            // Robustly resolve chat partner ID (never own ID)
+            // Helper: get current user ID (implement as in notificationNavigation.ts)
+            function getCurrentUserId(): string | number {
+              // TODO: Replace with your actual user ID getter (Redux, context, etc)
+              return '';
+            }
+            const senderId = (banner as any).sender_id || (banner as any).senderId;
+            const userIdRaw = banner.userId;
+            const currentUserId = getCurrentUserId();
+            let chatPartnerId = null;
+            if (senderId && String(senderId) !== String(currentUserId)) {
+              chatPartnerId = senderId;
+            } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
+              chatPartnerId = userIdRaw;
+            }
+            if (chatPartnerId) {
+              navigationRef.navigate('ChatRoom', {
+                matchId: banner.matchId,
+                userId: chatPartnerId,
+                photo: banner.photo,
+                username: banner.title
+              });
+            }
           }
           setBanner(null);
         }}
