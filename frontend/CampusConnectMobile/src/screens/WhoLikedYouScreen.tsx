@@ -1,5 +1,6 @@
 import { getProfileImageSource } from '../utils/imageUtils'; // Adjust import path
 import React, { useState, useEffect } from "react";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNotifications } from '../context/NotificationsContext';
 import {
   View,
@@ -31,9 +32,12 @@ const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const HINT_REVEAL_XP_COST = 5;
 const HALF_REVEAL_XP_COST = 20;
 
+const WHO_LIKED_YOU_CACHE_KEY = 'who_liked_you_cache_v1';
+
 const WhoLikedYouScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
-const [currentXP, setCurrentXP] = useState<number | null>(null);
+  const [skeleton, setSkeleton] = useState(false);
+  const [currentXP, setCurrentXP] = useState<number | null>(null);
   const [revealing, setRevealing] = useState(false);
   const [summary, setSummary] = useState<WhoLikedYouResponse | null>(null);
   const [details, setDetails] = useState<WhoLikedYouDetailResponse | null>(null);
@@ -68,9 +72,33 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
   }, [navigation, refreshBadgeCounts]);
 
   useEffect(() => {
-    fetchWhoLikedYou();
-    fetchBlocked();
-    fetchXPData();
+    let isMounted = true;
+    // 1. Try to load cached likes instantly
+    AsyncStorage.getItem(WHO_LIKED_YOU_CACHE_KEY).then(cached => {
+      if (cached && isMounted) {
+        try {
+          const parsed: { summary: WhoLikedYouResponse | null, details: WhoLikedYouDetailResponse | null } = JSON.parse(cached);
+          setSummary(parsed.summary || null);
+          setDetails(parsed.details || null);
+          setLoading(false);
+        } catch {
+          setSkeleton(true);
+        }
+      } else {
+        setSkeleton(true);
+      }
+    });
+    // 2. Fetch fresh data in background
+    const fetchAll = async () => {
+      await fetchWhoLikedYou();
+      fetchBlocked();
+      fetchXPData();
+    };
+    fetchAll().then(() => {
+      if (isMounted) {
+        setSkeleton(false);
+      }
+    });
     const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => {
       fetchWhoLikedYou();
       fetchBlocked();
@@ -82,7 +110,7 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
     const sub3 = DeviceEventEmitter.addListener('refreshAfterDecline', () => {
       fetchWhoLikedYou();
     });
-    return () => { sub1.remove(); sub2.remove(); sub3.remove(); };
+    return () => { isMounted = false; sub1.remove(); sub2.remove(); sub3.remove(); };
   }, []);
 
   useEffect(() => {
@@ -104,28 +132,17 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
   };
 
   const fetchWhoLikedYou = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const [summaryResponse, detailsResponse] = await Promise.all([
-        swipeAPI.getWhoLikedYou(),
-        swipeAPI.getWhoLikedYouDetail(),
-      ]);
-
+      const summaryResponse = await swipeAPI.getWhoLikedYou();
+      const detailsResponse = await swipeAPI.getWhoLikedYouDetail();
       setSummary(summaryResponse.data);
       setDetails(detailsResponse.data);
-      // Update badge count for hidden likes (unread liked-by)
-      if (summaryResponse.data && typeof summaryResponse.data.hidden_count === 'number') {
-        setUnreadLikedByCount(summaryResponse.data.hidden_count);
-      }
-    } catch (error: any) {
-      console.error("Error fetching who liked you:", error);
-      if (error?.response?.status === 401 || error?.response?.status === 403) {
-        Alert.alert('Session Expired', 'Please log in again to view your likes.', [
-          { text: 'OK', onPress: () => navigation.reset({ index: 0, routes: [{ name: 'Login' }] }) }
-        ]);
-        return;
-      }
-      Alert.alert("Error", "Failed to load who liked you data.");
+      // Update cache
+      AsyncStorage.setItem(WHO_LIKED_YOU_CACHE_KEY, JSON.stringify({summary: summaryResponse.data, details: detailsResponse.data}));
+    } catch (err: any) {
+      setSummary(null);
+      setDetails(null);
     } finally {
       setLoading(false);
     }
@@ -218,7 +235,7 @@ const [currentXP, setCurrentXP] = useState<number | null>(null);
         target_user_id: targetUserId,
       });
       Alert.alert('Success', res.data.message || `Revealed info for ${username}`);
-fetchXPData(); // Refresh XP
+      fetchXPData(); // Refresh XP
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.error || 'Failed to spend XP.');
     } finally {
@@ -393,29 +410,6 @@ fetchXPData(); // Refresh XP
     </View>
   );
 
-  function getAbsoluteUrl(url: string | null | undefined): string | undefined {
-    console.log('[getAbsoluteUrl] input:', url);
-    if (!url) return undefined;
-    let result = url;
-    // Normalize: trim, lowercase protocol
-    if (typeof result === 'string') {
-      result = result.trim();
-      if (result.startsWith('http://')) {
-        result = result.replace(/^http:\/\//i, 'https://');
-      } else if (result.startsWith('https://')) {
-        // already fine
-      } else if (result.startsWith('/media/')) {
-        let fullUrl = API_BASE_URL + result;
-        if (fullUrl.startsWith('http://')) {
-          fullUrl = fullUrl.replace(/^http:\/\//i, 'https://');
-        }
-        result = fullUrl;
-      }
-    }
-    console.log('[getAbsoluteUrl] output:', result);
-    return result;
-  }
-
   const renderRevealedLike = ({ item }: { item: any }) => {
     console.log('DEBUG revealed:', item.liker_username, item.liker_profile_photo);
     return (
@@ -512,14 +506,46 @@ fetchXPData(); // Refresh XP
     return true;
   });
 
+  function getAbsoluteUrl(url: string | null | undefined): string | undefined {
+    if (!url) return undefined;
+    let result = url;
+    if (typeof result === 'string') {
+      result = result.trim();
+      if (result.startsWith('http://')) {
+        result = result.replace(/^http:\/\//i, 'https://');
+      } else if (result.startsWith('https://')) {
+        // already fine
+      } else if (result.startsWith('/media/')) {
+        let fullUrl = API_BASE_URL + result;
+        if (fullUrl.startsWith('http://')) {
+          fullUrl = fullUrl.replace(/^http:\/\//i, 'https://');
+        }
+        result = fullUrl;
+      }
+    }
+    return result;
+  }
+
+  const Skeleton = () => (
+    <View style={{padding: 24}}>
+      {[1,2,3,4].map(i => (
+        <View key={i} style={{height: 82, backgroundColor: '#e5e7eb', borderRadius: 16, marginBottom: 16, opacity: 0.6}} />
+      ))}
+    </View>
+  );
+
   if (loading) {
     return (
       <SafeAreaView style={themedStyles.container}>
         <LinearGradient colors={theme === 'dark' ? ['#18181b', '#23232b'] : ["#ffffff", "#f8fafc"]} style={themedStyles.gradient}>
-          <View style={themedStyles.loadingContainer}>
-            <ActivityIndicator size="large" color="#ec4899" />
-            <Text style={themedStyles.loadingText}>Loading your admirers...</Text>
-          </View>
+          {skeleton ? (
+            <Skeleton />
+          ) : (
+            <View style={themedStyles.loadingContainer}>
+              <ActivityIndicator size="large" color="#6366f1" />
+              <Text style={themedStyles.loadingText}>Loading likes...</Text>
+            </View>
+          )}
         </LinearGradient>
       </SafeAreaView>
     );

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Image, StyleSheet, ActivityIndicator, ScrollView, FlatList, Alert, TouchableOpacity, Modal, Dimensions, DeviceEventEmitter } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -10,7 +11,6 @@ import { swipeAPI } from '../utils/swipe-api';
 import { Ionicons } from '@expo/vector-icons';
 import { useBlock } from '../context/BlockContext';
 import { useTheme } from '../context/ThemeContext';
-
 
 interface PublicProfile {
   id: number;
@@ -32,7 +32,6 @@ interface PublicProfile {
   branch?: string | null;
 }
 
-
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
 function getAbsoluteUrl(url: string | null | undefined): string | undefined {
@@ -42,12 +41,15 @@ function getAbsoluteUrl(url: string | null | undefined): string | undefined {
   return url;
 }
 
+const USER_PROFILE_CACHE_KEY_PREFIX = 'user_profile_cache_v1_';
+
 const UserProfileDetailScreen: React.FC = () => {
   const route = useRoute<RouteProp<RootStackParamList, 'UserProfileDetail'>>();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { userId, username, fromWhoLikedYou, likeId } = route.params as any;
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [skeleton, setSkeleton] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [isBlocked, setIsBlocked] = useState(false);
   const [blockLoading, setBlockLoading] = useState(false);
@@ -66,11 +68,30 @@ const UserProfileDetailScreen: React.FC = () => {
   useFocusEffect(
     React.useCallback(() => {
       let isActive = true;
+      const cacheKey = USER_PROFILE_CACHE_KEY_PREFIX + String(userId);
+      // 1. Try to load cached profile instantly
+      AsyncStorage.getItem(cacheKey).then(cached => {
+        if (cached && isActive) {
+          try {
+            const parsed = JSON.parse(cached);
+            setProfile(parsed);
+            setLoading(false);
+          } catch {
+            setSkeleton(true);
+          }
+        } else {
+          setSkeleton(true);
+        }
+      });
+      // 2. Fetch fresh profile in background
       const fetchProfile = async () => {
         try {
           const res = await api.get(`/users/profile/${userId}/`);
           if (!isActive) return;
           setProfile(res.data);
+          AsyncStorage.setItem(cacheKey, JSON.stringify(res.data));
+          setLoading(false);
+          setSkeleton(false);
           dispatch({
             type: 'SET_BLOCK_STATUS',
             userId: String(userId),
@@ -97,8 +118,10 @@ const UserProfileDetailScreen: React.FC = () => {
       };
       setLoading(true);
       fetchProfile();
-      return () => { isActive = false; };
-    }, [userId, dispatch])
+      return () => {
+        isActive = false;
+      };
+    }, [userId])
   );
 
   useEffect(() => {

@@ -1,5 +1,17 @@
 import { EventType } from '@notifee/react-native';
 import { DeviceEventEmitter } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+// Robustly get current user id from AsyncStorage (used for notification navigation)
+async function getCurrentUserId(): Promise<string | number | null> {
+  try {
+    const id = await AsyncStorage.getItem('user_id');
+    return id ? Number(id) : null;
+  } catch (err) {
+    console.warn('[notificationNavigation] Failed to get current user id from AsyncStorage:', err);
+    return null;
+  }
+}
 
 // This is a reference to the root navigation object
 // It will be set by App.tsx
@@ -61,37 +73,33 @@ export function handleNotificationPress(event: any) {
       const senderId = data.sender_id || data.senderId;
       const userIdRaw = data.userId || data.userid || data.user_id;
       const matchIdRaw = data.matchId || data.matchid || data.match_id;
-      const currentUserId = getCurrentUserId(); // Get current user ID
-
-// Placeholder: implement this using your auth/user context
-function getCurrentUserId(): string | number {
-  // Example: return AuthContext.user.id or from Redux, etc.
-  // TODO: Replace this with your actual user ID getter
-  return '';
-}
-
-      console.log('[NotificationNavigation][DEBUG] Notification data:', data);
-      console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'userIdRaw:', userIdRaw, 'senderId:', senderId, 'currentUserId:', currentUserId);
-      let chatPartnerId = null;
-      if (senderId && String(senderId) !== String(currentUserId)) {
-        chatPartnerId = senderId;
-      } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
-        chatPartnerId = userIdRaw;
-      }
-      if (matchIdRaw && chatPartnerId) {
-        const username = data.sender_username || data.title || 'Chat';
-        const photo = data.sender_photo || null;
-        navigationRef.navigate('ChatRoom', {
-          matchId: Number(matchIdRaw),
-          userId: Number(chatPartnerId),
-          username,
-          photo,
-          fromNotification: true
-        });
-      } else if (userId) {
-        // If we only have userId but no matchId, navigate to user profile
-        navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
-      }
+      // Get current user ID asynchronously, then decide chat partner
+      (async () => {
+        const currentUserId = await getCurrentUserId();
+        console.log('[NotificationNavigation][DEBUG] Notification data:', data);
+        console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'userIdRaw:', userIdRaw, 'senderId:', senderId, 'currentUserId:', currentUserId);
+        let chatPartnerId = null;
+        if (senderId && String(senderId) !== String(currentUserId)) {
+          chatPartnerId = senderId;
+        } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
+          chatPartnerId = userIdRaw;
+        }
+        console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId:', chatPartnerId);
+        if (matchIdRaw && chatPartnerId) {
+          const username = data.sender_username || data.title || 'Chat';
+          const photo = data.sender_photo || null;
+          navigationRef.navigate('ChatRoom', {
+            matchId: Number(matchIdRaw),
+            userId: Number(chatPartnerId),
+            username,
+            photo,
+            fromNotification: true
+          });
+        } else if (userId) {
+          // If we only have userId but no matchId, navigate to user profile
+          navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
+        }
+      })();
     } else {
       // Default to notifications screen if we can't determine the type
       console.log('[NotificationNavigation] Navigating to Notifications screen (default)');

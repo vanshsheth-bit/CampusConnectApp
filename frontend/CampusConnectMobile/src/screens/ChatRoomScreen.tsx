@@ -97,6 +97,8 @@ const ChatRoomScreen: React.FC = () => {
   const ws = useRef<WebSocket | null>(null);
   // Change flatListRef type to React.RefObject<FlatList<any>>
   const flatListRef = useRef<FlatList<any>>(null);
+// Track if we've auto-scrolled to end on initial load
+const hasScrolledToEndInitially = useRef(false);
   const insets = useSafeAreaInsets();
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
@@ -1179,9 +1181,10 @@ const ChatRoomScreen: React.FC = () => {
     setIsNearBottom(isAtBottom);
   }}
   onContentSizeChange={() => {
-    // If user is already at bottom, keep isNearBottom true
-    if (flatListRef.current) {
-      flatListRef.current.scrollToEnd({ animated: false });
+    // Only scroll to bottom on initial load (WhatsApp-like)
+    if (!hasScrolledToEndInitially.current && messages.length > 0) {
+      flatListRef.current?.scrollToEnd({ animated: false });
+      hasScrolledToEndInitially.current = true;
     }
   }}
 />

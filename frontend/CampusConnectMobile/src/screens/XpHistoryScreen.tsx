@@ -1,34 +1,73 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 
+const XP_HISTORY_CACHE_KEY = 'xp_history_cache_v1';
+
 const XpHistoryScreen: React.FC = () => {
-  const [xpHistory, setXpHistory] = useState<any[]>([]);
+  const [xpHistory, setXpHistory] = useState<any[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [skeleton, setSkeleton] = useState(false);
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
   useEffect(() => {
-    const fetchXp = async () => {
-      try {
-        const res = await api.get('/users/xp/history/');
-        setXpHistory(res.data || []);
-      } catch {
-        setXpHistory([]);
-      } finally {
-        setLoading(false);
+    let isMounted = true;
+    // 1. Try to load cached XP history instantly
+    AsyncStorage.getItem(XP_HISTORY_CACHE_KEY).then(cached => {
+      if (cached && isMounted) {
+        try {
+          const parsed = JSON.parse(cached);
+          setXpHistory(parsed);
+          setLoading(false);
+        } catch {
+          setSkeleton(true);
+        }
+      } else {
+        setSkeleton(true);
       }
-    };
-    fetchXp();
+    });
+    // 2. Fetch fresh data in background
+    api.get('/users/xp/history/').then(res => {
+      if (isMounted) {
+        setXpHistory(res.data || []);
+        setLoading(false);
+        AsyncStorage.setItem(XP_HISTORY_CACHE_KEY, JSON.stringify(res.data || []));
+        setSkeleton(false);
+      }
+    }).catch(() => {
+      if (isMounted) {
+        setXpHistory([]);
+        setLoading(false);
+        setSkeleton(false);
+      }
+    });
+    return () => { isMounted = false; };
   }, []);
+
+  // Skeleton loader component
+  const Skeleton = () => (
+    <>
+      {[1,2,3].map(i => (
+        <View key={i} style={[themedStyles.card, {opacity: 0.5, backgroundColor: '#e5e7eb'}]}>
+          <View style={{width: 110, height: 22, backgroundColor: '#c7d2fe', borderRadius: 6, marginBottom: 8}} />
+          <View style={{width: 80, height: 16, backgroundColor: '#e0e7ff', borderRadius: 6, marginBottom: 8}} />
+          <View style={{width: '80%', height: 14, backgroundColor: '#e0e7ff', borderRadius: 6}} />
+        </View>
+      ))}
+    </>
+  );
 
   return (
     <ScrollView style={themedStyles.container} contentContainerStyle={{ padding: 24 }}>
       <Text style={themedStyles.title}>XP History</Text>
-      {loading ? (
+      {skeleton ? (
+        <Skeleton />
+      ) : loading ? (
         <ActivityIndicator size="large" color="#4f46e5" style={{ marginTop: 40 }} />
-      ) : xpHistory.length > 0 ? (
+      ) : xpHistory && xpHistory.length > 0 ? (
         xpHistory.map((x, idx) => (
           <View key={idx} style={themedStyles.card}>
             <Text style={themedStyles.amount}>{x.amount > 0 ? '+' : ''}{x.amount} XP</Text>
