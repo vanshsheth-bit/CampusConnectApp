@@ -1,5 +1,20 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, Image, StyleSheet, TextInput, TouchableOpacity, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, DeviceEventEmitter, BackHandler } from 'react-native';
+import React, { useRef, useEffect, useState } from 'react';
+import {
+  View,
+  TextInput,
+  TouchableOpacity,
+  Text,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Keyboard,
+  StyleSheet,
+  Image,
+  ActivityIndicator,
+  Alert,
+  DeviceEventEmitter,
+  BackHandler,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRoute, useNavigation } from '@react-navigation/native';
 import { getProfileImageSource } from '../utils/imageUtils';
