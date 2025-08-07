@@ -13,6 +13,7 @@ import type { RootStackParamList } from './navigation/AppNavigator';
 import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
@@ -69,17 +70,17 @@ export default function App() {
         visible={!!banner?.visible}
         title={banner?.title || ''}
         message={banner?.message || ''}
-        onPress={() => {
+        onPress={async () => {
           if (banner?.matchId && navigationRef.isReady()) {
-            // Robustly resolve chat partner ID (never own ID)
-            // Helper: get current user ID (implement as in notificationNavigation.ts)
-            function getCurrentUserId(): string | number {
-              // TODO: Replace with your actual user ID getter (Redux, context, etc)
-              return '';
+            // Get the current user ID from AsyncStorage
+            let currentUserId = '';
+            try {
+              currentUserId = (await AsyncStorage.getItem('user_id')) || '';
+            } catch (e) {
+              console.log('[App][Banner] Failed to get current user id:', e);
             }
             const senderId = (banner as any).sender_id || (banner as any).senderId;
             const userIdRaw = banner.userId;
-            const currentUserId = getCurrentUserId();
             let chatPartnerId = null;
             if (senderId && String(senderId) !== String(currentUserId)) {
               chatPartnerId = senderId;
