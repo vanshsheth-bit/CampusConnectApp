@@ -14,6 +14,7 @@ import { DeviceEventEmitter } from 'react-native';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from './utils/api';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
@@ -72,28 +73,34 @@ export default function App() {
         message={banner?.message || ''}
         onPress={async () => {
           if (banner?.matchId && navigationRef.isReady()) {
-            // Get the current user ID from AsyncStorage
-            let currentUserId = '';
             try {
-              currentUserId = (await AsyncStorage.getItem('user_id')) || '';
-            } catch (e) {
-              console.log('[App][Banner] Failed to get current user id:', e);
-            }
-            const senderId = (banner as any).sender_id || (banner as any).senderId;
-            const userIdRaw = banner.userId;
-            let chatPartnerId = null;
-            if (senderId && String(senderId) !== String(currentUserId)) {
-              chatPartnerId = senderId;
-            } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
-              chatPartnerId = userIdRaw;
-            }
-            if (chatPartnerId) {
-              navigationRef.navigate('ChatRoom', {
-                matchId: banner.matchId,
-                userId: chatPartnerId,
-                photo: banner.photo,
-                username: banner.title
-              });
+              // Ensure we have fresh user data
+              const currentUserId = await AsyncStorage.getItem('user_id');
+              const authToken = await AsyncStorage.getItem('auth_token'); // Add this if you use auth tokens
+              if (!currentUserId) {
+                console.warn('No current user ID found');
+                setBanner(null);
+                return;
+              }
+              let chatPartnerId = null;
+              const userIdRaw = banner.userId;
+              if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
+                chatPartnerId = userIdRaw;
+              }
+              if (chatPartnerId) {
+                // Refresh API client auth before navigation (if you use auth headers)
+                if (authToken && api?.defaults?.headers) {
+                  api.defaults.headers.common['Authorization'] = `Bearer ${authToken}`;
+                }
+                navigationRef.navigate('ChatRoom', {
+                  matchId: banner.matchId as number,
+                  userId: Number(chatPartnerId),
+                  photo: banner.photo ?? undefined,
+                  username: banner.title
+                });
+              }
+            } catch (error) {
+              console.error('Error handling foreground notification:', error);
             }
           }
           setBanner(null);
