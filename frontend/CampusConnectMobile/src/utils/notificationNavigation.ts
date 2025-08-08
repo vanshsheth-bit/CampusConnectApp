@@ -30,6 +30,9 @@ export function setNavigationRef(ref: any) {
  * @param event The notification event from Notifee
  */
 export function handleNotificationPress(event: any) {
+  // --- DEBUG LOGGING ---
+  console.log('[NOTIF] Handling notification press:', event);
+
   console.log('[NotificationNavigation] Handling notification press:', event);
   
   // Extract type and detail from the event object
@@ -44,6 +47,7 @@ export function handleNotificationPress(event: any) {
   try {
     // Extract data from the notification
     const data = detail.notification?.data || {};
+  console.log('[NOTIF] tapped payload:', data);
     console.log('[NotificationNavigation] Notification data:', data);
     
     // Extract relevant fields for navigation
@@ -76,19 +80,18 @@ export function handleNotificationPress(event: any) {
       // Robustly extract matchId and userId from all possible casings
       const resolvedMatchId = data.matchId || data.matchid || data.match_id;
       // Robustly determine chat partner's ID (never own ID)
-      const senderId = data.sender_id || data.senderId;
-      const userIdRaw = data.userId || data.userid || data.user_id;
+      const partnerId = data.user_id || data.partner_id || data.sender_id || data.senderId || data.id;
+  console.log('[NOTIF] extracted partnerId:', partnerId);
       const matchIdRaw = data.matchId || data.matchid || data.match_id;
       // Get current user ID asynchronously, then decide chat partner
       (async () => {
         const currentUserId = await getCurrentUserId();
+  console.log('[NOTIF] currentUserId (from auth):', currentUserId);
         console.log('[NotificationNavigation][DEBUG] Notification data:', data);
-        console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'userIdRaw:', userIdRaw, 'senderId:', senderId, 'currentUserId:', currentUserId);
+        console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'partnerId:', partnerId, 'currentUserId:', currentUserId);
         let chatPartnerId = null;
-        if (senderId && String(senderId) !== String(currentUserId)) {
-          chatPartnerId = senderId;
-        } else if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
-          chatPartnerId = userIdRaw;
+        if (partnerId && String(partnerId) !== String(currentUserId)) {
+          chatPartnerId = partnerId;
         }
         console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId:', chatPartnerId);
         if (matchIdRaw && chatPartnerId) {

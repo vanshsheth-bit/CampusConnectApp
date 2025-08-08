@@ -50,6 +50,15 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
 };
 
 const ChatRoomScreen: React.FC = () => {
+  // --- DEBUG LOGGING ---
+  useEffect(() => {
+    console.log('[ChatRoom] route.params:', route.params);
+    console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
+    AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
+    AsyncStorage.getItem('token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
+    // If you use auth context, log that too
+    // console.log('[ChatRoom] currentAuth:', auth?.user?.id, auth?.token?.slice?.(0,10) ?? 'no-token');
+  }, []);
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
   const { matchId, userId, username, photo } = route.params;
   // Debug: Track mount/unmount

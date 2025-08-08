@@ -24,7 +24,9 @@ class MessageHistoryView(APIView):
 
     def get(self, request, partner_id):
         user = request.user
-        print(f"[DEBUG][History] Request by user_id={user.id} for chat history with partner_id={partner_id}")
+        import logging
+        logger = logging.getLogger('chat')
+        logger.info("MessageHistory request - request.user_id=%s partner_id=%s", user.id if user.is_authenticated else 'ANON', partner_id)
 
         try:
             partner = CustomUser.objects.get(id=partner_id)
@@ -49,9 +51,9 @@ class MessageHistoryView(APIView):
         ).order_by('timestamp')
 
         message_count = messages.count()
-        print(f"[DEBUG][History] Found {message_count} messages between user_id={user.id} and partner_id={partner_id}")
+        logger.info("MessageHistory - queryset_count=%s", message_count)
         if message_count == 0:
-            print(f"[DEBUG][History] No messages found for this chat pair.")
+            logger.info("MessageHistory - No messages found for this chat pair.")
 
         serializer = MessageSerializer(messages, many=True, context={'request': request})
         # Debug log for every message

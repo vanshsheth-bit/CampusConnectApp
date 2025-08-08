@@ -13,6 +13,67 @@ from users.models import XPTransaction, CustomUser
 from .models import PaymentUnlock, Payment
 import requests
 
+class DodoPaymentsInitiateView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        xp_pack = request.data.get('xp_pack')  # e.g., {"xp": 100, "price": 49}
+        payment_method = request.data.get('payment_method')  # 'upi', 'card', 'wallet', etc.
+        upi_id = request.data.get('upi_id')
+        # Add more fields as needed for other methods
+        if not xp_pack or not payment_method:
+            return Response({'error': 'xp_pack and payment_method are required.'}, status=400)
+        try:
+            xp = int(xp_pack.get('xp'))
+            price = int(xp_pack.get('price'))
+        except Exception:
+            return Response({'error': 'Invalid xp_pack.'}, status=400)
+        payload = {
+            "payment_link": True,
+            "customer": {
+                "email": user.email or f'user{user.id}@example.com',
+                "name": user.get_full_name() or user.username,
+            },
+            "product_cart": [
+                {
+                    "product_id": "pdt_31lZsWIWZYrYaOPHI1Ub4",  # TODO: Map XP pack to product_id if needed
+                    "quantity": 1
+                }
+            ],
+            "billing": {
+                "city": "TestCity",
+                "country": "IN",
+                "state": "TestState",
+                "street": "123 Test Street",
+                "zipcode": "123456"
+            }
+        }
+        # Add payment method specific fields
+        if payment_method == 'upi':
+            if not upi_id:
+                return Response({'error': 'upi_id required for UPI payments.'}, status=400)
+            payload["upi_id"] = upi_id
+        # For cards/wallets, Dodo hosted checkout collects details, so no extra fields needed here
+        # (Optionally add method-specific logic)
+        headers = {
+            "Authorization": f"Bearer {settings.DODO_API_KEY}",
+            "Content-Type": "application/json",
+        }
+        try:
+            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
+            dodo_data = dodo_resp.json()
+        except Exception as e:
+            return Response({'error': f'Dodo API error: {str(e)}'}, status=500)
+        if dodo_resp.status_code not in (200, 201):
+            return Response({'error': dodo_data.get('message', 'Dodo API error')}, status=500)
+        # Return payment link or error
+        return Response({
+            'payment_link': dodo_data.get('payment_link_url') or dodo_data.get('payment_link'),
+            'dodo_response': dodo_data
+        }, status=200)
+
 
 class RazorpayOrderAPIView(APIView):
     authentication_classes = [TokenAuthentication]

@@ -1,0 +1,52 @@
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from django.views.decorators.csrf import csrf_exempt
+from django.utils.decorators import method_decorator
+from users.models import CustomUser, XPTransaction
+from .models import Payment
+import logging
+
+@method_decorator(csrf_exempt, name='dispatch')
+class DodoPaymentsWebhookView(APIView):
+    authentication_classes = []  # Webhooks are usually unauthenticated
+    permission_classes = []
+
+    def post(self, request):
+        data = request.data
+        # Log the webhook payload for debugging
+        logging.info(f"[DODO WEBHOOK] Received: {data}")
+        # Extract required fields
+        payment_status = data.get('status')
+        user_email = data.get('customer', {}).get('email')
+        xp_pack = data.get('product_cart', [{}])[0]  # Assumes one pack per order
+        amount_paid = data.get('amount')
+        # Only process successful payments
+        if payment_status == 'paid' and user_email:
+            try:
+                user = CustomUser.objects.get(email=user_email)
+                # Credit XP (map amount to XP, or use product_cart info)
+                xp_amount = 0
+                if xp_pack and 'product_id' in xp_pack:
+                    # TODO: Map product_id to XP pack (customize as needed)
+                    if xp_pack['product_id'] == 'pdt_31lZsWIWZYrYaOPHI1Ub4':
+                        xp_amount = 100  # Example mapping
+                if xp_amount > 0:
+                    user.xp += xp_amount
+                    user.save()
+                    XPTransaction.objects.create(user=user, xp_amount=xp_amount, reason='XP purchased via Dodo Payments')
+                    # Optionally log payment in Payment model
+                    Payment.objects.create(user=user, amount=amount_paid, currency='INR', status='paid', description='XP purchase via Dodo')
+                    # Send FCM push notification for XP credit
+                    if getattr(user, 'fcm_token', None):
+                        from matching.utils.notifications import send_fcm_push_notification
+                        send_fcm_push_notification(
+                            user.fcm_token,
+                            "XP Purchase Successful!",
+                            f"Your XP purchase was successful. {xp_amount} XP has been credited to your account.",
+                            data={"type": "xp_purchase", "xp_amount": xp_amount}
+                        )
+                    return Response({'message': f'XP credited: {xp_amount}'}, status=200)
+            except CustomUser.DoesNotExist:
+                return Response({'error': 'User not found'}, status=404)
+        return Response({'message': 'No action taken'}, status=200)

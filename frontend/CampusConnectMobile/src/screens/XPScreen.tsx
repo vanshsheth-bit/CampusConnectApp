@@ -10,6 +10,8 @@ import {
   Alert,
   ActivityIndicator,
   Share,
+  TextInput,
+  Linking,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -62,6 +64,18 @@ function formatLocalTime(transaction: any): string {
   return transaction.time || '';
 }
 
+const XP_PACKS = [
+  { xp: 100, price: 49 },
+  { xp: 500, price: 199 },
+  { xp: 1000, price: 349 },
+];
+
+const PAYMENT_METHODS = [
+  { key: 'upi', label: 'UPI', requiresInput: true, inputLabel: 'Enter UPI ID' },
+  { key: 'card', label: 'Credit/Debit Card', requiresInput: false },
+  { key: 'wallet', label: 'Wallet', requiresInput: false },
+];
+
 const XPScreen = () => {
   // Track how many ads can still be watched today
   const [remainingAdsToday, setRemainingAdsToday] = useState<number>(3);
@@ -75,6 +89,11 @@ const XPScreen = () => {
   const [spendActions, setSpendActions] = useState<any[]>([]);
   const [transactionHistory, setTransactionHistory] = useState<any[]>([]);
   const [actionLoading, setActionLoading] = useState<{[key:string]: boolean}>({});
+const [showBuyXPModal, setShowBuyXPModal] = useState(false);
+const [selectedPack, setSelectedPack] = useState<any>(null);
+const [selectedMethod, setSelectedMethod] = useState<any>(PAYMENT_METHODS[0]);
+const [methodInput, setMethodInput] = useState('');
+const [buyLoading, setBuyLoading] = useState(false);
   const [referralCode, setReferralCode] = useState<string | null>(null);
   const [referralEarnXP, setReferralEarnXP] = useState<number | null>(null);
   const [referralFriendXP, setReferralFriendXP] = useState<number | null>(null);
@@ -169,8 +188,8 @@ const XPScreen = () => {
         },
         {
           id: 4,
-          title: 'Buy XP with UPI',
-          description: 'Purchase XP points using UPI payment',
+          title: 'Buy XP',
+          description: 'Purchase XP points using payment',
           xpAmount: 0, // Will be determined by payment amount
           icon: '💳',
           available: true,
@@ -340,9 +359,9 @@ const handleEarnAction = async (action: any) => {
       return;
     }
     
-    // Special case for buy XP with UPI: payment functionality removed
+    // Special case for buy XP: open payment modal
     if (action.backendAction === 'buy_xp_upi') {
-      Alert.alert('Payment Unavailable', 'Payment functionality is currently unavailable.');
+      setShowBuyXPModal(true);
       return;
     }
     
@@ -553,9 +572,123 @@ const handleEarnAction = async (action: any) => {
     </View>
   );
 
+
   return (
     <SafeAreaView style={themedStyles.container}>
-      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor={theme === 'dark' ? '#18181b' : '#f8f9ff'} />
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
+
+      {/* XP Pack Purchase Section */}
+      <View style={{ margin: 16, padding: 16, backgroundColor: '#fff', borderRadius: 16, elevation: 2 }}>
+        <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 8, color: '#4f46e5' }}>Buy XP Packs</Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 8 }}>
+          {XP_PACKS.map((pack) => (
+            <TouchableOpacity
+              key={pack.xp}
+              style={{ alignItems: 'center', flex: 1, marginHorizontal: 4, padding: 12, borderRadius: 12, backgroundColor: '#f3f4f6', borderWidth: selectedPack?.xp === pack.xp ? 2 : 0, borderColor: '#6366f1' }}
+              onPress={() => setSelectedPack(pack)}
+            >
+              <Text style={{ fontSize: 18, fontWeight: '700', color: '#18181b' }}>{pack.xp} XP</Text>
+              <Text style={{ fontSize: 16, color: '#6366f1', marginTop: 4 }}>₹{pack.price}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TouchableOpacity
+          style={{ marginTop: 12, backgroundColor: selectedPack ? '#6366f1' : '#d1d5db', borderRadius: 8, padding: 12, alignItems: 'center' }}
+          disabled={!selectedPack}
+          onPress={() => setShowBuyXPModal(true)}
+        >
+          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Buy Selected XP Pack</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Buy XP Modal */}
+      {showBuyXPModal && (
+        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000a', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
+          <View style={{ backgroundColor: '#fff', padding: 24, borderRadius: 18, width: '85%' }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 10 }}>Select Payment Method</Text>
+            {PAYMENT_METHODS.map((method) => (
+              <TouchableOpacity
+                key={method.key}
+                style={{ flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8, backgroundColor: selectedMethod.key === method.key ? '#6366f1' : '#f3f4f6', marginBottom: 8 }}
+                onPress={() => { setSelectedMethod(method); setMethodInput(''); }}
+              >
+                <Text style={{ color: selectedMethod.key === method.key ? '#fff' : '#18181b', fontWeight: '600', fontSize: 16 }}>{method.label}</Text>
+              </TouchableOpacity>
+            ))}
+            {selectedMethod.requiresInput && (
+              <View style={{ marginTop: 12 }}>
+                <Text style={{ fontSize: 15, marginBottom: 4 }}>{selectedMethod.inputLabel}</Text>
+                <TextInput
+                  value={methodInput}
+                  onChangeText={setMethodInput}
+                  placeholder="e.g. testsuccess@gocash"
+                  style={{ borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, padding: 8, fontSize: 16 }}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 20 }}>
+              <TouchableOpacity onPress={() => { setShowBuyXPModal(false); setSelectedMethod(PAYMENT_METHODS[0]); setMethodInput(''); }} style={{ padding: 10, borderRadius: 8, backgroundColor: '#f3f4f6', flex: 1, marginRight: 8 }}>
+                <Text style={{ color: '#18181b', fontWeight: '600', textAlign: 'center' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={{ padding: 10, borderRadius: 8, backgroundColor: '#6366f1', flex: 1, marginLeft: 8, alignItems: 'center' }}
+                disabled={buyLoading || (selectedMethod.requiresInput && !methodInput)}
+                onPress={async () => {
+                  setBuyLoading(true);
+                  try {
+                    const payload: any = {
+                      xp_pack: selectedPack,
+                      payment_method: selectedMethod.key,
+                    };
+                    if (selectedMethod.requiresInput) payload.upi_id = methodInput;
+                    const res = await api.post('/payments/dodo/initiate/', payload);
+                    setShowBuyXPModal(false);
+                    setSelectedMethod(PAYMENT_METHODS[0]);
+                    setMethodInput('');
+                    setSelectedPack(null);
+                    if (res.data.payment_link) {
+  // Open payment link in browser
+  Linking.openURL(res.data.payment_link);
+  // Start polling for payment status
+  let pollCount = 0;
+  const maxPolls = 24; // 2 minutes
+  const pollInterval = 5000;
+  const pollPaymentStatus = async () => {
+    try {
+      // You should implement a backend endpoint to check payment status by user or transaction
+      const statusRes = await api.get('/payments/status/'); // You may need to pass more info
+      if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
+        Alert.alert('Payment Success', 'XP credited to your account!');
+        fetchXPData();
+        return;
+      }
+    } catch (e) {}
+    pollCount++;
+    if (pollCount < maxPolls) {
+      setTimeout(pollPaymentStatus, pollInterval);
+    } else {
+      Alert.alert('Payment Timeout', 'We could not confirm your payment automatically. If you completed payment, your XP will be credited soon.');
+    }
+  };
+  setTimeout(pollPaymentStatus, pollInterval);
+} else {
+  Alert.alert('Error', 'Failed to get payment link.');
+}
+                  } catch (err: any) {
+                    Alert.alert('Error', err?.response?.data?.error || 'Payment initiation failed.');
+                  } finally {
+                    setBuyLoading(false);
+                  }
+                }}
+              >
+                {buyLoading ? <ActivityIndicator color="#fff" /> : <Text style={{ color: '#fff', fontWeight: '700' }}>Proceed to Pay</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      )}
       <View style={[themedStyles.header, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}> 
         <Text style={themedStyles.headerTitle}>XP & Rewards</Text>
         <TouchableOpacity onPress={handleRefresh} disabled={refreshing} style={{ padding: 4 }}>
