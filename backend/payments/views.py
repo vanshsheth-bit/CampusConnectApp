@@ -18,18 +18,23 @@ class DodoPaymentsInitiateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        import logging
+        logger = logging.getLogger("payments")
         user = request.user
         xp_pack_id = request.data.get('xp_pack_id')
         payment_method = request.data.get('payment_method')  # 'upi', 'card', 'wallet', etc.
         upi_id = request.data.get('upi_id')
+        logger.info(f"[DodoPaymentsInitiate] User={user.id} ({user.username}), xp_pack_id={xp_pack_id}, payment_method={payment_method}, upi_id={upi_id}")
         # Add more fields as needed for other methods
         if not xp_pack_id or not payment_method:
+            logger.error(f"[DodoPaymentsInitiate] Missing xp_pack_id or payment_method: xp_pack_id={xp_pack_id}, payment_method={payment_method}")
             return Response({'error': 'xp_pack_id and payment_method are required.'}, status=400)
         # Fetch XP pack from DB
         from xp.models import XPPack
         try:
             pack = XPPack.objects.get(pk=xp_pack_id, is_active=True)
         except XPPack.DoesNotExist:
+            logger.error(f"[DodoPaymentsInitiate] Invalid or inactive XP pack: {xp_pack_id}")
             return Response({'error': 'Invalid or inactive XP pack.'}, status=400)
         xp = pack.xp_amount
         price = float(pack.price)
@@ -69,12 +74,16 @@ class DodoPaymentsInitiateView(APIView):
             "Content-Type": "application/json",
         }
         try:
+            logger.info(f"[DodoPaymentsInitiate] Sending payload to Dodo: {payload}")
             dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
             dodo_data = dodo_resp.json()
         except Exception as e:
+            logger.exception(f"[DodoPaymentsInitiate] Exception during Dodo API call: {str(e)}")
             return Response({'error': f'Dodo API error: {str(e)}'}, status=500)
         if dodo_resp.status_code not in (200, 201):
+            logger.error(f"[DodoPaymentsInitiate] Dodo API error: status={dodo_resp.status_code}, response={dodo_data}")
             return Response({'error': dodo_data.get('message', 'Dodo API error')}, status=500)
+        logger.info(f"[DodoPaymentsInitiate] Payment link generated: {dodo_data.get('payment_link_url') or dodo_data.get('payment_link')}")
         # Return payment link or error
         return Response({
             'payment_link': dodo_data.get('payment_link_url') or dodo_data.get('payment_link'),
