@@ -1,5 +1,5 @@
 from django.urls import path
-from .views import RazorpayOrderAPIView, PaymentSuccessView, BuyXPView, PaymentHistoryView
+from .views import RazorpayOrderAPIView, PaymentSuccessView, BuyXPView, PaymentHistoryView, DodoPaymentsInitiateView
 from .views_payment_status import PaymentStatusView
 from .webhook import DodoPaymentsWebhookView
 
