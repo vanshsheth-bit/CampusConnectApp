@@ -865,7 +865,7 @@ class RevealWhoLikedYouView(APIView):
             
             # Notify unlock
             from matching.utils.notifications import notify_unlock
-            notify_unlock(user, who_liked.liker)
+            notify_unlock(who_liked.liker, user)
             
             return Response({
                 'message': f'Revealed! {xp_cost} XP deducted.',
@@ -911,7 +911,7 @@ class RevealWhoLikedYouView(APIView):
             
             # Notify unlock
             from matching.utils.notifications import notify_unlock
-            notify_unlock(user, who_liked.liker)
+            notify_unlock(who_liked.liker, user)
             
             return Response({
                 'message': 'Payment successful! Identity revealed.',
@@ -1004,31 +1004,11 @@ class RevealAllWhoLikedYouView(APIView):
                             u.save()
                 except Match.DoesNotExist:
                     pass
-                
-                # Check if there's a match and update revealed_users for both users
-                user_ids = sorted([user.id, like.liker.id])
-                try:
-                    match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
-                    if not match.is_unlocked:
-                        match.is_unlocked = True
-                        match.save()
-                    
-                    # Update revealed_users XP data for both users
-                    for u, other in [(user, like.liker), (like.liker, user)]:
-                        xp_data = u.get_xp_data() if hasattr(u, 'get_xp_data') else {}
-                        revealed_users = xp_data.get('revealed_users', [])
-                        if other.id not in revealed_users:
-                            revealed_users.append(other.id)
-                            xp_data['revealed_users'] = revealed_users
-                            u.set_xp_data(xp_data)
-                            u.save()
-                except Match.DoesNotExist:
-                    pass
             
             # Notify unlock
             from matching.utils.notifications import notify_unlock
             for like in hidden_likes:
-                notify_unlock(user, like.liker)
+                notify_unlock(like.liker, user)
             
             return Response({
                 'message': f'Revealed {hidden_likes.count()} likes! {total_xp_cost} XP deducted.',
@@ -1058,7 +1038,7 @@ class RevealAllWhoLikedYouView(APIView):
             # Notify unlock
             from matching.utils.notifications import notify_unlock
             for like in hidden_likes:
-                notify_unlock(user, like.liker)
+                notify_unlock(like.liker, user)
             
             return Response({
                 'message': f'Payment successful! Revealed {hidden_likes.count()} likes.',
@@ -1190,7 +1170,7 @@ class HalfRevealHintView(APIView):
         who_liked.save()
         # Send half reveal notification (push) to target_user
         from matching.utils.notifications import notify_half_reveal
-        notify_half_reveal(target_user, user)
+        notify_half_reveal(who_liked.liker, user)
         return Response({
             'initial': target_user.username[0].upper() if target_user.username else '?',
             'blurred_profile_photo': blurred_url,
