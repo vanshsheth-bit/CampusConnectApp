@@ -65,16 +65,6 @@ function formatLocalTime(transaction: any): string {
   return transaction.time || '';
 }
 
-// XP packs are now fetched dynamically from backend
-const [xpPacks, setXpPacks] = useState<{id:number; xp_amount:number; price:number; display_order:number;}[]>([]);
-
-useEffect(() => {
-  api.get('/xp/packs/')
-    .then(res => {
-      setXpPacks(res.data.xp_packs || []);
-    })
-    .catch(() => setXpPacks([]));
-}, []);
 
 const PAYMENT_METHODS = [
   { key: 'upi', label: 'UPI', requiresInput: true, inputLabel: 'Enter UPI ID' },
@@ -83,6 +73,17 @@ const PAYMENT_METHODS = [
 ];
 
 const XPScreen = () => {
+  // XP packs are now fetched dynamically from backend
+  const [xpPacks, setXpPacks] = useState<{id:number; xp_amount:number; price:number; display_order:number;}[]>([]);
+
+  useEffect(() => {
+    api.get('/xp/packs/')
+      .then(res => {
+        setXpPacks(res.data.xp_packs || []);
+      })
+      .catch(() => setXpPacks([]));
+  }, []);
+
   // Track how many ads can still be watched today
   const [remainingAdsToday, setRemainingAdsToday] = useState<number>(3);
   const [refreshing, setRefreshing] = useState(false);
