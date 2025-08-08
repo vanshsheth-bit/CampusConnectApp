@@ -85,7 +85,7 @@ export default function LoginScreen() {
     console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
     
     // Clear any existing token for fresh login
-    await AsyncStorage.removeItem("token");
+    await AsyncStorage.removeItem("@auth_token");
     await AsyncStorage.removeItem("user_id");
 
     const response = await api.post("/users/login/", {
@@ -97,7 +97,7 @@ export default function LoginScreen() {
 
     const { token, username, intent, warnings, user_id } = response.data;
 
-    await AsyncStorage.setItem("token", token);
+    await AsyncStorage.setItem("@auth_token", token);
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
     }

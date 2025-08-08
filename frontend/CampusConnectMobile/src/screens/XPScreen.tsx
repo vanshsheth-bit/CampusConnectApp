@@ -17,7 +17,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import api from '../utils/api';
+import api, { paymentAPI } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { RewardedAd, RewardedAdEventType, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
@@ -626,12 +626,14 @@ const handleEarnAction = async (action: any) => {
                 onPress={async () => {
                   setBuyLoading(true);
                   try {
-                    const payload: any = {
+                    const payload = {
                       xp_pack_id: selectedPack.id,
                       payment_method: selectedMethod.key,
+                      ...(selectedMethod.requiresInput && { upi_id: methodInput })
                     };
-                    if (selectedMethod.requiresInput) payload.upi_id = methodInput;
-                    const res = await api.post('/payments/dodo/initiate/', payload);
+                    
+                    // Use the dedicated payment API function
+                    const res = await paymentAPI.initiateDodoPayment(payload);
                     setShowBuyXPModal(false);
                     setSelectedMethod(PAYMENT_METHODS[0]);
                     setMethodInput('');
@@ -645,14 +647,16 @@ const handleEarnAction = async (action: any) => {
   const pollInterval = 5000;
   const pollPaymentStatus = async () => {
     try {
-      // You should implement a backend endpoint to check payment status by user or transaction
-      const statusRes = await api.get('/payments/status/'); // You may need to pass more info
+      // Use the dedicated payment API function to check status
+      const statusRes = await paymentAPI.getPaymentStatus();
       if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
         Alert.alert('Payment Success', 'XP credited to your account!');
         fetchXPData();
         return;
       }
-    } catch (e) {}
+    } catch (e) {
+      console.error('Error polling payment status:', e);
+    }
     pollCount++;
     if (pollCount < maxPolls) {
       setTimeout(pollPaymentStatus, pollInterval);
@@ -665,7 +669,48 @@ const handleEarnAction = async (action: any) => {
   Alert.alert('Error', 'Failed to get payment link.');
 }
                   } catch (err: any) {
-                    Alert.alert('Error', err?.response?.data?.error || 'Payment initiation failed.');
+                    // Enhanced error logging with detailed information
+                    console.error('Payment initiation error:', {
+                      status: err?.response?.status,
+                      data: err?.response?.data,
+                      message: err?.message,
+                      url: err?.config?.url,
+                      fullUrl: err?.config?.baseURL ? 
+                        `${err.config.baseURL}/${err.config.url}`.replace(/\/\//g, '/') : 
+                        err?.config?.url,
+                      headers: err?.config?.headers,
+                      hasToken: err?.config?.headers?.Authorization ? 'Yes' : 'No'
+                    });
+                    
+                    // Provide more specific error messages based on HTTP status
+                      let errorTitle = 'Payment Failed';
+                      let errorMessage = 'Payment initiation failed.';
+                      
+                      if (err?.response) {
+                        const status = err.response.status;
+                        
+                        if (status === 401 || status === 403) {
+                          errorTitle = 'Authentication Error';
+                          errorMessage = 'Authentication failed. Please log out and log in again.';
+                        } else if (status === 404) {
+                          errorTitle = 'Service Unavailable';
+                          errorMessage = 'Payment service is currently unavailable. Please try again later.';
+                        } else if (err.response.data?.error) {
+                          // Use backend error message if available
+                          errorTitle = 'Payment Error';
+                          errorMessage = `${err.response.data.error} (Status: ${status})`;
+                        } else {
+                          errorTitle = 'Payment Error';
+                          errorMessage = `${errorMessage} (Status: ${status})`;
+                        }
+                      } else if (!err.response && err.message) {
+                        // Network error
+                        errorTitle = 'Connection Error';
+                        errorMessage = `Network error: ${err.message}`;
+                      }
+                      
+                      // Show a single alert with the appropriate title and message
+                      Alert.alert(errorTitle, errorMessage);
                   } finally {
                     setBuyLoading(false);
                   }

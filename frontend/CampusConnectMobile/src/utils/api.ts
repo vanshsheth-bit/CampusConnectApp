@@ -22,21 +22,39 @@ const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   // Debug: Print outgoing request
-  const token = await AsyncStorage.getItem("token");
-  console.log("[API] Outgoing request:", {
-    url: config.url,
-    method: config.method,
-    hasToken: !!token,
-    headers: config.headers
-  });
-
+  const token = await AsyncStorage.getItem("@auth_token");
+  
   // Ensure proper URL construction
-  if (config.url && !config.url.startsWith('/')) {
-    config.url = '/' + config.url;
+  if (config.url) {
+    // Remove leading slash if present to avoid double slashes
+    if (config.url.startsWith('/')) {
+      config.url = config.url.substring(1);
+    }
+    
+    // Construct the full URL for logging
+    const fullUrl = `${BASE_URL}/${config.url}`;
+    console.log("🚀 API Request:", {
+      url: config.url,
+      fullUrl: fullUrl,
+      method: config.method,
+      hasToken: !!token,
+      headers: config.headers,
+      data: config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : null
+    });
   }
 
   if (token) {
     config.headers.Authorization = `Token ${token}`;
+  } else {
+    // Log a warning if no token is found for authenticated endpoints
+    const isAuthEndpoint = config.url?.includes('payments') || 
+                          config.url?.includes('profile') || 
+                          config.url?.includes('user');
+    if (isAuthEndpoint) {
+      console.warn("⚠️ No authentication token found for authenticated endpoint:", config.url);
+    } else {
+      console.warn("[API] No authentication token found for request:", config.url);
+    }
   }
 
   // Only set Content-Type for POST requests if not uploading FormData
@@ -53,21 +71,44 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
+    // Construct the full URL for logging
+    const fullUrl = response.config.baseURL ? 
+      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
+      response.config.url;
+      
     console.log("✅ API Response Success:", {
       status: response.status,
       url: response.config.url,
+      fullUrl: fullUrl,
       data: response.data
     });
     return response;
   },
   (error) => {
+    // Construct the full URL for logging
+    const fullUrl = error.config?.baseURL ? 
+      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
+      error.config?.url;
+      
+    // Enhanced error logging with more details
     console.error("❌ API Response Error:", {
       message: error.message,
       status: error.response?.status,
       url: error.config?.url,
+      fullUrl: fullUrl,
       data: error.response?.data,
-      fullError: error
+      headers: error.config?.headers,
+      method: error.config?.method,
+      // For payment endpoints, log additional details
+      isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
+      requestData: error.config?.data ? JSON.parse(error.config.data) : null
     });
+    
+    // Log stack trace for network errors
+    if (!error.response) {
+      console.error("Network error details:", error);
+    }
+    
     return Promise.reject(error);
   }
 );
@@ -76,15 +117,25 @@ api.interceptors.response.use(
 export const paymentAPI = {
   // Razorpay
   createRazorpayOrder: (amount: number) =>
-    api.post("/payments/razorpay/order/", { amount }),
+    api.post("payments/razorpay/order/", { amount }),
 
   // Payment callbacks
   confirmPayment: (target_user_id: number) =>
-    api.post("/payments/confirm-payment/", { target_user_id }),
+    api.post("payments/confirm-payment/", { target_user_id }),
 
   // Buy XP
   buyXP: (amount: number) =>
-    api.post("/payments/buy-xp/", { amount }),
+    api.post("payments/buy-xp/", { amount }),
+    
+  // Dodo Payments
+  initiateDodoPayment: (payload: {
+    xp_pack_id: number;
+    payment_method: string;
+    upi_id?: string;
+  }) => api.post("payments/dodo/initiate/", payload),
+  
+  // Payment status
+  getPaymentStatus: () => api.get("payments/status/"),
 };
 
 // Response interceptor to handle 401/403 errors globally
@@ -93,7 +144,7 @@ api.interceptors.response.use(
   async error => {
     if (error.response && (error.response.status === 401 || error.response.status === 403)) {
       // Remove token and redirect to login
-      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('@auth_token');
       await AsyncStorage.removeItem('user_id');
       // Optional: Add any other user info keys you store
       // Redirect to login screen (React Navigation)

@@ -55,7 +55,7 @@ const ChatRoomScreen: React.FC = () => {
     console.log('[ChatRoom] route.params:', route.params);
     console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
     AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
-    AsyncStorage.getItem('token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
+    AsyncStorage.getItem('@auth_token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
     // If you use auth context, log that too
     // console.log('[ChatRoom] currentAuth:', auth?.user?.id, auth?.token?.slice?.(0,10) ?? 'no-token');
   }, []);
@@ -174,7 +174,7 @@ const hasScrolledToEndInitially = useRef(false);
     let interval: NodeJS.Timeout;
     const fetchOnlineStatus = async () => {
       try {
-        const token = await AsyncStorage.getItem('token');
+        const token = await AsyncStorage.getItem('@auth_token');
         const res = await api.get(`/notifications/online-status/${userId}/`, {
           headers: { Authorization: `Token ${token}` }
         });
@@ -211,7 +211,7 @@ const hasScrolledToEndInitially = useRef(false);
     if (!matchId || !currentUserId) return;
 
     const connectWebSocket = async () => {
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem('@auth_token');
       if (!token) {
         console.log('[WebSocket] No token available');
         setConnectionStatus('disconnected');

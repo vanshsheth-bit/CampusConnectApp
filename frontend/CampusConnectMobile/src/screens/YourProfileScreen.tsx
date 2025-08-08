@@ -114,7 +114,7 @@ export default function YourProfileScreen() {
   // Fetch profile and choices
   useEffect(() => {
     const init = async () => {
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem('@auth_token');
       if (token) {
         await fetchChoices();
         await fetchProfile();

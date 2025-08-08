@@ -12,7 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  */
 export async function removeFcmTokenFromBackend(): Promise<boolean> {
   try {
-    const token = await AsyncStorage.getItem('token');
+    const token = await AsyncStorage.getItem('@auth_token');
     if (!token) throw new Error('No auth token');
     await api.delete('/users/fcm-token/', {
       headers: { Authorization: `Token ${token}` }
@@ -26,7 +26,7 @@ export async function removeFcmTokenFromBackend(): Promise<boolean> {
 
 export async function saveFcmTokenToBackend(fcmToken: string): Promise<boolean> {
   try {
-    const token = await AsyncStorage.getItem('token');
+    const token = await AsyncStorage.getItem('@auth_token');
     if (!token) throw new Error('No auth token');
     await api.post('/users/fcm-token/', { fcm_token: fcmToken }, {
       headers: { Authorization: `Token ${token}` }

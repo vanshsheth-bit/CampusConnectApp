@@ -152,7 +152,7 @@ const unreadUsers = unreadUserIds.size;
     // WebSocket for real-time notifications
     let ws: WebSocket | null = null;
     (async () => {
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem('@auth_token');
       if (token) {
         const wsUrl = `${process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com'}/ws/notifications/?token=${token}`;
         ws = new WebSocket(wsUrl);

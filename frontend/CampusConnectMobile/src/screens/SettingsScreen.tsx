@@ -51,7 +51,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     (async () => {
       // Fetch user gender for default filter
       try {
-        const token = await AsyncStorage.getItem('token');
+        const token = await AsyncStorage.getItem('@auth_token');
         if (token) {
           const res = await api.get('/users/profile/');
           if (res.data && res.data.gender) {
@@ -91,7 +91,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       // Safe fallback: proceed even if FCM removal fails
       console.warn('[Logout] FCM token removal failed:', err);
     }
-    await AsyncStorage.removeItem('token');
+    await AsyncStorage.removeItem('@auth_token');
     await AsyncStorage.removeItem('user_id');
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
   };
@@ -103,7 +103,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     try {
       await removeFcmTokenFromBackend();
       await api.delete('/users/delete-account/');
-      await AsyncStorage.removeItem('token');
+      await AsyncStorage.removeItem('@auth_token');
       await AsyncStorage.removeItem('user_id');
       Alert.alert('Account Deleted', 'Your account has been deleted.');
       navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
