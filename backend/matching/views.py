@@ -581,8 +581,8 @@ class UnlockHintView(APIView):
         except WhoLikedYou.DoesNotExist:
             pass
         # Notify unlock
-        from matching.utils.notifications import notify_unlock
-        notify_unlock(user, target_user)
+        from matching.utils.notifications import notify_hint_reveal
+        notify_hint_reveal(target_user, user)  # liker gets notification that user revealed their like
         return Response({
             'message': f'Unlocked hint for {target_user.username}. {xp_cost} XP deducted.',
             'remaining_xp': user.xp,
