@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import {
   View,
   Text,
@@ -64,11 +65,16 @@ function formatLocalTime(transaction: any): string {
   return transaction.time || '';
 }
 
-const XP_PACKS = [
-  { xp: 100, price: 49 },
-  { xp: 500, price: 199 },
-  { xp: 1000, price: 349 },
-];
+// XP packs are now fetched dynamically from backend
+const [xpPacks, setXpPacks] = useState<{id:number; xp_amount:number; price:number; display_order:number;}[]>([]);
+
+useEffect(() => {
+  api.get('/xp/packs/')
+    .then(res => {
+      setXpPacks(res.data.xp_packs || []);
+    })
+    .catch(() => setXpPacks([]));
+}, []);
 
 const PAYMENT_METHODS = [
   { key: 'upi', label: 'UPI', requiresInput: true, inputLabel: 'Enter UPI ID' },
@@ -100,10 +106,15 @@ const [buyLoading, setBuyLoading] = useState(false);
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
-  // Fetch XP status and history on mount
+  // Fetch XP status and history on mount and on XP refresh event
   useEffect(() => {
     fetchXPData();
     fetchReferralCode();
+    const sub = DeviceEventEmitter.addListener('refreshXPData', () => {
+      console.log('[XPScreen] refreshXPData event received, refreshing XP');
+      fetchXPData();
+    });
+    return () => sub.remove();
   }, []);
 
   const handleRefresh = async () => {
@@ -185,6 +196,15 @@ const [buyLoading, setBuyLoading] = useState(false);
           icon: '👥',
           available: true,
           backendAction: 'refer',
+        },
+        {
+          id: 4,
+          title: 'Buy XP',
+          description: 'Purchase XP packs instantly with UPI, card, or wallet',
+          xpAmount: 0,
+          icon: '💎',
+          available: true,
+          backendAction: 'buy_xp_upi',
         },
         {
           id: 4,
@@ -577,29 +597,6 @@ const handleEarnAction = async (action: any) => {
     <SafeAreaView style={themedStyles.container}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} />
 
-      {/* XP Pack Purchase Section */}
-      <View style={{ margin: 16, padding: 16, backgroundColor: '#fff', borderRadius: 16, elevation: 2 }}>
-        <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 8, color: '#4f46e5' }}>Buy XP Packs</Text>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 8 }}>
-          {XP_PACKS.map((pack) => (
-            <TouchableOpacity
-              key={pack.xp}
-              style={{ alignItems: 'center', flex: 1, marginHorizontal: 4, padding: 12, borderRadius: 12, backgroundColor: '#f3f4f6', borderWidth: selectedPack?.xp === pack.xp ? 2 : 0, borderColor: '#6366f1' }}
-              onPress={() => setSelectedPack(pack)}
-            >
-              <Text style={{ fontSize: 18, fontWeight: '700', color: '#18181b' }}>{pack.xp} XP</Text>
-              <Text style={{ fontSize: 16, color: '#6366f1', marginTop: 4 }}>₹{pack.price}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <TouchableOpacity
-          style={{ marginTop: 12, backgroundColor: selectedPack ? '#6366f1' : '#d1d5db', borderRadius: 8, padding: 12, alignItems: 'center' }}
-          disabled={!selectedPack}
-          onPress={() => setShowBuyXPModal(true)}
-        >
-          <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Buy Selected XP Pack</Text>
-        </TouchableOpacity>
-      </View>
 
       {/* Buy XP Modal */}
       {showBuyXPModal && (
@@ -639,7 +636,7 @@ const handleEarnAction = async (action: any) => {
                   setBuyLoading(true);
                   try {
                     const payload: any = {
-                      xp_pack: selectedPack,
+                      xp_pack_id: selectedPack.id,
                       payment_method: selectedMethod.key,
                     };
                     if (selectedMethod.requiresInput) payload.upi_id = methodInput;

@@ -31,6 +31,11 @@ export default function App() {
     console.log('[src/App][DEBUG] Setting up notification listeners in src/App.tsx');
     const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
       console.log('[src/App][FCM][FG][DEBUG] --- Foreground message handler triggered in src/App.tsx ---', remoteMessage);
+      // XP purchase notification: trigger XP/XP history refresh
+      if (remoteMessage?.data?.type === 'xp_purchase') {
+        console.log('[src/App][FCM][DEBUG] XP purchase notification received, emitting refreshXPData');
+        DeviceEventEmitter.emit('refreshXPData');
+      }
       // The callback in setupNotificationListeners is redundant since the function already handles
       // emitting showInAppBanner events. This callback is kept for additional logging only.
       console.log('[src/App][FCM][FG][DEBUG] Callback in src/App.tsx executed, but not emitting showInAppBanner here');

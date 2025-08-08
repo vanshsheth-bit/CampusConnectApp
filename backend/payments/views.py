@@ -19,17 +19,20 @@ class DodoPaymentsInitiateView(APIView):
 
     def post(self, request):
         user = request.user
-        xp_pack = request.data.get('xp_pack')  # e.g., {"xp": 100, "price": 49}
+        xp_pack_id = request.data.get('xp_pack_id')
         payment_method = request.data.get('payment_method')  # 'upi', 'card', 'wallet', etc.
         upi_id = request.data.get('upi_id')
         # Add more fields as needed for other methods
-        if not xp_pack or not payment_method:
-            return Response({'error': 'xp_pack and payment_method are required.'}, status=400)
+        if not xp_pack_id or not payment_method:
+            return Response({'error': 'xp_pack_id and payment_method are required.'}, status=400)
+        # Fetch XP pack from DB
+        from xp.models import XPPack
         try:
-            xp = int(xp_pack.get('xp'))
-            price = int(xp_pack.get('price'))
-        except Exception:
-            return Response({'error': 'Invalid xp_pack.'}, status=400)
+            pack = XPPack.objects.get(pk=xp_pack_id, is_active=True)
+        except XPPack.DoesNotExist:
+            return Response({'error': 'Invalid or inactive XP pack.'}, status=400)
+        xp = pack.xp_amount
+        price = float(pack.price)
         payload = {
             "payment_link": True,
             "customer": {
@@ -39,7 +42,11 @@ class DodoPaymentsInitiateView(APIView):
             "product_cart": [
                 {
                     "product_id": "pdt_31lZsWIWZYrYaOPHI1Ub4",  # TODO: Map XP pack to product_id if needed
-                    "quantity": 1
+                    "quantity": 1,
+                    "custom_fields": {
+                        "xp_amount": xp,
+                        "price": price
+                    }
                 }
             ],
             "billing": {

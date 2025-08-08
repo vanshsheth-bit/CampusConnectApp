@@ -26,11 +26,15 @@ class DodoPaymentsWebhookView(APIView):
             try:
                 user = CustomUser.objects.get(email=user_email)
                 # Credit XP (map amount to XP, or use product_cart info)
+                # Map all valid product_ids to XP values
                 xp_amount = 0
+                PRODUCT_ID_TO_XP = {
+                    'pdt_31lZsWIWZYrYaOPHI1Ub4': 100,   # 100 XP pack
+                    'pdt_31lZsWIWZYrYaOPHI1Ub5': 500,   # 500 XP pack (example)
+                    'pdt_31lZsWIWZYrYaOPHI1Ub6': 1000,  # 1000 XP pack (example)
+                }
                 if xp_pack and 'product_id' in xp_pack:
-                    # TODO: Map product_id to XP pack (customize as needed)
-                    if xp_pack['product_id'] == 'pdt_31lZsWIWZYrYaOPHI1Ub4':
-                        xp_amount = 100  # Example mapping
+                    xp_amount = PRODUCT_ID_TO_XP.get(xp_pack['product_id'], 0)
                 if xp_amount > 0:
                     user.xp += xp_amount
                     user.save()

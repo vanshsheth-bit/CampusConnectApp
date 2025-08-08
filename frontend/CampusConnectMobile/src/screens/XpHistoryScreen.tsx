@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { DeviceEventEmitter } from 'react-native';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../utils/api';
@@ -15,6 +16,28 @@ const XpHistoryScreen: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
+    // Listen for XP refresh event
+    const sub = DeviceEventEmitter.addListener('refreshXPData', async () => {
+      console.log('[XpHistoryScreen] refreshXPData event received, clearing cache and reloading');
+      await AsyncStorage.removeItem(XP_HISTORY_CACHE_KEY);
+      setLoading(true);
+      setSkeleton(true);
+      // Fetch fresh data
+      api.get('/users/xp/history/').then(res => {
+        if (isMounted) {
+          setXpHistory(res.data || []);
+          setLoading(false);
+          AsyncStorage.setItem(XP_HISTORY_CACHE_KEY, JSON.stringify(res.data || []));
+          setSkeleton(false);
+        }
+      }).catch(() => {
+        if (isMounted) {
+          setXpHistory([]);
+          setLoading(false);
+          setSkeleton(false);
+        }
+      });
+    });
     // 1. Try to load cached XP history instantly
     AsyncStorage.getItem(XP_HISTORY_CACHE_KEY).then(cached => {
       if (cached && isMounted) {

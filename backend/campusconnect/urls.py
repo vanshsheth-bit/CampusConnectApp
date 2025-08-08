@@ -81,6 +81,7 @@ urlpatterns = [
     path('api/notifications/', include('notifications.urls')),
     path('api/chat/', include('chat.urls')),
     path('api/payments/', include('payments.urls')),
+    path('api/xp/', include('xp.urls')),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
     path('api-auth/', include('rest_framework.urls')),
 ]
