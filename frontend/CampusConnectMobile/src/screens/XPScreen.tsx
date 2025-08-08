@@ -593,16 +593,49 @@ const handleEarnAction = async (action: any) => {
       {showBuyXPModal && (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000a', justifyContent: 'center', alignItems: 'center', zIndex: 10 }}>
           <View style={{ backgroundColor: '#fff', padding: 24, borderRadius: 18, width: '85%' }}>
-            <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 10 }}>Select Payment Method</Text>
-            {PAYMENT_METHODS.map((method) => (
-              <TouchableOpacity
-                key={method.key}
-                style={{ flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8, backgroundColor: selectedMethod.key === method.key ? '#6366f1' : '#f3f4f6', marginBottom: 8 }}
-                onPress={() => { setSelectedMethod(method); setMethodInput(''); }}
-              >
-                <Text style={{ color: selectedMethod.key === method.key ? '#fff' : '#18181b', fontWeight: '600', fontSize: 16 }}>{method.label}</Text>
-              </TouchableOpacity>
-            ))}
+            <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 10 }}>Buy XP Pack</Text>
+            {xpPacks.length === 0 ? (
+              <Text style={{ color: '#6b7280', textAlign: 'center', marginBottom: 12 }}>No XP packs available right now.</Text>
+            ) : (
+              <>
+                <Text style={{ fontSize: 16, fontWeight: '600', marginBottom: 8 }}>Select an XP Pack:</Text>
+                {xpPacks.sort((a, b) => a.display_order - b.display_order).map((pack) => (
+                  <TouchableOpacity
+                    key={pack.id}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: 13,
+                      borderRadius: 10,
+                      marginBottom: 8,
+                      borderWidth: selectedPack && selectedPack.id === pack.id ? 2 : 1,
+                      borderColor: selectedPack && selectedPack.id === pack.id ? '#6366f1' : '#e5e7eb',
+                      backgroundColor: selectedPack && selectedPack.id === pack.id ? '#eef2ff' : '#f3f4f6',
+                    }}
+                    onPress={() => setSelectedPack(pack)}
+                  >
+                    <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#18181b' }}>{pack.xp_amount} XP</Text>
+                    <Text style={{ fontSize: 16, fontWeight: '600', color: '#6366f1' }}>₹{pack.price}</Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
+            {/* Only show payment methods if a pack is selected */}
+            {selectedPack && (
+              <>
+                <Text style={{ fontSize: 18, fontWeight: '700', marginTop: 10, marginBottom: 10 }}>Select Payment Method</Text>
+                {PAYMENT_METHODS.map((method) => (
+                  <TouchableOpacity
+                    key={method.key}
+                    style={{ flexDirection: 'row', alignItems: 'center', padding: 10, borderRadius: 8, backgroundColor: selectedMethod.key === method.key ? '#6366f1' : '#f3f4f6', marginBottom: 8 }}
+                    onPress={() => { setSelectedMethod(method); setMethodInput(''); }}
+                  >
+                    <Text style={{ color: selectedMethod.key === method.key ? '#fff' : '#18181b', fontWeight: '600', fontSize: 16 }}>{method.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </>
+            )}
             {selectedMethod.requiresInput && (
               <View style={{ marginTop: 12 }}>
                 <Text style={{ fontSize: 15, marginBottom: 4 }}>{selectedMethod.inputLabel}</Text>
