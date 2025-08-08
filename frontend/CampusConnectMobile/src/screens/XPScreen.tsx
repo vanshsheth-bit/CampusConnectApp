@@ -206,16 +206,6 @@ const [buyLoading, setBuyLoading] = useState(false);
           available: true,
           backendAction: 'buy_xp_upi',
         },
-        {
-          id: 4,
-          title: 'Buy XP',
-          description: 'Purchase XP points using payment',
-          xpAmount: 0, // Will be determined by payment amount
-          icon: '💳',
-          available: true,
-          backendAction: 'buy_xp_upi',
-          paymentAmount: 50, // ₹50 for XP purchase
-        },
       ]);
       setSpendActions([
         {
