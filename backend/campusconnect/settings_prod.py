@@ -4,6 +4,7 @@ This file contains production-specific settings with proper security.
 """
 
 import os
+DODO_API_KEY = os.environ.get("DODO_API_KEY")
 from pathlib import Path
 from .settings import *  # Import base settings
 import cloudinary

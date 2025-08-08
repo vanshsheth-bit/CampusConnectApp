@@ -17,6 +17,7 @@ from .settings_razorpay import *
 
 # Load environment variables from .env file
 load_dotenv()
+DODO_API_KEY = os.environ.get("DODO_API_KEY")
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
