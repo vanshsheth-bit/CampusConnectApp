@@ -142,6 +142,7 @@ class WhoLikedYou(models.Model):
     ], null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     hint_revealed = models.BooleanField(default=False)
+    half_revealed = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ('liked_user', 'liker')

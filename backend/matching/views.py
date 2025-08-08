@@ -1142,10 +1142,10 @@ class HalfRevealHintView(APIView):
         if not WhoLikedYou.objects.filter(liked_user=user, liker=target_user).exists():
             return Response({'error': 'This user has not liked you.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Mark WhoLikedYou.hint_revealed = True for this pair, but only deduct XP if not already revealed
+        # Mark WhoLikedYou.half_revealed = True for this pair, but only deduct XP if not already half revealed
         who_liked = WhoLikedYou.objects.get(liked_user=user, liker=target_user)
         blurred_url = self._get_valid_blurred_photo_url(target_user)
-        if who_liked.hint_revealed:
+        if who_liked.half_revealed:
             # Already half revealed: do not deduct XP, just return info
             return Response({
                 'initial': target_user.username[0].upper() if target_user.username else '?',
@@ -1157,7 +1157,7 @@ class HalfRevealHintView(APIView):
                 'remaining_xp': user.xp,
                 'xp_deducted': 0,
             }, status=status.HTTP_200_OK)
-        # Not yet revealed: deduct XP, mark as revealed, return info
+        # Not yet half revealed: deduct XP, mark as half revealed, return info
         from users.utils.xp_config import get_xp_value
         xp_cost = get_xp_value('xp_half_reveal', 20)
         if user.xp < xp_cost:
@@ -1166,7 +1166,7 @@ class HalfRevealHintView(APIView):
         user.save()
         from users.models import XPHistory
         XPHistory.objects.create(user=user, change_type='spend', amount=xp_cost, reason='Half reveal hint')
-        who_liked.hint_revealed = True
+        who_liked.half_revealed = True
         who_liked.save()
         # Send half reveal notification (push) to target_user
         from matching.utils.notifications import notify_half_reveal

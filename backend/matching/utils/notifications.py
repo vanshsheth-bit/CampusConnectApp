@@ -137,6 +137,7 @@ def notify_match(user, partner, match):
     import logging
     from users.models import CustomUser
     from django.conf import settings
+    from matching.utils.notifications import send_notification
     logger = logging.getLogger(__name__)
     def get_photo_url(u):
         if hasattr(u, 'profile_photo') and u.profile_photo:
@@ -148,12 +149,14 @@ def notify_match(user, partner, match):
         return ''
     try:
         logger.info(f"[notify_match] Preparing to notify user={user.id} about partner={partner.id}, match={match.id}")
+        message = f"You matched with {partner.username} on CampusConnect!"
+        send_notification(user, message)
         if getattr(user, 'fcm_token', None):
             logger.info(f"[notify_match] Sending FCM to user={user.id} token={user.fcm_token}")
             send_fcm_push_notification(
                 user.fcm_token,
                 "It's a Match!",
-                f"You matched with {partner.username} on CampusConnect!",
+                message,
                 data={
                     "type": "match",
                     "userId": str(partner.id),
@@ -173,6 +176,7 @@ def notify_unlock(liker, revealer):
     """
     import logging
     from users.models import CustomUser
+    from matching.utils.notifications import send_notification
     logger = logging.getLogger(__name__)
     def get_photo_url(u):
         if hasattr(u, 'profile_photo') and u.profile_photo:
@@ -184,12 +188,14 @@ def notify_unlock(liker, revealer):
         return ''
     try:
         logger.info(f"[notify_unlock] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        message = f"{revealer.username} just revealed your like!"
+        send_notification(liker, message)
         if getattr(liker, 'fcm_token', None):
             logger.info(f"[notify_unlock] Sending FCM to liker={liker.id} token={liker.fcm_token}")
             send_fcm_push_notification(
                 liker.fcm_token,
                 "Your like was revealed!",
-                f"{revealer.username} just revealed your like!",
+                message,
                 data={
                     "type": "unlock",
                     "userId": str(revealer.id),
@@ -208,6 +214,7 @@ def notify_hint_reveal(liker, revealer):
     """
     import logging
     from users.models import CustomUser
+    from matching.utils.notifications import send_notification
     logger = logging.getLogger(__name__)
     def get_photo_url(u):
         if hasattr(u, 'profile_photo') and u.profile_photo:
@@ -219,12 +226,14 @@ def notify_hint_reveal(liker, revealer):
         return ''
     try:
         logger.info(f"[notify_hint_reveal] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        message = f"{revealer.username} just revealed a hint about your like!"
+        send_notification(liker, message)
         if getattr(liker, 'fcm_token', None):
             logger.info(f"[notify_hint_reveal] Sending FCM to liker={liker.id} token={liker.fcm_token}")
             send_fcm_push_notification(
                 liker.fcm_token,
                 "A hint was revealed!",
-                f"{revealer.username} just revealed a hint about your like!",
+                message,
                 data={
                     "type": "hint_reveal",
                     "userId": str(revealer.id),
@@ -243,6 +252,7 @@ def notify_half_reveal(liker, revealer):
     """
     import logging
     from users.models import CustomUser
+    from matching.utils.notifications import send_notification
     logger = logging.getLogger(__name__)
     def get_photo_url(u):
         if hasattr(u, 'profile_photo') and u.profile_photo:
@@ -254,12 +264,14 @@ def notify_half_reveal(liker, revealer):
         return ''
     try:
         logger.info(f"[notify_half_reveal] Preparing to notify liker={liker.id} about revealer={revealer.id}")
+        message = f"{revealer.username} just performed a half reveal!"
+        send_notification(liker, message)
         if getattr(liker, 'fcm_token', None):
             logger.info(f"[notify_half_reveal] Sending FCM to liker={liker.id} token={liker.fcm_token}")
             send_fcm_push_notification(
                 liker.fcm_token,
                 "A partial reveal occurred!",
-                f"{revealer.username} just performed a half reveal!",
+                message,
                 data={
                     "type": "half_reveal",
                     "userId": str(revealer.id),
