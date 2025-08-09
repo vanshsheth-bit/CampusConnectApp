@@ -29,16 +29,23 @@ class DodoPaymentsWebhookView(APIView):
                 # Credit XP using dynamic XP amount from XPPack
                 xp_amount = 0
                 from xp.models import XPPack
-                if xp_pack and 'product_id' in xp_pack:
-                    try:
-                        pack = XPPack.objects.get(product_id=xp_pack['product_id'], is_active=True)
-                        xp_amount = pack.xp_amount
-                    except XPPack.DoesNotExist:
-                        xp_amount = 0
+                if xp_pack and 'id' in xp_pack:
+    try:
+        pack = XPPack.objects.get(id=xp_pack['id'], is_active=True)
+        xp_amount = pack.xp_amount
+    except XPPack.DoesNotExist:
+        xp_amount = 0
                 if xp_amount > 0:
                     user.xp += xp_amount
                     user.save()
                     XPTransaction.objects.create(user=user, xp_amount=xp_amount, reason='XP purchased via Dodo Payments')
+                    # Log to XPHistory for XP history API
+                    XPHistory.objects.create(
+                        user=user,
+                        change_type=XPHistory.EARN,
+                        amount=xp_amount,
+                        reason='XP purchased via Dodo Payments'
+                    )
                     # Log payment in Payment model (only allowed fields)
                     Payment.objects.create(user=user, amount=amount_paid, payment_gateway='dodo', status='completed')
                     # Send FCM push notification for XP credit
@@ -50,6 +57,14 @@ class DodoPaymentsWebhookView(APIView):
                             f"Your XP purchase was successful. {xp_amount} XP has been credited to your account.",
                             data={"type": "xp_purchase", "xp_amount": xp_amount}
                         )
+                    # Save notification to Notification table for in-app notification center
+                    from matching.utils.notifications import send_notification
+                    send_notification(
+                        user,
+                        title="XP Purchase Successful!",
+                        body=f"Your XP purchase was successful. {xp_amount} XP has been credited to your account.",
+                        data={"type": "xp_purchase", "xp_amount": xp_amount}
+                    )
                     return Response({'message': f'XP credited: {xp_amount}'}, status=200)
             except CustomUser.DoesNotExist:
                 return Response({'error': 'User not found'}, status=404)
