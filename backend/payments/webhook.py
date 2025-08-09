@@ -26,22 +26,21 @@ class DodoPaymentsWebhookView(APIView):
         if payment_status == 'succeeded' and user_email:
             try:
                 user = CustomUser.objects.get(email=user_email)
-                # Credit XP (map amount to XP, or use product_cart info)
-                # Map all valid product_ids to XP values
+                # Credit XP using dynamic XP amount from XPPack
                 xp_amount = 0
-                PRODUCT_ID_TO_XP = {
-                    'pdt_31lZsWIWZYrYaOPHI1Ub4': 100,   # 100 XP pack
-                    'pdt_31lZsWIWZYrYaOPHI1Ub5': 500,   # 500 XP pack (example)
-                    'pdt_31lZsWIWZYrYaOPHI1Ub6': 1000,  # 1000 XP pack (example)
-                }
+                from xp.models import XPPack
                 if xp_pack and 'product_id' in xp_pack:
-                    xp_amount = PRODUCT_ID_TO_XP.get(xp_pack['product_id'], 0)
+                    try:
+                        pack = XPPack.objects.get(product_id=xp_pack['product_id'], is_active=True)
+                        xp_amount = pack.xp_amount
+                    except XPPack.DoesNotExist:
+                        xp_amount = 0
                 if xp_amount > 0:
                     user.xp += xp_amount
                     user.save()
                     XPTransaction.objects.create(user=user, xp_amount=xp_amount, reason='XP purchased via Dodo Payments')
-                    # Optionally log payment in Payment model
-                    Payment.objects.create(user=user, amount=amount_paid, currency='INR', status='paid', description='XP purchase via Dodo')
+                    # Log payment in Payment model (only allowed fields)
+                    Payment.objects.create(user=user, amount=amount_paid, payment_gateway='dodo', status='completed')
                     # Send FCM push notification for XP credit
                     if getattr(user, 'fcm_token', None):
                         from matching.utils.notifications import send_fcm_push_notification
