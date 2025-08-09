@@ -130,26 +130,26 @@ class DodoPaymentsWebhookView(APIView):
                     target_user = who_like.liker
                     # Mark payment as completed and create unlock
                     with transaction.atomic():
-                        payment = Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')).first()
+                        payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')))
+                        if len(payments) > 1:
+                            logger.error(f"[DODO WEBHOOK] Multiple Payments found for session_id={event_data.get('payment_session_id')}: {[p.id for p in payments]}")
+                        payment = payments[0] if payments else None
                         if payment:
                             payment.status = 'completed'
                             payment.dodo_payment_id = payment_id
-
                             # Check if description needs updating with like_id
                             needs_description_update = False
                             if payment.description is None:
                                 needs_description_update = True
                             elif like_id and f'like_id={like_id}' not in payment.description:
                                 needs_description_update = True
-
                             if needs_description_update and like_id:
                                 payment.description = f'WhoLikedYou unlock,like_id={like_id}'
                             elif needs_description_update and not like_id:
                                 payment.description = 'WhoLikedYou unlock'
-
                             payment.save()
                         else:
-                            # Always set description with like_id if possible
+                            logger.warning(f"[DODO WEBHOOK] No Payment found for session_id={event_data.get('payment_session_id')}, creating new Payment!")
                             payment = Payment.objects.create(
                                 user=user,
                                 amount=amount_paid,
