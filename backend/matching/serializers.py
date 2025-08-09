@@ -85,8 +85,9 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                         url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
                     else:
                         url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
-                    # Clean repeated segments (robust)
-                    url = re.sub(r'((?:video|image|auto|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
+                    # Remove any /auto/upload/ or other repeated/malformed segments
+                    url = re.sub(r'/auto/upload/', '/video/upload/' if (hasattr(obj, 'media_type') and obj.media_type == 'video') else '/image/upload/', url)
+                    url = re.sub(r'((?:video|image|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
                     url = re.sub(r'(/upload/)+', '/upload/', url)
                     url = re.sub(r'(/v1/)+', '/v1/', url)
                     url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
