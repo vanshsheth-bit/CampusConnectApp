@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, FlatList, ActivityIndicator, RefreshControl, TouchableOpacity, DeviceEventEmitter } from 'react-native';
 import { useTheme } from '../context/ThemeContext';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -16,6 +16,16 @@ const NotificationsScreen = () => {
   useEffect(() => {
     setLoading(true);
     fetchNotifications().finally(() => setLoading(false));
+    
+    // Listen for refresh notifications event
+    const refreshListener = DeviceEventEmitter.addListener('refreshNotifications', () => {
+      console.log('[NotificationsScreen] refreshNotifications event received');
+      fetchNotifications();
+    });
+    
+    return () => {
+      refreshListener.remove();
+    };
   }, []);
 
   const onRefresh = () => {
@@ -94,4 +104,4 @@ const stylesDark = StyleSheet.create({
   unreadNotification: { backgroundColor: '#23232b' },
 });
 
-export default NotificationsScreen; 
+export default NotificationsScreen;

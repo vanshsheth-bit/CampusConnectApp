@@ -70,19 +70,37 @@ const WhoLikedYouScreen: React.FC = () => {
         attempts++;
         try {
           const statusResp = await paymentAPI.getPaymentStatus(paymentSessionId);
+          
           if (statusResp.data.status === 'completed') {
-            Alert.alert('Success', 'Like unlocked!');
-            fetchWhoLikedYou();
-            setRevealing(false);
-            return;
+            // Check if this is a WhoLikedYou unlock payment
+            if (statusResp.data.payment_type === 'who_liked_you_unlock') {
+              // Refresh data
+              await Promise.all([
+                fetchWhoLikedYou(),
+                refreshPaymentHistory(),
+                refreshNotifications()
+              ]);
+              
+              Alert.alert('Success', 'Like unlocked!');
+              setRevealing(false);
+              return;
+            } else {
+              // Handle XP purchase or other payment types
+              Alert.alert('Success', 'Payment completed!');
+              fetchWhoLikedYou();
+              setRevealing(false);
+              return;
+            }
           } else if (statusResp.data.status === 'failed') {
             Alert.alert('Payment Failed', 'Payment was not successful.');
             setRevealing(false);
             return;
           }
         } catch (e) {
-          // ignore
+          // ignore errors during polling
+          console.log('[WhoLikedYouScreen] Payment status poll error:', e);
         }
+        
         if (attempts < maxAttempts) {
           setTimeout(poll, 3000);
         } else {
@@ -90,10 +108,34 @@ const WhoLikedYouScreen: React.FC = () => {
           setRevealing(false);
         }
       };
+      
+      // Start polling after a short delay
       setTimeout(poll, 3000);
     } catch (err: any) {
       Alert.alert('Error', err?.response?.data?.error || 'Failed to initiate payment.');
       setRevealing(false);
+    }
+  };
+  
+  // Function to refresh payment history
+  const refreshPaymentHistory = async () => {
+    try {
+      // Emit an event that the PaymentHistoryScreen can listen for
+      const { DeviceEventEmitter } = require('react-native');
+      DeviceEventEmitter.emit('refreshPaymentHistory');
+    } catch (error) {
+      console.error('[WhoLikedYouScreen] Error refreshing payment history:', error);
+    }
+  };
+  
+  // Function to refresh notifications
+  const refreshNotifications = async () => {
+    try {
+      // Emit an event that the NotificationsScreen can listen for
+      const { DeviceEventEmitter } = require('react-native');
+      DeviceEventEmitter.emit('refreshNotifications');
+    } catch (error) {
+      console.error('[WhoLikedYouScreen] Error refreshing notifications:', error);
     }
   };
 

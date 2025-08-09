@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator, DeviceEventEmitter } from 'react-native';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 
@@ -9,18 +9,30 @@ const PaymentHistoryScreen: React.FC = () => {
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
+  const fetchPayments = async () => {
+    try {
+      setLoading(true);
+      const res = await api.get('/payments/history/');
+      setPayments(res.data || []);
+    } catch {
+      setPayments([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchPayments = async () => {
-      try {
-        const res = await api.get('/payments/history/');
-        setPayments(res.data || []);
-      } catch {
-        setPayments([]);
-      } finally {
-        setLoading(false);
-      }
-    };
     fetchPayments();
+    
+    // Listen for refresh payment history event
+    const refreshListener = DeviceEventEmitter.addListener('refreshPaymentHistory', () => {
+      console.log('[PaymentHistoryScreen] refreshPaymentHistory event received');
+      fetchPayments();
+    });
+    
+    return () => {
+      refreshListener.remove();
+    };
   }, []);
 
   return (
@@ -81,4 +93,4 @@ const stylesDark = StyleSheet.create({
   emptyText: { color: '#a1a1aa', fontSize: 16, marginTop: 24, textAlign: 'center' },
 });
 
-export default PaymentHistoryScreen; 
+export default PaymentHistoryScreen;

@@ -53,9 +53,17 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       refreshBadgeCounts();
     });
     
+    // Listen for refreshNotifications event to fetch new notifications
+    const notificationsListener = DeviceEventEmitter.addListener('refreshNotifications', () => {
+      console.log('[NotificationsContext] refreshNotifications event received, fetching notifications');
+      fetchNotifications();
+    });
+    
     return () => {
       logoutListener.remove();
       readListener.remove();
+      chatListListener.remove();
+      notificationsListener.remove();
     };
   }, []);
 
