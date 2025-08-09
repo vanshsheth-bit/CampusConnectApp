@@ -51,7 +51,10 @@ class DodoPaymentsWebhookView(APIView):
             if not xp_pack_product_id:
                 logger.error("[DODO WEBHOOK] No XP pack product_id found in product cart")
                 return Response({'error': 'No XP pack product_id found'}, status=status.HTTP_400_BAD_REQUEST)
-            # Now lookup by product_id
+            # Extra debug logging for mapping
+            logger.info(f"[DODO WEBHOOK][DEBUG] Attempting XP pack lookup for dodo_product_id={xp_pack_product_id} (type={type(xp_pack_product_id)})")
+            for pack in XPPack.objects.filter(is_active=True):
+                logger.info(f"[DODO WEBHOOK][DEBUG] XP pack: id={pack.id}, dodo_product_id={pack.dodo_product_id} (type={type(pack.dodo_product_id)})")
             # Try to find XPPack by a new field 'dodo_product_id' (string, stores Dodo's product_id)
             try:
                 xp_pack = XPPack.objects.get(dodo_product_id=xp_pack_product_id, is_active=True)
