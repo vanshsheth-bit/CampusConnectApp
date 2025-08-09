@@ -599,26 +599,30 @@ const handleEarnAction = async (action: any) => {
             ) : (
               <>
                 <Text style={{ fontSize: 16, fontWeight: '600', marginBottom: 8 }}>Select an XP Pack:</Text>
-                {xpPacks.sort((a, b) => a.display_order - b.display_order).map((pack) => (
-                  <TouchableOpacity
-                    key={pack.id}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: 13,
-                      borderRadius: 10,
-                      marginBottom: 8,
-                      borderWidth: selectedPack && selectedPack.id === pack.id ? 2 : 1,
-                      borderColor: selectedPack && selectedPack.id === pack.id ? '#6366f1' : '#e5e7eb',
-                      backgroundColor: selectedPack && selectedPack.id === pack.id ? '#eef2ff' : '#f3f4f6',
-                    }}
-                    onPress={() => setSelectedPack(pack)}
-                  >
-                    <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#18181b' }}>{pack.xp_amount} XP</Text>
-                    <Text style={{ fontSize: 16, fontWeight: '600', color: '#6366f1' }}>₹{pack.price}</Text>
-                  </TouchableOpacity>
-                ))}
+                {xpPacks.length === 0 ? (
+                  <Text style={{ color: 'red', fontWeight: 'bold', marginVertical: 16 }}>No XP packs available. Please try again later.</Text>
+                ) : (
+                  xpPacks.sort((a, b) => a.display_order - b.display_order).map((pack) => (
+                    <TouchableOpacity
+                      key={pack.id}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: 13,
+                        borderRadius: 10,
+                        marginBottom: 8,
+                        borderWidth: selectedPack && selectedPack.id === pack.id ? 2 : 1,
+                        borderColor: selectedPack && selectedPack.id === pack.id ? '#6366f1' : '#e5e7eb',
+                        backgroundColor: selectedPack && selectedPack.id === pack.id ? '#eef2ff' : '#f3f4f6',
+                      }}
+                      onPress={() => setSelectedPack(pack)}
+                    >
+                      <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#18181b' }}>{pack.xp_amount} XP</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '600', color: '#6366f1' }}>₹{pack.price}</Text>
+                    </TouchableOpacity>
+                  ))
+                )}
               </>
             )}
             {/* Only show payment methods if a pack is selected */}
@@ -654,9 +658,35 @@ const handleEarnAction = async (action: any) => {
                 <Text style={{ color: '#18181b', fontWeight: '600', textAlign: 'center' }}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={{ padding: 10, borderRadius: 8, backgroundColor: '#6366f1', flex: 1, marginLeft: 8, alignItems: 'center' }}
-                disabled={buyLoading || (selectedMethod.requiresInput && !methodInput)}
+                style={{ padding: 10, borderRadius: 8, backgroundColor: (!selectedPack || !selectedPack.id || !selectedMethod || !selectedMethod.key || (selectedMethod.requiresInput && !methodInput) || buyLoading || xpPacks.length === 0) ? '#b3b3b3' : '#6366f1', flex: 1, marginLeft: 8, alignItems: 'center' }}
+                disabled={
+                  buyLoading ||
+                  xpPacks.length === 0 ||
+                  !selectedPack ||
+                  !selectedPack.id ||
+                  !selectedMethod ||
+                  !selectedMethod.key ||
+                  (selectedMethod.requiresInput && !methodInput)
+                }
                 onPress={async () => {
+                  // Defensive logging
+                  console.log('[XP BUY][DEBUG] selectedPack:', selectedPack);
+                  console.log('[XP BUY][DEBUG] selectedMethod:', selectedMethod);
+                  if (!selectedPack || !selectedPack.id) {
+                    Alert.alert('Error', 'Please select a valid XP pack.');
+                    setBuyLoading(false);
+                    return;
+                  }
+                  if (!selectedMethod || !selectedMethod.key) {
+                    Alert.alert('Error', 'Please select a valid payment method.');
+                    setBuyLoading(false);
+                    return;
+                  }
+                  if (selectedMethod.requiresInput && !methodInput) {
+                    Alert.alert('Error', 'Please enter a valid UPI ID.');
+                    setBuyLoading(false);
+                    return;
+                  }
                   setBuyLoading(true);
                   try {
                     if (!selectedPack || !selectedPack.id) {
@@ -680,11 +710,9 @@ const handleEarnAction = async (action: any) => {
                     setShowBuyXPModal(false);
                     setSelectedMethod(PAYMENT_METHODS[0]);
                     setMethodInput('');
-                    // Do NOT clear selectedPack here; only clear after payment link is opened
-                     if (res.data.payment_link) {
-                      // Open payment link in browser
+                    setSelectedPack(null); // Always clear selectedPack after payment attempt
+                    if (res.data && res.data.payment_link) {
                       Linking.openURL(res.data.payment_link);
-                      setSelectedPack(null); // Clear after payment link is opened
                       // Start polling for payment status
                       let pollCount = 0;
                       const maxPolls = 24; // 2 minutes
@@ -708,6 +736,7 @@ const handleEarnAction = async (action: any) => {
                           Alert.alert('Payment Timeout', 'We could not confirm your payment automatically. If you completed payment, your XP will be credited soon.');
                         }
                       };
+                      pollPaymentStatus();
                     } else {
                       Alert.alert('Error', 'Failed to get payment link.');
                     }
@@ -747,6 +776,9 @@ const handleEarnAction = async (action: any) => {
                       // Network error
                       errorTitle = 'Connection Error';
                       errorMessage = `Network error: ${err.message}`;
+                    } else {
+                      errorTitle = 'Unknown Error';
+                      errorMessage = 'An unexpected error occurred. Please try again.';
                     }
                     // Show a single alert with the appropriate title and message
                     Alert.alert(errorTitle, errorMessage);
