@@ -98,6 +98,19 @@ class DodoPaymentsWebhookView(APIView):
                         if payment:
                             payment.status = 'completed'
                             payment.dodo_payment_id = payment_id
+
+                            # Check if description needs updating with like_id
+                            needs_description_update = False
+                            if payment.description is None:
+                                needs_description_update = True
+                            elif like_id and f'like_id={like_id}' not in payment.description:
+                                needs_description_update = True
+
+                            if needs_description_update and like_id:
+                                payment.description = f'WhoLikedYou unlock,like_id={like_id}'
+                            elif needs_description_update and not like_id:
+                                payment.description = 'WhoLikedYou unlock'
+
                             payment.save()
                         else:
                             # Always set description with like_id if possible
