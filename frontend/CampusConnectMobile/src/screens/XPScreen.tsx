@@ -622,7 +622,7 @@ const handleEarnAction = async (action: any) => {
       return;
     }
     if (currentXP !== null && currentXP < action.xpCost) {
-      Alert.alert('Insufficient XP', 'You don\'t have enough XP for this action.');
+      Alert.alert('Insufficient XP', 'You dont have enough XP for this action.');
       return;
     }
     setActionLoading((prev) => ({ ...prev, [action.id]: true }));

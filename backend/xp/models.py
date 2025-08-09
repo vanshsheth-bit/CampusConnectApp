@@ -10,6 +10,7 @@ class XPPack(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2)
     is_active = models.BooleanField(default=True)
     display_order = models.PositiveIntegerField(default=0)
+    dodo_product_id = models.CharField(max_length=64, blank=True, null=True, unique=True)  # <-- ADD THIS LINE
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
