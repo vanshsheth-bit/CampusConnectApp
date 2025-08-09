@@ -139,6 +139,9 @@ export const paymentAPI = {
     if (payment_session_id) {
       return api.get(`payments/status/?payment_session_id=${payment_session_id}`);
     }
+    // If no payment_session_id is provided, we should not check for payment status
+    // as this could lead to false positives with unrelated previous payments
+    console.warn('[API] getPaymentStatus called without payment_session_id');
     return api.get("payments/status/");
   },
 };

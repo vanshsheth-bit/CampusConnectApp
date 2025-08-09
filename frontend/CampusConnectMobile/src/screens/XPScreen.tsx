@@ -21,6 +21,294 @@ import api, { paymentAPI } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { RewardedAd, RewardedAdEventType, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 
+// Define styles at the top of the file to avoid reference before declaration errors
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#f8f9ff',
+  },
+  header: {
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    top: 20,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#e8eaed',
+  },
+  headerTitle: {
+    fontSize: 28,
+    fontWeight: '800',
+    color: '#1a1a2e',
+    textAlign: 'center',
+    letterSpacing: 0.5,
+  },
+  scrollView: {
+    flex: 1,
+    paddingHorizontal: 20,
+  },
+  balanceCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 20,
+    padding: 24,
+    marginVertical: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  balanceContent: {
+    flex: 1,
+  },
+  balanceLabel: {
+    fontSize: 16,
+    color: '#6b7280',
+    marginBottom: 4,
+  },
+  balanceAmount: {
+    fontSize: 36,
+    fontWeight: '800',
+    color: '#4f46e5',
+    marginBottom: 4,
+  },
+  balanceTap: {
+    fontSize: 14,
+    color: '#9ca3af',
+  },
+  balanceIcon: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: '#fef3c7',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  balanceIconText: {
+    fontSize: 28,
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#1a1a2e',
+    marginBottom: 16,
+  },
+  actionCard: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    marginBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  actionIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#f3f4f6',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 12,
+  },
+  iconText: {
+    fontSize: 20,
+  },
+  actionContent: {
+    flex: 1,
+  },
+  actionTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#1a1a2e',
+    marginBottom: 2,
+  },
+  actionDescription: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  actionRight: {
+    alignItems: 'flex-end',
+  },
+  xpAmount: {
+    fontSize: 14,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  xpEarn: {
+    color: '#10b981',
+  },
+  xpCost: {
+    color: '#ef4444',
+  },
+  actionButton: {
+    backgroundColor: '#4f46e5',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  actionButtonDisabled: {
+    backgroundColor: '#d1d5db',
+  },
+  actionButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  actionButtonTextDisabled: {
+    color: '#9ca3af',
+  },
+  historyContainer: {
+    backgroundColor: '#ffffff',
+    borderRadius: 16,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 1,
+    },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  transactionItem: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3f4f6',
+  },
+  transactionLeft: {
+    flex: 1,
+  },
+  transactionAction: {
+    fontSize: 16,
+    fontWeight: '500',
+    color: '#1a1a2e',
+    marginBottom: 2,
+  },
+  transactionDate: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionTime: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionRelative: {
+    fontSize: 14,
+    color: '#6b7280',
+  },
+  transactionTimeSeparator: {
+    fontSize: 12,
+    color: '#9ca3af',
+    marginHorizontal: 6,
+  },
+  transactionTimeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  transactionAmount: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  transactionEarned: {
+    color: '#10b981',
+  },
+  transactionSpent: {
+    color: '#ef4444',
+  },
+  sectionBlock: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 18,
+    marginBottom: 28,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 4,
+    elevation: 1,
+  },
+  sectionHeading: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#4f46e5',
+    marginBottom: 2,
+    letterSpacing: 0.2,
+  },
+  sectionSubheading: {
+    fontSize: 14,
+    color: '#6b7280',
+    marginBottom: 10,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: '#f3f4f6',
+    marginBottom: 12,
+    marginTop: 2,
+  },
+  emptyHistory: {
+    color: '#9ca3af',
+    fontSize: 15,
+    textAlign: 'center',
+    paddingVertical: 16,
+  },
+});
+
+// Dark theme styles defined at the top to avoid reference before declaration errors
+const stylesDark = StyleSheet.create({
+  ...styles,
+  container: { ...styles.container, backgroundColor: '#18181b' },
+  header: { ...styles.header, backgroundColor: '#23232b', borderBottomColor: '#23232b' },
+  headerTitle: { ...styles.headerTitle, color: '#f3f4f6' },
+  scrollView: { ...styles.scrollView, backgroundColor: '#18181b' },
+  balanceCard: { ...styles.balanceCard, backgroundColor: '#23232b' },
+  balanceLabel: { ...styles.balanceLabel, color: '#a1a1aa' },
+  balanceAmount: { ...styles.balanceAmount, color: '#a5b4fc' },
+  balanceTap: { ...styles.balanceTap, color: '#6b7280' },
+  balanceIcon: { ...styles.balanceIcon, backgroundColor: '#3730a3' },
+  sectionBlock: { ...styles.sectionBlock, backgroundColor: '#23232b' },
+  sectionHeading: { ...styles.sectionHeading, color: '#a5b4fc' },
+  sectionSubheading: { ...styles.sectionSubheading, color: '#a1a1aa' },
+  sectionDivider: { ...styles.sectionDivider, backgroundColor: '#23232b' },
+  actionCard: { ...styles.actionCard, backgroundColor: '#23232b' },
+  actionIcon: { ...styles.actionIcon, backgroundColor: '#3730a3' },
+  actionTitle: { ...styles.actionTitle, color: '#f3f4f6' },
+  actionDescription: { ...styles.actionDescription, color: '#a1a1aa' },
+  actionButton: { ...styles.actionButton, backgroundColor: '#6366f1' },
+  actionButtonDisabled: { ...styles.actionButtonDisabled, backgroundColor: '#444' },
+  actionButtonText: { ...styles.actionButtonText, color: '#fff' },
+  actionButtonTextDisabled: { ...styles.actionButtonTextDisabled, color: '#6b7280' },
+  historyContainer: { ...styles.historyContainer, backgroundColor: '#23232b' },
+  transactionItem: { ...styles.transactionItem, borderBottomColor: '#23232b' },
+  transactionAction: { ...styles.transactionAction, color: '#f3f4f6' },
+  transactionDate: { ...styles.transactionDate, color: '#a1a1aa' },
+  transactionTime: { ...styles.transactionTime, color: '#a1a1aa' },
+  transactionRelative: { ...styles.transactionRelative, color: '#a1a1aa' },
+  transactionTimeSeparator: { ...styles.transactionTimeSeparator, color: '#6b7280' },
+  transactionTimeContainer: { ...styles.transactionTimeContainer, marginTop: 2 },
+  transactionAmount: { ...styles.transactionAmount },
+  transactionEarned: { ...styles.transactionEarned, color: '#10b981' },
+  transactionSpent: { ...styles.transactionSpent, color: '#ef4444' },
+  emptyHistory: { ...styles.emptyHistory, color: '#a1a1aa' },
+});
+
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
 // AdMob Test Unit ID for rewarded ads
@@ -183,11 +471,18 @@ const XPScreen = () => {
   // Function to check pending payment status
   const checkPendingPayment = async () => {
     try {
-      console.log('[XPScreen] Checking pending payment status');
-      const statusRes = await paymentAPI.getPaymentStatus();
+      // Only check if we have a payment in progress with a session ID
+      if (!paymentInProgressRef.current || !paymentInProgressRef.current.payment_session_id) {
+        console.log('[XPScreen] No payment in progress or missing session ID, skipping check');
+        return;
+      }
+      
+      console.log('[XPScreen] Checking pending payment status with session ID:', paymentInProgressRef.current.payment_session_id);
+      const statusRes = await paymentAPI.getPaymentStatus(paymentInProgressRef.current.payment_session_id);
       
       if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
         console.log('[XPScreen] Pending payment completed successfully');
+        const xpAmount = statusRes.data.latest_paid_xp_purchase.xp_amount || paymentInProgressRef.current.xpAmount;
         paymentInProgressRef.current = null;
         
         // Clear any existing poll timer
@@ -196,45 +491,44 @@ const XPScreen = () => {
           paymentPollTimerRef.current = null;
         }
         
+        // Refresh XP data to show updated balance
+        await fetchXPData();
+        
         Alert.alert(
-          'Payment Success', 
-          `Your XP purchase was successful! ${statusRes.data.latest_paid_xp_purchase.xp_amount} XP has been credited to your account.`,
-          [{ text: 'Great!', onPress: () => fetchXPData() }]
+          'Payment Success',
+          `${xpAmount} XP has been credited to your account!`,
+          [{ text: 'Great!', onPress: () => {} }]
         );
-        return true; // Payment was successful
-      } else {
-        console.log('[XPScreen] No completed payment found');
-        return false; // No completed payment found
+        return;
       }
-    } catch (error) {
-      console.error('[XPScreen] Error checking pending payment:', error);
-      return false; // Error occurred
+    } catch (err) {
+      console.error('[XPScreen] Error checking payment status:', err);
     }
   };
-  
+
   // Function to check if a payment has been pending for too long
   const checkLongPendingPayment = () => {
-    if (paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
-      const currentTime = new Date().getTime();
-      const paymentStartTime = paymentInProgressRef.current.startTime || 0;
-      const elapsedMinutes = (currentTime - paymentStartTime) / (1000 * 60);
-      
-      // If payment has been pending for more than 10 minutes, ask user if they want to cancel
-      if (elapsedMinutes > 10) {
-        Alert.alert(
-          'Payment Still in Progress', 
-          'We noticed that you have a payment in progress for more than 10 minutes. Would you like to check the status or cancel it?',
-          [
-            { text: 'Check Status', onPress: () => checkPendingPayment() },
-            { text: 'Cancel Payment', onPress: () => handlePaymentCancel() },
-            { text: 'Keep Waiting', style: 'cancel' }
-          ]
-        );
-      }
+    if (!paymentInProgressRef.current) return;
+    
+    const currentTime = new Date().getTime();
+    const startTime = paymentInProgressRef.current.startTime;
+    const elapsedMinutes = (currentTime - startTime) / (1000 * 60);
+    
+    // If payment has been pending for more than 10 minutes
+    if (elapsedMinutes > 10) {
+      Alert.alert(
+        'Payment Status',
+        'We noticed you have a payment that has been pending for a while. Would you like to check its status or cancel it?',
+        [
+          { text: 'Check Status', onPress: () => checkPendingPayment() },
+          { text: 'Cancel Payment', onPress: () => handlePaymentCancel() },
+          { text: 'Ignore', style: 'cancel' }
+        ]
+      );
     }
   };
-  
-  // Function to cancel ongoing payment polling
+
+  // Function to cancel payment polling
   const cancelPaymentPolling = () => {
     if (paymentPollTimerRef.current) {
       console.log('[XPScreen] Cancelling payment polling');
@@ -243,10 +537,8 @@ const XPScreen = () => {
     }
     paymentInProgressRef.current = null;
   };
-  
 
-  
-  // Function to handle payment cancellation by user
+  // Function to handle payment cancellation
   const handlePaymentCancel = () => {
     console.log('[XP BUY][Payment] Payment cancelled by user');
     
@@ -271,6 +563,16 @@ const XPScreen = () => {
       cancelPaymentPolling();
     };
   }, []);
+
+  // Function to fetch referral code
+  const fetchReferralCode = async () => {
+    try {
+      const { data } = await api.get('/users/dashboard/');
+      setReferralCode(data.referral_code ?? null);
+    } catch (err: any) {
+      // fallback: do nothing
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -428,16 +730,8 @@ const XPScreen = () => {
     }
   };
 
-  const fetchReferralCode = async () => {
-    try {
-      const { data } = await api.get('/users/dashboard/');
-      setReferralCode(data.referral_code ?? null);
-    } catch (err: any) {
-      // fallback: do nothing
-    }
-  };
-
-const REWARDED_AD_UNIT_ID = TestIds.REWARDED; // Forced test ad unit for all builds
+  // Using the fetchReferralCode function defined earlier
+  // REWARDED_AD_UNIT_ID is already defined at the top of the file
 
   const showRewardedAdAndEarnXP = async (action: any) => {
     console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
@@ -966,10 +1260,17 @@ const handleEarnAction = async (action: any) => {
                             paymentInProgressRef.current = null;
 
                             console.log('[XP BUY][Payment] Payment successful!');
+                            
+                            // Get the XP amount from the response if available, otherwise use the stored value
+                            const xpAmount = statusRes.data.latest_paid_xp_purchase.xp_amount || paymentDetails.xp_amount;
+                            
+                            // Refresh XP data first
+                            await fetchXPData();
+                            
                             Alert.alert(
                               'Payment Success', 
-                              `${paymentDetails.xp_amount} XP has been credited to your account!`,
-                              [{ text: 'Great!', onPress: () => fetchXPData() }]
+                              `${xpAmount} XP has been credited to your account!`,
+                              [{ text: 'Great!', onPress: () => {} }]
                             );
                             return;
                           }
@@ -1252,7 +1553,8 @@ const handleEarnAction = async (action: any) => {
   );
 };
 
-const styles = StyleSheet.create({
+// Styles are already defined at the top of the file
+/*
   container: {
     flex: 1,
     backgroundColor: '#f8f9ff',
@@ -1499,43 +1801,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 16,
   },
-});
-
-const stylesDark = StyleSheet.create({
-  ...styles,
-  container: { ...styles.container, backgroundColor: '#18181b' },
-  header: { ...styles.header, backgroundColor: '#23232b', borderBottomColor: '#23232b' },
-  headerTitle: { ...styles.headerTitle, color: '#f3f4f6' },
-  scrollView: { ...styles.scrollView, backgroundColor: '#18181b' },
-  balanceCard: { ...styles.balanceCard, backgroundColor: '#23232b' },
-  balanceLabel: { ...styles.balanceLabel, color: '#a1a1aa' },
-  balanceAmount: { ...styles.balanceAmount, color: '#a5b4fc' },
-  balanceTap: { ...styles.balanceTap, color: '#6b7280' },
-  balanceIcon: { ...styles.balanceIcon, backgroundColor: '#3730a3' },
-  sectionBlock: { ...styles.sectionBlock, backgroundColor: '#23232b' },
-  sectionHeading: { ...styles.sectionHeading, color: '#a5b4fc' },
-  sectionSubheading: { ...styles.sectionSubheading, color: '#a1a1aa' },
-  sectionDivider: { ...styles.sectionDivider, backgroundColor: '#23232b' },
-  actionCard: { ...styles.actionCard, backgroundColor: '#23232b' },
-  actionIcon: { ...styles.actionIcon, backgroundColor: '#3730a3' },
-  actionTitle: { ...styles.actionTitle, color: '#f3f4f6' },
-  actionDescription: { ...styles.actionDescription, color: '#a1a1aa' },
-  actionButton: { ...styles.actionButton, backgroundColor: '#6366f1' },
-  actionButtonDisabled: { ...styles.actionButtonDisabled, backgroundColor: '#444' },
-  actionButtonText: { ...styles.actionButtonText, color: '#fff' },
-  actionButtonTextDisabled: { ...styles.actionButtonTextDisabled, color: '#6b7280' },
-  historyContainer: { ...styles.historyContainer, backgroundColor: '#23232b' },
-  transactionItem: { ...styles.transactionItem, borderBottomColor: '#23232b' },
-  transactionAction: { ...styles.transactionAction, color: '#f3f4f6' },
-  transactionDate: { ...styles.transactionDate, color: '#a1a1aa' },
-  transactionTime: { ...styles.transactionTime, color: '#a1a1aa' },
-  transactionRelative: { ...styles.transactionRelative, color: '#a1a1aa' },
-  transactionTimeSeparator: { ...styles.transactionTimeSeparator, color: '#6b7280' },
-  transactionTimeContainer: { ...styles.transactionTimeContainer, marginTop: 2 },
-  transactionAmount: { ...styles.transactionAmount },
-  transactionEarned: { ...styles.transactionEarned, color: '#10b981' },
-  transactionSpent: { ...styles.transactionSpent, color: '#ef4444' },
-  emptyHistory: { ...styles.emptyHistory, color: '#a1a1aa' },
-});
+*/
 
 export default XPScreen;
