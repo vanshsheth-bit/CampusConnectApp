@@ -23,7 +23,7 @@ import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import api, { fetchBlockedUsers, unlockHint, halfRevealHint, API_BASE_URL } from '../utils/api';
+import api, { fetchBlockedUsers, unlockHint, halfRevealHint, API_BASE_URL, paymentAPI } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { useRef } from 'react';
 
@@ -35,6 +35,68 @@ const HALF_REVEAL_XP_COST = 20;
 const WHO_LIKED_YOU_CACHE_KEY = 'who_liked_you_cache_v1';
 
 const WhoLikedYouScreen: React.FC = () => {
+  const [unlockPrice, setUnlockPrice] = useState<number>(499);
+
+  useEffect(() => {
+    paymentAPI.fetchUnlockPrice().then(res => {
+      if (res.data && typeof res.data.amount === 'number') {
+        setUnlockPrice(res.data.amount);
+      }
+    }).catch(() => {});
+  }, []);
+
+  // ...existing state and hooks...
+
+  // Payment unlock handler
+  const handleUnlockPayment = async (likeId: number) => {
+    try {
+      setRevealing(true);
+      const resp = await paymentAPI.likedByUnlockPayment(likeId);
+      const paymentUrl = resp.data.payment_url;
+      const paymentSessionId = resp.data.payment_session_id;
+      if (!paymentUrl) {
+        Alert.alert('Error', 'Could not get payment link.');
+        setRevealing(false);
+        return;
+      }
+      // Open payment URL in browser
+      // @ts-ignore
+      const Linking = require('react-native').Linking;
+      Linking.openURL(paymentUrl);
+      // Poll for payment status
+      let attempts = 0;
+      const maxAttempts = 20; // ~60s
+      const poll = async () => {
+        attempts++;
+        try {
+          const statusResp = await paymentAPI.getPaymentStatus(paymentSessionId);
+          if (statusResp.data.status === 'completed') {
+            Alert.alert('Success', 'Like unlocked!');
+            fetchWhoLikedYou();
+            setRevealing(false);
+            return;
+          } else if (statusResp.data.status === 'failed') {
+            Alert.alert('Payment Failed', 'Payment was not successful.');
+            setRevealing(false);
+            return;
+          }
+        } catch (e) {
+          // ignore
+        }
+        if (attempts < maxAttempts) {
+          setTimeout(poll, 3000);
+        } else {
+          Alert.alert('Timeout', 'Payment could not be confirmed. Please check your payment history.');
+          setRevealing(false);
+        }
+      };
+      setTimeout(poll, 3000);
+    } catch (err: any) {
+      Alert.alert('Error', err?.response?.data?.error || 'Failed to initiate payment.');
+      setRevealing(false);
+    }
+  };
+
   const [loading, setLoading] = useState(true);
   const [skeleton, setSkeleton] = useState(false);
   const [currentXP, setCurrentXP] = useState<number | null>(null);
@@ -374,12 +436,12 @@ const WhoLikedYouScreen: React.FC = () => {
         
         <TouchableOpacity
           style={[themedStyles.unlockButton, themedStyles.paymentUnlockButton]}
-          onPress={() => Alert.alert('Payment option currently unavailable', 'Revealing via payment is not available at the moment.')}
+          onPress={() => handleUnlockPayment(item.id)}
           disabled={revealing}
         >
           <Ionicons name="card" size={16} color="#ffffff" />
           <Text style={themedStyles.unlockButtonText}>
-            ₹499
+            ₹{unlockPrice}
           </Text>
         </TouchableOpacity>
       </View>

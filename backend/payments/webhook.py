@@ -5,7 +5,8 @@ from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 from django.db import transaction
 from users.models import CustomUser, XPTransaction, XPHistory
-from .models import Payment
+from .models import Payment, PaymentUnlock
+from matching.models import WhoLikedYou
 from xp.models import XPPack
 from matching.utils.notifications import send_fcm_push_notification, send_notification
 from notifications.models import Notification
@@ -42,6 +43,72 @@ class DodoPaymentsWebhookView(APIView):
             product_cart = event_data.get('product_cart', [])
             amount_paid = event_data.get('total_amount')
 
+            # Detect if this is a likedby unlock payment
+            unlock_product_id = None
+            like_id = None
+            for item in product_cart:
+                if 'custom_fields' in item and item['custom_fields'].get('like_id'):
+                    like_id = item['custom_fields']['like_id']
+                    unlock_product_id = item['product_id']
+                    break
+            if like_id and unlock_product_id:
+                # Handle likedby unlock payment
+                try:
+                    user = CustomUser.objects.get(email=user_email)
+                except CustomUser.DoesNotExist:
+                    logger.error(f"[DODO WEBHOOK] User not found with email: {user_email}")
+                    return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+                # Idempotency: check if already unlocked
+                if PaymentUnlock.objects.filter(user=user, unlocked_at__isnull=False, target_user__isnull=False).filter(payment__dodo_payment_id=payment_id).exists():
+                    logger.info(f"[DODO WEBHOOK] Unlock payment already processed: {payment_id}")
+                    return Response({'message': 'Unlock payment already processed'}, status=status.HTTP_200_OK)
+                # Find the WhoLikedYou row
+                try:
+                    who_like = WhoLikedYou.objects.get(id=like_id, liked_user=user)
+                except WhoLikedYou.DoesNotExist:
+                    logger.error(f"[DODO WEBHOOK] WhoLikedYou not found for like_id={like_id} and user={user}")
+                    return Response({'error': 'Like not found'}, status=status.HTTP_404_NOT_FOUND)
+                target_user = who_like.liker
+                # Mark payment as completed and create unlock
+                with transaction.atomic():
+                    payment = Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')).first()
+                    if payment:
+                        payment.status = 'completed'
+                        payment.dodo_payment_id = payment_id
+                        payment.save()
+                    else:
+                        payment = Payment.objects.create(
+                            user=user,
+                            amount=amount_paid,
+                            payment_gateway='dodo',
+                            dodo_payment_id=payment_id,
+                            status='completed',
+                            payment_session_id=event_data.get('payment_session_id'),
+                            description='WhoLikedYou unlock',
+                            currency='INR',
+                        )
+                    PaymentUnlock.objects.create(user=user, target_user=target_user)
+                    who_like.is_revealed = True
+                    who_like.revealed_at = who_like.revealed_at or payment.created_at
+                    who_like.unlock_method = 'payment'
+                    who_like.save()
+                    Notification.objects.create(
+                        user=user,
+                        message=f"You unlocked a like! {target_user.get_full_name() or target_user.username} has been revealed."
+                    )
+                # Send FCM push
+                try:
+                    if user.fcm_token:
+                        send_fcm_push_notification(
+                            user.fcm_token,
+                            "Like Unlocked!",
+                            f"You unlocked a like! {target_user.get_full_name() or target_user.username} has been revealed.",
+                            data={"type": "likedby_unlock", "like_id": like_id, "target_user": target_user.id}
+                        )
+                except Exception as e:
+                    logger.error(f"[DODO WEBHOOK] FCM send error: {e}")
+                return Response({'message': 'Unlock payment processed successfully'}, status=status.HTTP_200_OK)
+            # --- XP pack logic below remains unchanged ---
             # Extract XP pack product_id from product_cart
             xp_pack_product_id = None
             for item in product_cart:

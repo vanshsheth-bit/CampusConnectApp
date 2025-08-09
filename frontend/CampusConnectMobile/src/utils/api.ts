@@ -128,11 +128,23 @@ export const paymentAPI = {
     api.post("payments/buy-xp/", { amount }),
     
   // Dodo Payments
-  initiateDodoPayment: (payload: {
+  initiateDodoPayment(payload: {
     xp_pack_id: number;
     payment_method: string;
     upi_id?: string;
-  }) => api.post("payments/dodo/initiate/", payload),
+  }) {
+    return api.post('/payments/dodo/initiate/', payload);
+  },
+
+  // WhoLikedYou unlock payment
+  likedByUnlockPayment(like_id: number) {
+    return api.post('/payments/likedby-unlock/', { like_id });
+  },
+
+  // Fetch unlock price
+  fetchUnlockPrice() {
+    return api.get('/payments/unlock-price/');
+  },
 
   // Payment status
   getPaymentStatus: (payment_session_id?: string) => {
