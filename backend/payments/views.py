@@ -278,17 +278,38 @@ class PaymentHistoryView(APIView):
         
         # Add regular payments
         for payment in payments:
-            payment_history.append({
-                'id': payment.id,
-                'type': 'payment',
-                'amount': payment.amount,
-                'currency': payment.currency,
-                'status': payment.status,
-                'description': payment.description or 'Payment',
-                'timestamp': payment.created_at.isoformat(),
-                'formatted_date': payment.created_at.strftime('%b %d, %Y'),
-                'formatted_time': payment.created_at.strftime('%I:%M %p'),
-            })
+            # Distinguish unlock payments
+            if payment.description and 'WhoLikedYou unlock' in payment.description:
+                unlock_info = payment.description
+                like_id = None
+                if 'like_id=' in unlock_info:
+                    try:
+                        like_id = unlock_info.split('like_id=')[1].split(',')[0]
+                    except Exception:
+                        like_id = None
+                payment_history.append({
+                    'id': payment.id,
+                    'type': 'unlock_payment',
+                    'amount': payment.amount,
+                    'currency': payment.currency,
+                    'status': payment.status,
+                    'description': f"Who Liked You Unlock" + (f" (like_id={like_id})" if like_id else ""),
+                    'timestamp': payment.created_at.isoformat(),
+                    'formatted_date': payment.created_at.strftime('%b %d, %Y'),
+                    'formatted_time': payment.created_at.strftime('%I:%M %p'),
+                })
+            else:
+                payment_history.append({
+                    'id': payment.id,
+                    'type': 'payment',
+                    'amount': payment.amount,
+                    'currency': payment.currency,
+                    'status': payment.status,
+                    'description': payment.description or 'Payment',
+                    'timestamp': payment.created_at.isoformat(),
+                    'formatted_date': payment.created_at.strftime('%b %d, %Y'),
+                    'formatted_time': payment.created_at.strftime('%I:%M %p'),
+                })
         
         # Add XP transactions
         for xp_tx in xp_transactions:
