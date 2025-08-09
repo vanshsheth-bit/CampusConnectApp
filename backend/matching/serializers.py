@@ -93,6 +93,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                     url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
                     if url.startswith('http://'):
                         url = url.replace('http://', 'https://', 1)
+                    logging.warning(f"[SERIALIZER DEBUG FINAL] get_media: message_id={getattr(obj, 'id', None)}, media_type={getattr(obj, 'media_type', None)}, media={getattr(obj, 'media', None)}, FINAL_URL={url}")
                     return url
             # Case 1: Direct string URL (already absolute)
             if isinstance(obj.media, str):
