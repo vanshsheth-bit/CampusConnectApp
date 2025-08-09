@@ -39,7 +39,8 @@ class LikedByUnlockPaymentView(APIView):
                     "product_id": dodo_product_id,
                     "quantity": 1,
                     "custom_fields": {
-                        "like_id": like_id
+                        "like_id": like_id,
+                        "payment_session_id": payment_session_id
                     },
                     "price": float(unlock_amount)
                 }
@@ -51,8 +52,7 @@ class LikedByUnlockPaymentView(APIView):
                 "street": "123 Test Street",
                 "zipcode": "123456"
             },
-            "payment_session_id": payment_session_id
-        }
+                    }
         headers = {
             "Authorization": f"Bearer {settings.DODO_API_KEY}",
             "Content-Type": "application/json",
