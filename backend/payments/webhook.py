@@ -101,17 +101,17 @@ class DodoPaymentsWebhookView(APIView):
                 logger.info(f"[DODO WEBHOOK] Payment not successful: {payment_status}")
                 return Response({'message': 'Payment not successful'}, status=status.HTTP_200_OK)
                 
-            # Get XP pack information
-            xp_pack_id = None
+            # Get XP pack product_id from product_cart (Dodo always sends 'product_id')
+            xp_pack_product_id = None
             for item in product_cart:
-                if 'id' in item:
-                    xp_pack_id = item['id']
+                if 'product_id' in item:
+                    xp_pack_product_id = item['product_id']
                     break
-                    
-            if not xp_pack_id:
-                logger.error("[DODO WEBHOOK] No XP pack ID found in product cart")
-                return Response({'error': 'No XP pack ID found'}, status=status.HTTP_400_BAD_REQUEST)
-                
+
+            if not xp_pack_product_id:
+                logger.error("[DODO WEBHOOK] No XP pack product_id found in product cart")
+                return Response({'error': 'No XP pack product_id found'}, status=status.HTTP_400_BAD_REQUEST)
+
             # Find user
             try:
                 user = CustomUser.objects.get(email=user_email)
