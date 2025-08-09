@@ -355,14 +355,14 @@ export default function YourProfileScreen() {
         </View>
 
         {/* Personal Info Card */}
-        <View style={stylesRef.card}>
+        <View style={themedStyles.card}>
           <Text style={themedStyles.cardTitle}>Personal Information</Text>
           <View style={stylesRef.infoRow}>
             <Text style={stylesRef.infoLabel}>Username</Text>
             <TextInput
               value={fullName}
               onChangeText={setFullName}
-              style={stylesRef.infoInput}
+              style={themedStyles.infoInput}
               placeholder="Username"
               placeholderTextColor="#9ca3af"
             />
@@ -372,7 +372,7 @@ export default function YourProfileScreen() {
             <TextInput
               value={college}
               onChangeText={setCollege}
-              style={stylesRef.infoInput}
+              style={themedStyles.infoInput}
               placeholder="College"
               placeholderTextColor="#9ca3af"
             />
@@ -415,7 +415,7 @@ export default function YourProfileScreen() {
             <TextInput
               value={year}
               onChangeText={setYear}
-              style={stylesRef.infoInput}
+              style={themedStyles.infoInput}
               placeholder="Year"
               placeholderTextColor="#9ca3af"
             />
@@ -425,7 +425,7 @@ export default function YourProfileScreen() {
             <TextInput
               value={branch}
               onChangeText={setBranch}
-              style={stylesRef.infoInput}
+              style={themedStyles.infoInput}
               placeholder="Branch"
               placeholderTextColor="#9ca3af"
             />
@@ -434,7 +434,7 @@ export default function YourProfileScreen() {
 
         {/* Referral Card */}
         {referralCode && (
-          <View style={stylesRef.card}>
+          <View style={themedStyles.card}>
             <Text style={stylesRef.cardTitle}>Invite Friends</Text>
             <Text style={stylesRef.cardSubtitle}>Share your referral code and earn rewards when friends join!</Text>
             <View style={stylesRef.referralCodeRow}>
@@ -455,13 +455,13 @@ export default function YourProfileScreen() {
         )}
 
         {/* Bio & Hobbies Card */}
-        <View style={stylesRef.card}>
+        <View style={themedStyles.card}>
           <Text style={stylesRef.cardTitle}>About Me</Text>
           <Text style={stylesRef.infoLabel}>Bio</Text>
           <TextInput
             value={bio}
             onChangeText={setBio}
-            style={[stylesRef.infoInput, { minHeight: 60 }]}
+            style={[themedStyles.infoInput, { minHeight: 60 }]}
             placeholder="Tell us about yourself"
             placeholderTextColor="#9ca3af"
             multiline
@@ -470,14 +470,14 @@ export default function YourProfileScreen() {
           <TextInput
             value={hobbies}
             onChangeText={setHobbies}
-            style={stylesRef.infoInput}
+            style={themedStyles.infoInput}
             placeholder="e.g. Coding, Basketball, Photography"
             placeholderTextColor="#9ca3af"
           />
         </View>
 
         {/* Photo Gallery Card */}
-        <View style={stylesRef.card}>
+        <View style={themedStyles.card}>
           <View style={stylesRef.galleryHeaderRow}>
             <Text style={stylesRef.cardTitle}>Photo Gallery</Text>
             {(uploadedPhotos.length + pendingPhotos.length) < 6 && (
