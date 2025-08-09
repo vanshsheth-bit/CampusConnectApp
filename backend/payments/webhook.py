@@ -61,6 +61,9 @@ class DodoPaymentsWebhookView(APIView):
                 # If like_id is missing, try to recover it from pending Payment record
                 if not like_id:
                     payment = Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')).first()
+                    logger.info(f"[DODO WEBHOOK][DEBUG] Payment record for session: {payment}")
+                    if payment:
+                        logger.info(f"[DODO WEBHOOK][DEBUG] Payment.description: {payment.description}")
                     if payment and payment.description and 'like_id=' in payment.description:
                         try:
                             like_id = int(payment.description.split('like_id=')[1].split(',')[0])
