@@ -55,25 +55,45 @@ class ChatMessageSerializer(serializers.ModelSerializer):
     def get_media(self, obj):
         # DEBUG: Print all relevant info for diagnostics
         import logging
-        try:
-            logging.warning(f"[SERIALIZER DEBUG] get_media: message_id={getattr(obj, 'id', None)}, media={getattr(obj, 'media', None)}, media_type={getattr(obj, 'media_type', None)}")
-        except Exception as e:
-            logging.error(f"[SERIALIZER DEBUG] Error logging media info: {e}")
         """
-        Return clean Cloudinary URL for media field.
-        Handles CloudinaryField, legacy string URLs, and FileField double-URL issues.
-        Ensures correct Cloudinary video/image URL, strips repeated segments, never returns malformed URLs.
+        Always return the correct Cloudinary URL based on media_type.
+        Extracts public_id from any form of media field and reconstructs the proper URL.
         """
         if not obj.media:
             return None
-        try:
-            import re
-            # If media is a Cloudinary public_id (not a full URL)
-            if isinstance(obj.media, str) and not obj.media.startswith(('http://', 'https://')):
-                public_id = obj.media
-                from django.conf import settings
-                cloud_name = None
-                if hasattr(settings, 'CLOUDINARY_STORAGE') and settings.CLOUDINARY_STORAGE:
+        
+        import re
+        from django.conf import settings
+        
+        # Get cloud name from settings
+        cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
+        if not cloud_name:
+            # Fallback: return original media if no cloud name configured
+            return str(obj.media) if obj.media else None
+        
+        # Extract public_id from various input formats
+        public_id = None
+        media_str = str(obj.media)
+        
+        # Case 1: Full Cloudinary URL - extract public_id
+        cloudinary_pattern = r'https?://res\.cloudinary\.com/[^/]+/(?:image|video|auto)/upload/(?:v\d+/)?(.+?)(?:\.[a-zA-Z0-9]+)?(?:\?.*)?$'
+        match = re.search(cloudinary_pattern, media_str)
+        
+        if match:
+            # Extract public_id from full Cloudinary URL
+            public_id = match.group(1)
+        elif media_str.startswith(('http://', 'https://')):
+            # Non-Cloudinary URL - return as is (edge case)
+            return media_str
+        else:
+            # Case 2: Already a public_id or relative path
+            public_id = media_str
+        
+        # Clean up public_id (remove any leading/trailing slashes or whitespace)
+        if public_id:
+            public_id = public_id.strip().strip('/')
+        
+        if not public_id:
                     cloud_name = settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
                 if not cloud_name:
                     cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
