@@ -65,40 +65,47 @@ class DodoPaymentsWebhookView(APIView):
             if unlock_product_id:
                 # If like_id is missing, try to recover it from pending Payment record
                 if not like_id:
-                    # Try to extract payment_session_id from custom_fields in product_cart
-                    session_id = None
-                    for item in product_cart:
-                        custom_fields = item.get('custom_fields', {})
-                        if custom_fields and 'payment_session_id' in custom_fields:
-                            session_id = custom_fields['payment_session_id']
-                            break
-                    logger.info(f"[WEBHOOK DEBUG] Filtering for session_id={session_id!r} (type={type(session_id)})")
-                    session_id = (session_id or '').strip() if session_id else None
-                    payments = []
-                    if session_id:
-                        payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=session_id))
-                        logger.info(f"[DODO WEBHOOK][DEBUG] Payments found for session: count={len(payments)}")
-                    else:
-                        # Fallback: try to match by user_email, amount, product_id, and status='pending'
-                        logger.warning("[DODO WEBHOOK][FALLBACK] No session_id in webhook, using fallback matching.")
-                        try:
-                            user = CustomUser.objects.get(email=user_email)
-                            fallback_payments = Payment.objects.filter(
-                                payment_gateway='dodo',
-                                user=user,
-                                amount=amount_paid / 100.0,  # Dodo amount is usually in paise
-                                status='pending',
-                                description__icontains='WhoLikedYou unlock',
-                            ).order_by('-created_at')
-                            payments = list(fallback_payments)
-                            logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found: count={len(payments)}")
-                        except Exception as e:
-                            logger.error(f"[DODO WEBHOOK][FALLBACK] Error in fallback matching: {e}")
-
+                    try:
+                        user = CustomUser.objects.get(email=user_email)
+                    except CustomUser.DoesNotExist:
+                        logger.error(f"[DODO WEBHOOK] User not found with email: {user_email}")
+                        return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
+                    from django.utils import timezone
+                    from datetime import timedelta
+                    now = timezone.now()
+                    fallback_payments = Payment.objects.filter(
+                        payment_gateway='dodo',
+                        user=user,
+                        amount=amount_paid / 100.0,  # Dodo amount is usually in paise
+                        status='pending',
+                        description__icontains='WhoLikedYou unlock',
+                        created_at__gte=now - timedelta(minutes=15),
+                    ).order_by('-created_at')
+                    payments = list(fallback_payments)
+                    logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found: count={len(payments)}")
                     for p in payments:
-                        logger.info(f"[DODO WEBHOOK][DEBUG] Payment: id={p.id}, user={p.user_id}, amount={p.amount}, status={p.status}, description={p.description}, created_at={p.created_at}, updated_at={p.updated_at}")
-                    payment = payments[0] if payments else None
-                    if payment and payment.description and 'like_id=' in payment.description:
+                        logger.info(f"[DODO WEBHOOK][FALLBACK] Candidate: id={p.id}, created_at={p.created_at}, session_id={p.payment_session_id}, desc={p.description}")
+                    # If a payment is matched, save dodo payment_id for idempotency
+                    if payments:
+                        payment = payments[0]
+                        if payment.dodo_payment_id != payment_id:
+                            payment.dodo_payment_id = payment_id
+                            payment.save(update_fields=["dodo_payment_id"])
+                    else:
+                        logger.error(f"[DODO WEBHOOK] No matching payment found for unlock")
+                        return Response({'error': 'No matching payment found'}, status=status.HTTP_404_NOT_FOUND)
+                except Exception as e:
+                    logger.error(f"[DODO WEBHOOK][FALLBACK] Error in fallback matching: {e}")
+                    return Response({'error': 'Error in fallback matching'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+                for p in payments:
+                    logger.info(f"[DODO WEBHOOK][DEBUG] Payment: id={p.id}, user={p.user_id}, amount={p.amount}, status={p.status}, description={p.description}, created_at={p.created_at}, updated_at={p.updated_at}")
+                payment = payments[0] if payments else None
+                if payment and payment.description and 'like_id=' in payment.description:
+                    try:
+                        like_id = int(payment.description.split('like_id=')[1].split(',')[0])
+                    except Exception:
+                        like_id = None
                         try:
                             like_id = int(payment.description.split('like_id=')[1].split(',')[0])
                         except Exception:
