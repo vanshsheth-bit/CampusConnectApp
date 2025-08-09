@@ -43,9 +43,16 @@ const PaymentHistoryScreen: React.FC = () => {
       ) : payments.length > 0 ? (
         payments.map((p, idx) => (
           <View key={idx} style={themedStyles.card}>
-            <Text style={themedStyles.amount}>₹{p.amount}</Text>
-            <Text style={themedStyles.date}>{new Date(p.date).toLocaleString()}</Text>
+            {p.type === 'unlock_payment' ? (
+              <Text style={themedStyles.amount}>
+                🔓 Who Liked You Unlock
+              </Text>
+            ) : (
+              <Text style={themedStyles.amount}>₹{p.amount}</Text>
+            )}
+            <Text style={themedStyles.date}>{p.formatted_date} {p.formatted_time}</Text>
             <Text style={themedStyles.status}>{p.status}</Text>
+            <Text style={themedStyles.status}>{p.description}</Text>
           </View>
         ))
       ) : (
