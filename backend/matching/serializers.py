@@ -94,27 +94,16 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             public_id = public_id.strip().strip('/')
         
         if not public_id:
-                    cloud_name = settings.CLOUDINARY_STORAGE.get('CLOUD_NAME')
-                if not cloud_name:
-                    cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
-                if not cloud_name:
-                    import os
-                    cloud_name = os.environ.get('CLOUDINARY_CLOUD_NAME')
-                if cloud_name:
-                    if hasattr(obj, 'media_type') and obj.media_type == 'video':
-                        url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
-                    else:
-                        url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
-                    # Remove any /auto/upload/ or other repeated/malformed segments
-                    url = re.sub(r'/auto/upload/', '/video/upload/' if (hasattr(obj, 'media_type') and obj.media_type == 'video') else '/image/upload/', url)
-                    url = re.sub(r'((?:video|image|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
-                    url = re.sub(r'(/upload/)+', '/upload/', url)
-                    url = re.sub(r'(/v1/)+', '/v1/', url)
-                    url = re.sub(r'^/media/(https://res\.cloudinary\.com/)', r'\1', url)
-                    if url.startswith('http://'):
-                        url = url.replace('http://', 'https://', 1)
-                    logging.warning(f"[SERIALIZER DEBUG FINAL] get_media: message_id={getattr(obj, 'id', None)}, media_type={getattr(obj, 'media_type', None)}, media={getattr(obj, 'media', None)}, FINAL_URL={url}")
-                    return url
+            return None
+        
+        # Reconstruct the correct URL based on media_type
+        media_type = getattr(obj, 'media_type', None)
+        if media_type == 'video':
+            url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
+        else:
+            url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
+        return url
+
             # Case 1: Direct string URL (already absolute)
             if isinstance(obj.media, str):
                 url = obj.media
