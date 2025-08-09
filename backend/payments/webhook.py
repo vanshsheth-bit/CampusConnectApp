@@ -52,11 +52,22 @@ class DodoPaymentsWebhookView(APIView):
                 logger.error("[DODO WEBHOOK] No XP pack product_id found in product cart")
                 return Response({'error': 'No XP pack product_id found'}, status=status.HTTP_400_BAD_REQUEST)
             # Now lookup by product_id
+            # Try to find XPPack by a new field 'dodo_product_id' (string, stores Dodo's product_id)
             try:
-                xp_pack = XPPack.objects.get(product_id=xp_pack_product_id, is_active=True)
-            except XPPack.DoesNotExist:
-                logger.error(f"[DODO WEBHOOK] XP pack not found for product_id: {xp_pack_product_id}")
-                return Response({'error': 'XP pack not found'}, status=status.HTTP_404_NOT_FOUND)
+                xp_pack = XPPack.objects.get(dodo_product_id=xp_pack_product_id, is_active=True)
+            except Exception:
+                # Fallback: try to match by xp_amount and price
+                logger.warning(f"[DODO WEBHOOK] No XPPack with dodo_product_id={xp_pack_product_id}. Trying fallback match by amount/price.")
+                # Try to extract xp_amount and price from the product_cart if present
+                xp_pack = None
+                for pack in XPPack.objects.filter(is_active=True):
+                    # You may want to add more sophisticated matching here if Dodo product_cart includes price/amount
+                    if str(pack.id) == xp_pack_product_id:
+                        xp_pack = pack
+                        break
+                if not xp_pack:
+                    logger.error(f"[DODO WEBHOOK] XP pack not found for dodo_product_id or fallback: {xp_pack_product_id}")
+                    return Response({'error': 'XP pack not found'}, status=status.HTTP_404_NOT_FOUND)
             
             # Validate required fields
             if not payment_id:

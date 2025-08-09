@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { DeviceEventEmitter } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import { DeviceEventEmitter, AppState } from 'react-native';
 import {
   View,
   Text,
@@ -75,6 +75,11 @@ const PAYMENT_METHODS = [
 const XPScreen = () => {
   // XP packs are now fetched dynamically from backend
   const [xpPacks, setXpPacks] = useState<{id:number; xp_amount:number; price:number; display_order:number;}[]>([]);
+  const [showBuyXPModal, setShowBuyXPModal] = useState(false);
+  const [selectedPack, setSelectedPack] = useState<any>(null);
+  const [selectedMethod, setSelectedMethod] = useState<any>(PAYMENT_METHODS[0]);
+  const [methodInput, setMethodInput] = useState('');
+  const [buyLoading, setBuyLoading] = useState(false);
 
   useEffect(() => {
     api.get('/xp/packs/')
@@ -96,26 +101,180 @@ const XPScreen = () => {
   const [spendActions, setSpendActions] = useState<any[]>([]);
   const [transactionHistory, setTransactionHistory] = useState<any[]>([]);
   const [actionLoading, setActionLoading] = useState<{[key:string]: boolean}>({});
-const [showBuyXPModal, setShowBuyXPModal] = useState(false);
-const [selectedPack, setSelectedPack] = useState<any>(null);
-const [selectedMethod, setSelectedMethod] = useState<any>(PAYMENT_METHODS[0]);
-const [methodInput, setMethodInput] = useState('');
-const [buyLoading, setBuyLoading] = useState(false);
+
   const [referralCode, setReferralCode] = useState<string | null>(null);
   const [referralEarnXP, setReferralEarnXP] = useState<number | null>(null);
   const [referralFriendXP, setReferralFriendXP] = useState<number | null>(null);
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
+  // Interface for payment in progress tracking
+  interface PaymentInProgress {
+    inProgress: boolean;
+    startTime: number;
+    packId: number;
+    xpAmount: number;
+  }
+  
+  // Reference to track if a payment is in progress
+  const paymentInProgressRef = useRef<PaymentInProgress | null>(null);
+  const paymentPollTimerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Function to handle payment retry
+  const handlePaymentRetry = (packId: number) => {
+    // Find the pack by ID
+    const packToSelect = xpPacks.find(pack => pack.id === packId);
+    if (packToSelect) {
+      setSelectedPack(packToSelect);
+      setShowBuyXPModal(true);
+    } else {
+      // If pack not found, refresh packs first then show modal
+      fetchXPData().then(() => {
+        const refreshedPack = xpPacks.find(pack => pack.id === packId);
+        if (refreshedPack) {
+          setSelectedPack(refreshedPack);
+          setShowBuyXPModal(true);
+        } else {
+          Alert.alert('XP Pack Unavailable', 'The selected XP pack is no longer available. Please choose another pack.');
+          setShowBuyXPModal(true);
+        }
+      });
+    }
+  };
+  
   // Fetch XP status and history on mount and on XP refresh event
   useEffect(() => {
     fetchXPData();
     fetchReferralCode();
+    
+    // Listen for XP refresh events
     const sub = DeviceEventEmitter.addListener('refreshXPData', () => {
       console.log('[XPScreen] refreshXPData event received, refreshing XP');
       fetchXPData();
     });
-    return () => sub.remove();
+    
+    // Listen for app foreground events to refresh XP data
+    const appStateListener = AppState.addEventListener('change', nextAppState => {
+      if (nextAppState === 'active') {
+        console.log('[XPScreen] App came to foreground, refreshing XP data');
+        fetchXPData();
+        
+        // If there was a payment in progress, check its status
+        if (paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
+          console.log('[XPScreen] Payment was in progress, checking status');
+          
+          // Check if this is a long pending payment
+          checkLongPendingPayment();
+          
+          // Check payment status
+          checkPendingPayment();
+        }
+      }
+    });
+    
+    // Cleanup function
+    return () => {
+      sub.remove();
+      appStateListener.remove();
+      
+      // Clear any pending timers
+      if (paymentPollTimerRef.current) {
+        clearTimeout(paymentPollTimerRef.current);
+        paymentPollTimerRef.current = null;
+      }
+    };
+  }, []);
+  
+  // Function to check pending payment status
+  const checkPendingPayment = async () => {
+    try {
+      console.log('[XPScreen] Checking pending payment status');
+      const statusRes = await paymentAPI.getPaymentStatus();
+      
+      if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
+        console.log('[XPScreen] Pending payment completed successfully');
+        paymentInProgressRef.current = null;
+        
+        // Clear any existing poll timer
+        if (paymentPollTimerRef.current) {
+          clearTimeout(paymentPollTimerRef.current);
+          paymentPollTimerRef.current = null;
+        }
+        
+        Alert.alert(
+          'Payment Success', 
+          `Your XP purchase was successful! ${statusRes.data.latest_paid_xp_purchase.xp_amount} XP has been credited to your account.`,
+          [{ text: 'Great!', onPress: () => fetchXPData() }]
+        );
+        return true; // Payment was successful
+      } else {
+        console.log('[XPScreen] No completed payment found');
+        return false; // No completed payment found
+      }
+    } catch (error) {
+      console.error('[XPScreen] Error checking pending payment:', error);
+      return false; // Error occurred
+    }
+  };
+  
+  // Function to check if a payment has been pending for too long
+  const checkLongPendingPayment = () => {
+    if (paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
+      const currentTime = new Date().getTime();
+      const paymentStartTime = paymentInProgressRef.current.startTime || 0;
+      const elapsedMinutes = (currentTime - paymentStartTime) / (1000 * 60);
+      
+      // If payment has been pending for more than 10 minutes, ask user if they want to cancel
+      if (elapsedMinutes > 10) {
+        Alert.alert(
+          'Payment Still in Progress', 
+          'We noticed that you have a payment in progress for more than 10 minutes. Would you like to check the status or cancel it?',
+          [
+            { text: 'Check Status', onPress: () => checkPendingPayment() },
+            { text: 'Cancel Payment', onPress: () => handlePaymentCancel() },
+            { text: 'Keep Waiting', style: 'cancel' }
+          ]
+        );
+      }
+    }
+  };
+  
+  // Function to cancel ongoing payment polling
+  const cancelPaymentPolling = () => {
+    if (paymentPollTimerRef.current) {
+      console.log('[XPScreen] Cancelling payment polling');
+      clearTimeout(paymentPollTimerRef.current);
+      paymentPollTimerRef.current = null;
+    }
+    paymentInProgressRef.current = null;
+  };
+  
+
+  
+  // Function to handle payment cancellation by user
+  const handlePaymentCancel = () => {
+    console.log('[XP BUY][Payment] Payment cancelled by user');
+    
+    // Cancel any ongoing polling
+    cancelPaymentPolling();
+    
+    // Reset payment in progress flag
+    paymentInProgressRef.current = null;
+    
+    // Show confirmation to user
+    Alert.alert(
+      'Payment Cancelled', 
+      'Your payment process has been cancelled. You can try again anytime.',
+      [{ text: 'OK' }]
+    );
+  };
+  
+  // Function to handle component unmount or navigation away
+  useEffect(() => {
+    return () => {
+      // Cleanup any payment polling when component unmounts
+      cancelPaymentPolling();
+    };
   }, []);
 
   const handleRefresh = async () => {
@@ -125,22 +284,46 @@ const [buyLoading, setBuyLoading] = useState(false);
   };
 
   const fetchXPData = async () => {
-    // ...
     setLoading(true);
     try {
-      console.log('🔍 Fetching XP data...');
+      console.log('[XPScreen][fetchXPData] Fetching XP data...');
+      
+      // Fetch XP packs first to ensure they're available
+      try {
+        const packsRes = await api.get('/xp/packs/');
+        console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE:', packsRes.data);
+        
+        if (packsRes.data && Array.isArray(packsRes.data)) {
+          // Sort packs by display_order and then by xp_amount
+          const sortedPacks = [...packsRes.data].sort((a, b) => {
+            if (a.display_order !== b.display_order) {
+              return a.display_order - b.display_order;
+            }
+            return a.xp_amount - b.xp_amount;
+          });
+          
+          setXpPacks(sortedPacks);
+        } else {
+          console.error('[XPScreen][fetchXPData] Invalid XP packs data:', packsRes.data);
+          setXpPacks([]);
+        }
+      } catch (packsError) {
+        console.error('[XPScreen][fetchXPData] Error fetching XP packs:', packsError);
+        setXpPacks([]);
+      }
       
       // XP balance
       const xpRes = await api.get('/users/xp/status/');
-      console.log('XP STATUS RESPONSE:', xpRes.data); // <-- Debug log
+      console.log('[XPScreen][fetchXPData] XP STATUS RESPONSE:', xpRes.data);
+      
       // Track remaining ads today (default 3 if not present)
       setRemainingAdsToday(typeof xpRes.data.remaining_ads_today === 'number' ? xpRes.data.remaining_ads_today : 3);
       
       if (xpRes.data && typeof xpRes.data.xp === 'number') {
         setCurrentXP(xpRes.data.xp);
-        console.log('✅ XP set to:', xpRes.data.xp);
+        console.log('[XPScreen][fetchXPData] XP set to:', xpRes.data.xp);
       } else {
-        console.log('❌ Invalid XP data received:', xpRes.data);
+        console.error('[XPScreen][fetchXPData] Invalid XP data received:', xpRes.data);
         setCurrentXP(0); // Set to 0 instead of null
       }
       
@@ -149,7 +332,7 @@ const [buyLoading, setBuyLoading] = useState(false);
       
       // XP history
       const histRes = await api.get('/users/xp/history/');
-      console.log('XP HISTORY RESPONSE:', histRes.data); // <-- Debug log
+      console.log('[XPScreen][fetchXPData] XP HISTORY RESPONSE:', histRes.data);
       
       if (histRes.data && histRes.data.history) {
         setTransactionHistory(
@@ -706,43 +889,189 @@ const handleEarnAction = async (action: any) => {
                     };
 
                     // Use the dedicated payment API function
+                    console.log('[XP BUY][Payment] Initiating payment with payload:', payload);
                     const res = await paymentAPI.initiateDodoPayment(payload);
+                    console.log('[XP BUY][Payment] Payment initiation response:', res.data);
+                    
+                    // Store payment details for reference
+                    const paymentDetails = {
+                      xp_pack_id: selectedPack.id,
+                      xp_amount: selectedPack.xp_amount,
+                      price: selectedPack.price,
+                      payment_method: selectedMethod.key,
+                      timestamp: new Date().toISOString(),
+                      payment_id: res.data.payment_id || null
+                    };
+                    
+                    // Reset UI state
                     setShowBuyXPModal(false);
                     setSelectedMethod(PAYMENT_METHODS[0]);
                     setMethodInput('');
                     setSelectedPack(null); // Always clear selectedPack after payment attempt
+                    
                     if (res.data && res.data.payment_link) {
-                      Linking.openURL(res.data.payment_link);
+                      // Open payment link in browser
+                      console.log('[XP BUY][Payment] Opening payment link:', res.data.payment_link);
+                      
+                      // Store the payment details for potential retry
+                      const currentPaymentDetails = { ...paymentDetails };
+                      
+                      // Open the payment link and handle the case when user returns without completing payment
+                      Linking.openURL(res.data.payment_link).catch(err => {
+                        console.error('[XP BUY][Payment] Error opening payment link:', err);
+                        paymentInProgressRef.current = null;
+                        Alert.alert(
+                          'Payment Error',
+                          'Could not open payment page. Please try again.',
+                          [
+                            { text: 'Try Again', onPress: () => handlePaymentRetry(currentPaymentDetails.xp_pack_id) },
+                            { text: 'Cancel', style: 'cancel' }
+                          ]
+                        );
+                      });
+                      
+                      // Set payment in progress flag with timestamp
+                      paymentInProgressRef.current = {
+                        inProgress: true,
+                        startTime: new Date().getTime(),
+                        packId: selectedPack.id,
+                        xpAmount: selectedPack.xp_amount
+                      };
+                      
                       // Start polling for payment status
                       let pollCount = 0;
-                      const maxPolls = 24; // 2 minutes
-                      const pollInterval = 5000;
+                      const maxPolls = 24; // 2 minutes (24 * 5 seconds)
+                      const pollInterval = 5000; // 5 seconds
+                      
+                      // Clear any existing timer
+                      if (paymentPollTimerRef.current) {
+                        clearTimeout(paymentPollTimerRef.current);
+                        paymentPollTimerRef.current = null;
+                      }
+                      
                       const pollPaymentStatus = async () => {
                         try {
+                          console.log(`[XP BUY][Payment] Polling payment status (${pollCount+1}/${maxPolls})`);
                           // Use the dedicated payment API function to check status
                           const statusRes = await paymentAPI.getPaymentStatus();
+                          console.log('[XP BUY][Payment] Status response:', statusRes.data);
+                          
                           if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
-                            Alert.alert('Payment Success', 'XP credited to your account!');
-                            fetchXPData();
+                            // Clear any existing poll timer
+                            if (paymentPollTimerRef.current) {
+                              clearTimeout(paymentPollTimerRef.current);
+                              paymentPollTimerRef.current = null;
+                            }
+                            
+                            // Reset payment in progress flag
+                            paymentInProgressRef.current = null;
+                            
+                            console.log('[XP BUY][Payment] Payment successful!');
+                            Alert.alert(
+                              'Payment Success', 
+                              `${paymentDetails.xp_amount} XP has been credited to your account!`,
+                              [{ text: 'Great!', onPress: () => fetchXPData() }]
+                            );
                             return;
                           }
                         } catch (e) {
-                          console.error('Error polling payment status:', e);
+                          console.error('[XP BUY][Payment] Error polling payment status:', e);
                         }
+                        
                         pollCount++;
                         if (pollCount < maxPolls) {
-                          setTimeout(pollPaymentStatus, pollInterval);
+                          paymentPollTimerRef.current = setTimeout(pollPaymentStatus, pollInterval);
                         } else {
-                          Alert.alert('Payment Timeout', 'We could not confirm your payment automatically. If you completed payment, your XP will be credited soon.');
+                          // Reset payment in progress flag after max polls
+                          paymentInProgressRef.current = null;
+                          
+                          // Clear any existing poll timer
+                          if (paymentPollTimerRef.current) {
+                            clearTimeout(paymentPollTimerRef.current);
+                            paymentPollTimerRef.current = null;
+                          }
+                          
+                          console.log('[XP BUY][Payment] Polling timed out after', maxPolls * pollInterval / 1000, 'seconds');
+                          Alert.alert(
+                            'Payment Status Unknown', 
+                            'We could not confirm your payment automatically. If you completed the payment, your XP will be credited soon. You can refresh the screen to check.',
+                            [
+                              { text: 'Check Now', onPress: () => {
+                                // Manual check one more time
+                                console.log('[XP BUY][Payment] Manual check initiated by user');
+                                checkPendingPayment();
+                                fetchXPData();
+                              }},
+                              { text: 'Try Again', onPress: () => handlePaymentRetry(paymentDetails.xp_pack_id) },
+                              { text: 'Cancel Payment', onPress: () => handlePaymentCancel() },
+                              { text: 'OK', style: 'cancel' }
+                            ]
+                          );
                         }
                       };
-                      pollPaymentStatus();
+                      
+                      // Start the first poll after a short delay to allow the payment to be processed
+                      paymentPollTimerRef.current = setTimeout(pollPaymentStatus, 3000);
+                      
+                      // Set a listener for app coming back to foreground to immediately check payment status
+                      const appStateChangeHandler = AppState.addEventListener('change', (nextAppState) => {
+                        if (nextAppState === 'active' && paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
+                          console.log('[XP BUY][Payment] App returned to foreground, checking payment status immediately');
+                          // Clear existing polling and check immediately
+                          if (paymentPollTimerRef.current) {
+                            clearTimeout(paymentPollTimerRef.current);
+                            paymentPollTimerRef.current = null;
+                          }
+                          
+                          // Check if this is a long pending payment
+                          checkLongPendingPayment();
+                          
+                          // Ask user if they completed the payment or want to cancel
+                          Alert.alert(
+                            'Payment Status', 
+                            'Did you complete the payment?',
+                            [
+                              { 
+                                text: 'Yes, Check Status', 
+                                onPress: () => {
+                                  console.log('[XP BUY][Payment] User confirmed payment completion, checking status');
+                                  pollPaymentStatus();
+                                }
+                              },
+                              { 
+                                text: 'No, Cancel', 
+                                style: 'cancel',
+                                onPress: () => {
+                                  console.log('[XP BUY][Payment] User cancelled payment process');
+                                  handlePaymentCancel();
+                                }
+                              }
+                            ]
+                          );
+                          
+                          // Remove this listener after it's triggered once
+                          appStateChangeHandler.remove();
+                        }
+                      });
                     } else {
-                      Alert.alert('Error', 'Failed to get payment link.');
+                       // Reset payment in progress flag
+                       paymentInProgressRef.current = null;
+                       
+                       // Store the payment details for potential retry
+                       const currentPaymentDetails = { ...paymentDetails };
+                       
+                       Alert.alert(
+                         'Payment Error', 
+                         'Failed to get payment link. Please try again.',
+                         [
+                           { text: 'Try Again', onPress: () => handlePaymentRetry(currentPaymentDetails.xp_pack_id) },
+                           { text: 'Cancel', style: 'cancel' }
+                         ]
+                       );
                     }
                   } catch (err: any) {
                     // Enhanced error logging with detailed information
-                    console.error('Payment initiation error:', {
+                    console.error('[XP BUY][Payment] Payment initiation error:', {
                       status: err?.response?.status,
                       data: err?.response?.data,
                       message: err?.message,
@@ -753,35 +1082,94 @@ const handleEarnAction = async (action: any) => {
                       headers: err?.config?.headers,
                       hasToken: err?.config?.headers?.Authorization ? 'Yes' : 'No'
                     });
+                    
                     // Provide more specific error messages based on HTTP status
                     let errorTitle = 'Payment Failed';
                     let errorMessage = 'Payment initiation failed.';
+                    let retryAction = true; // Whether to show retry button
+                    
                     if (err?.response) {
                       const status = err.response.status;
                       if (status === 401 || status === 403) {
                         errorTitle = 'Authentication Error';
-                        errorMessage = 'Authentication failed. Please log out and log in again.';
+                        errorMessage = 'Your session has expired. Please log out and log in again.';
+                        retryAction = false;
                       } else if (status === 404) {
                         errorTitle = 'Service Unavailable';
                         errorMessage = 'Payment service is currently unavailable. Please try again later.';
+                      } else if (status >= 500) {
+                        errorTitle = 'Server Error';
+                        errorMessage = 'Our payment server is experiencing issues. Please try again later.';
                       } else if (err.response.data?.error) {
                         // Use backend error message if available
                         errorTitle = 'Payment Error';
-                        errorMessage = `${err.response.data.error} (Status: ${status})`;
+                        errorMessage = err.response.data.error;
+                        
+                        // Handle specific error messages
+                        if (errorMessage.toLowerCase().includes('invalid upi')) {
+                          errorMessage = 'The UPI ID you entered appears to be invalid. Please check and try again.';
+                        } else if (errorMessage.toLowerCase().includes('xp pack')) {
+                          errorMessage = 'The selected XP pack is no longer available. Please refresh and try again.';
+                        }
                       } else {
                         errorTitle = 'Payment Error';
                         errorMessage = `${errorMessage} (Status: ${status})`;
                       }
                     } else if (!err?.response && err?.message) {
                       // Network error
-                      errorTitle = 'Connection Error';
-                      errorMessage = `Network error: ${err.message}`;
+                      if (err.message.includes('Network Error') || err.message.includes('timeout')) {
+                        errorTitle = 'Connection Error';
+                        errorMessage = 'Unable to connect to payment service. Please check your internet connection and try again.';
+                        
+                        // Add automatic retry option for network errors
+                        if (selectedPack && selectedPack.id) {
+                          const packId = selectedPack.id;
+                          const retryDelay = 3000; // 3 seconds
+                          
+                          Alert.alert(
+                            errorTitle,
+                            `${errorMessage}\n\nWould you like to retry automatically in 3 seconds?`,
+                            [
+                              { 
+                                text: 'Auto Retry', 
+                                onPress: () => {
+                                  // Show toast or some indication
+                                  console.log('[XP BUY][Payment] Auto-retrying payment in 3 seconds...');
+                                  setTimeout(() => handlePaymentRetry(packId), retryDelay);
+                                }
+                              },
+                              { text: 'Try Again Now', onPress: () => handlePaymentRetry(packId) },
+                              { text: 'Cancel', style: 'cancel' }
+                            ]
+                          );
+                          return; // Skip the default alert
+                        }
+                      } else {
+                        errorTitle = 'Connection Error';
+                        errorMessage = `Network error: ${err.message}`;
+                      }
                     } else {
                       errorTitle = 'Unknown Error';
                       errorMessage = 'An unexpected error occurred. Please try again.';
                     }
-                    // Show a single alert with the appropriate title and message
-                    Alert.alert(errorTitle, errorMessage);
+                    
+                    // Reset payment in progress flag
+                    paymentInProgressRef.current = null;
+                    
+                    // Show alert with appropriate actions
+                    if (retryAction && selectedPack && selectedPack.id) {
+                      const packId = selectedPack.id;
+                      Alert.alert(
+                        errorTitle,
+                        errorMessage,
+                        [
+                          { text: 'Try Again', onPress: () => handlePaymentRetry(packId) },
+                          { text: 'Cancel', style: 'cancel' }
+                        ]
+                      );
+                    } else {
+                      Alert.alert(errorTitle, errorMessage);
+                    }
                   } finally {
                     setBuyLoading(false);
                   }
