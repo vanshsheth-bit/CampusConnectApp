@@ -46,7 +46,7 @@ class DodoPaymentsWebhookView(APIView):
             # DEBUG: Log all Payments and their session IDs
             all_payments = Payment.objects.all()
             for p in all_payments:
-                logger.info(f"[WEBHOOK DEBUG] Payment id={p.id}, session={p.payment_session_id}, status={p.status}, desc={p.description}")
+                logger.info(f"[WEBHOOK DEBUG] Payment id={p.id}, session={p.payment_session_id!r} (type={type(p.payment_session_id)}), status={p.status}, desc={p.description}")
 
             # Detect if this is a likedby unlock payment
             unlock_product_id = None
@@ -65,7 +65,10 @@ class DodoPaymentsWebhookView(APIView):
             if unlock_product_id:
                 # If like_id is missing, try to recover it from pending Payment record
                 if not like_id:
-                    payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')))
+                    session_id = event_data.get('payment_session_id')
+                    logger.info(f"[WEBHOOK DEBUG] Filtering for session_id={session_id!r} (type={type(session_id)})")
+                    session_id = (session_id or '').strip()
+                    payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=session_id))
                     logger.info(f"[DODO WEBHOOK][DEBUG] Payments found for session: count={len(payments)}")
                     for p in payments:
                         logger.info(f"[DODO WEBHOOK][DEBUG] Payment: id={p.id}, user={p.user_id}, amount={p.amount}, status={p.status}, description={p.description}, created_at={p.created_at}, updated_at={p.updated_at}")
