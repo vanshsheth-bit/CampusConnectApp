@@ -11,7 +11,8 @@ class PaymentStatusView(APIView):
     def get(self, request):
         user = request.user
         # Get latest paid XP purchase (Dodo)
-        latest_paid = Payment.objects.filter(user=user, status='paid', description__icontains='XP purchase').order_by('-created_at').first()
+        # Filter for latest paid XP purchase (Dodo or any XP payment)
+latest_paid = Payment.objects.filter(user=user, status='paid').order_by('-created_at').first()
         if latest_paid:
             return Response({
                 'latest_paid_xp_purchase': {
