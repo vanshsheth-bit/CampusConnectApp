@@ -94,9 +94,6 @@ class DodoPaymentsWebhookView(APIView):
                     else:
                         logger.error(f"[DODO WEBHOOK] No matching payment found for unlock")
                         return Response({'error': 'No matching payment found'}, status=status.HTTP_404_NOT_FOUND)
-                except Exception as e:
-                    logger.error(f"[DODO WEBHOOK][FALLBACK] Error in fallback matching: {e}")
-                    return Response({'error': 'Error in fallback matching'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
                 for p in payments:
                     logger.info(f"[DODO WEBHOOK][DEBUG] Payment: id={p.id}, user={p.user_id}, amount={p.amount}, status={p.status}, description={p.description}, created_at={p.created_at}, updated_at={p.updated_at}")
