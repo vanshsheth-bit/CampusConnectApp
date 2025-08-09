@@ -25,7 +25,7 @@ class Payment(models.Model):
     ], default='pending')
     currency = models.CharField(max_length=10, default='INR')
     description = models.CharField(max_length=255, blank=True, null=True)
-    payment_session_id = models.CharField(max_length=100, blank=True, null=True, db_index=True)
+    payment_session_id = models.CharField(max_length=100, blank=True, null=True, db_index=True, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
