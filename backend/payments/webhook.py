@@ -106,10 +106,6 @@ class DodoPaymentsWebhookView(APIView):
                         like_id = int(payment.description.split('like_id=')[1].split(',')[0])
                     except Exception:
                         like_id = None
-                        try:
-                            like_id = int(payment.description.split('like_id=')[1].split(',')[0])
-                        except Exception:
-                            like_id = None
                 if not like_id:
                     # As last resort, skip unlock logic if like_id is not found
                     logger.error(f"[DODO WEBHOOK] like_id missing for unlock payment with product_id={unlock_product_id}")
