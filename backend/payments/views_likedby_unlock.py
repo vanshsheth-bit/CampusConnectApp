@@ -61,7 +61,7 @@ class LikedByUnlockPaymentView(APIView):
             # 1. Create Payment FIRST, then call Dodo API
             payment = Payment.objects.create(
                 user=user,
-                amount=unlock_amount,
+                amount=unlock_amount,  # Will be updated after Dodo API call
                 currency='INR',
                 payment_gateway='dodo',
                 payment_session_id=payment_session_id,
@@ -75,9 +75,19 @@ class LikedByUnlockPaymentView(APIView):
             # 2. Then call Dodo API to get payment_url
             dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
             dodo_data = dodo_resp.json()
+            # Patch: update Payment.amount to match actual Dodo charged amount
+            actual_amount = None
+            if 'settlement_amount' in dodo_data:
+                actual_amount = float(dodo_data['settlement_amount']) / 100.0
+            elif 'total_amount' in dodo_data:
+                actual_amount = float(dodo_data['total_amount']) / 100.0
+            if actual_amount:
+                payment.amount = actual_amount
+                payment.save(update_fields=["amount"])
+                logger.info(f"[UNLOCK INITIATE] Updated Payment.id={payment.id} amount: config={unlock_amount} dodo_actual={actual_amount}")
             payment_url = dodo_data.get("payment_url") or dodo_data.get("payment_link") or dodo_data.get("payment_link_url")
             if not payment_url:
                 return Response({'error': 'Failed to get payment link from Dodo.'}, status=500)
-            return Response({'payment_url': payment_url, 'payment_session_id': payment_session_id, 'amount': float(unlock_amount)})
+            return Response({'payment_url': payment_url, 'payment_session_id': payment_session_id, 'amount': float(actual_amount) if actual_amount else float(unlock_amount)})
         except Exception as e:
             return Response({'error': str(e)}, status=500)
