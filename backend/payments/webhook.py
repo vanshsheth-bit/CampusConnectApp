@@ -130,10 +130,32 @@ class DodoPaymentsWebhookView(APIView):
                     target_user = who_like.liker
                     # Mark payment as completed and create unlock
                     with transaction.atomic():
-                        payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')))
-                        if len(payments) > 1:
-                            logger.error(f"[DODO WEBHOOK] Multiple Payments found for session_id={event_data.get('payment_session_id')}: {[p.id for p in payments]}")
-                        payment = payments[0] if payments else None
+                        payment = None
+                        session_id = event_data.get('payment_session_id')
+                        if session_id:
+                            payments = list(Payment.objects.filter(payment_gateway='dodo', payment_session_id=session_id))
+                            if len(payments) > 1:
+                                logger.error(f"[DODO WEBHOOK] Multiple Payments found for session_id={session_id}: {[p.id for p in payments]}")
+                            payment = payments[0] if payments else None
+                        else:
+                            # Fallback: match by user, amount (tolerance), status, description, recent window
+                            from django.utils import timezone
+                            from datetime import timedelta
+                            now = timezone.now()
+                            tolerance = 2
+                            fallback_payments = Payment.objects.filter(
+                                payment_gateway='dodo',
+                                user=user,
+                                status='pending',
+                                description__icontains='WhoLikedYou unlock',
+                                created_at__gte=now - timedelta(minutes=15),
+                                amount__gte=(amount_paid / 100.0) - tolerance,
+                                amount__lte=(amount_paid / 100.0) + tolerance,
+                            ).order_by('-created_at')
+                            logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found (no session_id): count={fallback_payments.count()}")
+                            for fp in fallback_payments:
+                                logger.info(f"[DODO WEBHOOK][FALLBACK] Candidate: id={fp.id}, created_at={fp.created_at}, session_id={fp.payment_session_id}, desc={fp.description}")
+                            payment = fallback_payments.first() if fallback_payments else None
                         if payment:
                             payment.status = 'completed'
                             payment.dodo_payment_id = payment_id
@@ -149,14 +171,18 @@ class DodoPaymentsWebhookView(APIView):
                                 payment.description = 'WhoLikedYou unlock'
                             payment.save()
                         else:
-                            logger.warning(f"[DODO WEBHOOK] No Payment found for session_id={event_data.get('payment_session_id')}, creating new Payment!")
+                            # Final fallback: never create duplicate dodo_payment_id
+                            if Payment.objects.filter(dodo_payment_id=payment_id).exists():
+                                logger.error(f"[DODO WEBHOOK] Payment with dodo_payment_id={payment_id} already exists. Skipping creation.")
+                                return Response({'error': 'Duplicate payment_id'}, status=status.HTTP_409_CONFLICT)
+                            logger.warning(f"[DODO WEBHOOK] No Payment found for session_id={session_id}, creating new Payment!")
                             payment = Payment.objects.create(
                                 user=user,
                                 amount=amount_paid,
                                 payment_gateway='dodo',
                                 dodo_payment_id=payment_id,
                                 status='completed',
-                                payment_session_id=event_data.get('payment_session_id'),
+                                payment_session_id=session_id,
                                 description=f'WhoLikedYou unlock,like_id={like_id}' if like_id else 'WhoLikedYou unlock',
                                 currency='INR',
                             )
