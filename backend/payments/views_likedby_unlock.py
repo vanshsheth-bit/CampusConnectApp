@@ -58,12 +58,7 @@ class LikedByUnlockPaymentView(APIView):
             "Content-Type": "application/json",
         }
         try:
-            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
-            dodo_data = dodo_resp.json()
-            payment_url = dodo_data.get("payment_url") or dodo_data.get("payment_link") or dodo_data.get("payment_link_url")
-            if not payment_url:
-                return Response({'error': 'Failed to get payment link from Dodo.'}, status=500)
-            # Optionally, create a Payment record here with status 'pending'
+            # 1. Create Payment FIRST, then call Dodo API
             Payment.objects.create(
                 user=user,
                 amount=unlock_amount,
@@ -73,6 +68,15 @@ class LikedByUnlockPaymentView(APIView):
                 description=f'WhoLikedYou unlock,like_id={like_id}',
                 status='pending',
             )
+            import logging
+            logger = logging.getLogger("payments")
+            logger.info(f"[UNLOCK INITIATE] Created Payment: user={user.id}, session_id={payment_session_id}, like_id={like_id}")
+            # 2. Then call Dodo API to get payment_url
+            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
+            dodo_data = dodo_resp.json()
+            payment_url = dodo_data.get("payment_url") or dodo_data.get("payment_link") or dodo_data.get("payment_link_url")
+            if not payment_url:
+                return Response({'error': 'Failed to get payment link from Dodo.'}, status=500)
             return Response({'payment_url': payment_url, 'payment_session_id': payment_session_id, 'amount': float(unlock_amount)})
         except Exception as e:
             return Response({'error': str(e)}, status=500)
