@@ -287,6 +287,7 @@ const XPScreen = () => {
         const packsRes = await api.get('/xp/packs/');
         console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE:', packsRes.data);
         
+        console.log('[XPScreen][fetchXPData] XP PACKS typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array, 'value:', packsRes.data?.xp_packs);
         if (Array.isArray(packsRes.data?.xp_packs)) {
           // Sort packs by display_order and then by xp_amount
           const sortedPacks = [...packsRes.data.xp_packs].sort((a, b) => {
@@ -298,7 +299,7 @@ const XPScreen = () => {
           
           setXpPacks(sortedPacks);
         } else {
-          console.error('[XPScreen][fetchXPData] Invalid XP packs data:', packsRes.data);
+          console.error('[XPScreen][fetchXPData] Invalid XP packs data:', packsRes.data, 'typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array, 'value:', packsRes.data?.xp_packs);
           setXpPacks([]);
         }
       } catch (packsError) {
