@@ -659,48 +659,58 @@ const handleEarnAction = async (action: any) => {
                 onPress={async () => {
                   setBuyLoading(true);
                   try {
+                    if (!selectedPack || !selectedPack.id) {
+                      Alert.alert('Error', 'Please select a valid XP pack.');
+                      setBuyLoading(false);
+                      return;
+                    }
+                    if (!selectedMethod || !selectedMethod.key) {
+                      Alert.alert('Error', 'Please select a valid payment method.');
+                      setBuyLoading(false);
+                      return;
+                    }
                     const payload = {
                       xp_pack_id: selectedPack.id,
                       payment_method: selectedMethod.key,
                       ...(selectedMethod.requiresInput && { upi_id: methodInput })
                     };
-                    
+
                     // Use the dedicated payment API function
                     const res = await paymentAPI.initiateDodoPayment(payload);
                     setShowBuyXPModal(false);
                     setSelectedMethod(PAYMENT_METHODS[0]);
                     setMethodInput('');
-                    setSelectedPack(null);
-                    if (res.data.payment_link) {
-  // Open payment link in browser
-  Linking.openURL(res.data.payment_link);
-  // Start polling for payment status
-  let pollCount = 0;
-  const maxPolls = 24; // 2 minutes
-  const pollInterval = 5000;
-  const pollPaymentStatus = async () => {
-    try {
-      // Use the dedicated payment API function to check status
-      const statusRes = await paymentAPI.getPaymentStatus();
-      if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
-        Alert.alert('Payment Success', 'XP credited to your account!');
-        fetchXPData();
-        return;
-      }
-    } catch (e) {
-      console.error('Error polling payment status:', e);
-    }
-    pollCount++;
-    if (pollCount < maxPolls) {
-      setTimeout(pollPaymentStatus, pollInterval);
-    } else {
-      Alert.alert('Payment Timeout', 'We could not confirm your payment automatically. If you completed payment, your XP will be credited soon.');
-    }
-  };
-  setTimeout(pollPaymentStatus, pollInterval);
-} else {
-  Alert.alert('Error', 'Failed to get payment link.');
-}
+                    // Do NOT clear selectedPack here; only clear after payment link is opened
+                     if (res.data.payment_link) {
+                      // Open payment link in browser
+                      Linking.openURL(res.data.payment_link);
+                      setSelectedPack(null); // Clear after payment link is opened
+                      // Start polling for payment status
+                      let pollCount = 0;
+                      const maxPolls = 24; // 2 minutes
+                      const pollInterval = 5000;
+                      const pollPaymentStatus = async () => {
+                        try {
+                          // Use the dedicated payment API function to check status
+                          const statusRes = await paymentAPI.getPaymentStatus();
+                          if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
+                            Alert.alert('Payment Success', 'XP credited to your account!');
+                            fetchXPData();
+                            return;
+                          }
+                        } catch (e) {
+                          console.error('Error polling payment status:', e);
+                        }
+                        pollCount++;
+                        if (pollCount < maxPolls) {
+                          setTimeout(pollPaymentStatus, pollInterval);
+                        } else {
+                          Alert.alert('Payment Timeout', 'We could not confirm your payment automatically. If you completed payment, your XP will be credited soon.');
+                        }
+                      };
+                    } else {
+                      Alert.alert('Error', 'Failed to get payment link.');
+                    }
                   } catch (err: any) {
                     // Enhanced error logging with detailed information
                     console.error('Payment initiation error:', {
@@ -709,41 +719,37 @@ const handleEarnAction = async (action: any) => {
                       message: err?.message,
                       url: err?.config?.url,
                       fullUrl: err?.config?.baseURL ? 
-                        `${err.config.baseURL}/${err.config.url}`.replace(/\/\//g, '/') : 
+                        `${err.config.baseURL}/${err.config.url}`.replace(/\/{2,}/g, '/') : 
                         err?.config?.url,
                       headers: err?.config?.headers,
                       hasToken: err?.config?.headers?.Authorization ? 'Yes' : 'No'
                     });
-                    
                     // Provide more specific error messages based on HTTP status
-                      let errorTitle = 'Payment Failed';
-                      let errorMessage = 'Payment initiation failed.';
-                      
-                      if (err?.response) {
-                        const status = err.response.status;
-                        
-                        if (status === 401 || status === 403) {
-                          errorTitle = 'Authentication Error';
-                          errorMessage = 'Authentication failed. Please log out and log in again.';
-                        } else if (status === 404) {
-                          errorTitle = 'Service Unavailable';
-                          errorMessage = 'Payment service is currently unavailable. Please try again later.';
-                        } else if (err.response.data?.error) {
-                          // Use backend error message if available
-                          errorTitle = 'Payment Error';
-                          errorMessage = `${err.response.data.error} (Status: ${status})`;
-                        } else {
-                          errorTitle = 'Payment Error';
-                          errorMessage = `${errorMessage} (Status: ${status})`;
-                        }
-                      } else if (!err.response && err.message) {
-                        // Network error
-                        errorTitle = 'Connection Error';
-                        errorMessage = `Network error: ${err.message}`;
+                    let errorTitle = 'Payment Failed';
+                    let errorMessage = 'Payment initiation failed.';
+                    if (err?.response) {
+                      const status = err.response.status;
+                      if (status === 401 || status === 403) {
+                        errorTitle = 'Authentication Error';
+                        errorMessage = 'Authentication failed. Please log out and log in again.';
+                      } else if (status === 404) {
+                        errorTitle = 'Service Unavailable';
+                        errorMessage = 'Payment service is currently unavailable. Please try again later.';
+                      } else if (err.response.data?.error) {
+                        // Use backend error message if available
+                        errorTitle = 'Payment Error';
+                        errorMessage = `${err.response.data.error} (Status: ${status})`;
+                      } else {
+                        errorTitle = 'Payment Error';
+                        errorMessage = `${errorMessage} (Status: ${status})`;
                       }
-                      
-                      // Show a single alert with the appropriate title and message
-                      Alert.alert(errorTitle, errorMessage);
+                    } else if (!err?.response && err?.message) {
+                      // Network error
+                      errorTitle = 'Connection Error';
+                      errorMessage = `Network error: ${err.message}`;
+                    }
+                    // Show a single alert with the appropriate title and message
+                    Alert.alert(errorTitle, errorMessage);
                   } finally {
                     setBuyLoading(false);
                   }
