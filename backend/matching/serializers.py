@@ -98,6 +98,26 @@ class ChatMessageSerializer(serializers.ModelSerializer):
             # Case 1: Direct string URL (already absolute)
             if isinstance(obj.media, str):
                 url = obj.media
+                # --- PATCH: If this is a Cloudinary URL, always normalize to correct type ---
+                from urllib.parse import urlparse
+                parsed = urlparse(url)
+                import re
+                if 'res.cloudinary.com' in url:
+                    # Extract public_id and resource_type
+                    match = re.search(r'/upload/(?:v\d+/)?(?P<public_id>.+)$', url)
+                    public_id = match.group('public_id') if match else None
+                    # Get cloud_name from URL if possible
+                    cloud_name = None
+                    match_cloud = re.search(r'res\.cloudinary\.com/([^/]+)/', url)
+                    if match_cloud:
+                        cloud_name = match_cloud.group(1)
+                    if not cloud_name:
+                        from django.conf import settings
+                        cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
+                    if hasattr(obj, 'media_type') and obj.media_type == 'video':
+                        url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
+                    else:
+                        url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
                 url = re.sub(r'((?:video|image|auto|media)/upload/)+(?![^/]*upload/)', lambda m: m.group(1).split('/')[0] + '/upload/', url)
                 url = re.sub(r'(/upload/)+', '/upload/', url)
                 url = re.sub(r'(/v1/)+', '/v1/', url)
@@ -110,6 +130,7 @@ class ChatMessageSerializer(serializers.ModelSerializer):
                         url = request.build_absolute_uri(url)
                         if url.startswith('http://'):
                             url = url.replace('http://', 'https://', 1)
+                logging.warning(f"[SERIALIZER DEBUG FINAL] get_media: message_id={getattr(obj, 'id', None)}, media_type={getattr(obj, 'media_type', None)}, media={getattr(obj, 'media', None)}, FINAL_URL={url}")
                 return url
             # Case 2: CloudinaryField or FileField with .url
             elif hasattr(obj.media, 'url'):
