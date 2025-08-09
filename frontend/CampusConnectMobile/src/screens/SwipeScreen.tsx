@@ -19,6 +19,7 @@ const { width } = Dimensions.get('window');
 const SwipeScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme } = useTheme();
+  const themedStyles = theme === 'dark' ? stylesDark : styles;
   const { unreadCount } = useNotifications();
 
   const [currentProfile, setCurrentProfile] = useState<SwipeProfile | null>(null);
@@ -161,21 +162,21 @@ const SwipeScreen: React.FC = () => {
   });
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: theme === 'dark' ? '#18181b' : '#fff' }]}> 
+    <SafeAreaView style={themedStyles.safe}> 
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme === 'dark' ? '#fff' : '#fff' }]}> 
-        <View style={styles.headerRow}>
-          <Text style={[styles.headerTitle, { color: '#ec4899' }]}>Campus Connect</Text>
-          <TouchableOpacity style={styles.headerIcon} onPress={() => navigation.navigate('Notifications')}>
+      <View style={themedStyles.header}> 
+        <View style={themedStyles.headerRow}>
+          <Text style={themedStyles.headerTitle}>Campus Connect</Text>
+          <TouchableOpacity style={themedStyles.headerIcon} onPress={() => navigation.navigate('Notifications')}>
             <Ionicons name="notifications-outline" size={26} color={'#a21caf'} />
-            {unreadCount > 0 && <View style={styles.notificationDot} />}
+            {unreadCount > 0 && <View style={themedStyles.notificationDot} />}
           </TouchableOpacity>
         </View>
-        <Text style={styles.headerSubtitleLeft}>Swipe to connect with others</Text>
+        <Text style={themedStyles.headerSubtitleLeft}>Swipe to connect with others</Text>
       </View>
       {/* College Filter Toggle */}
-      <View style={styles.toggleRow}>
-        <Text style={styles.toggleLabel}>Show only users from my college</Text>
+      <View style={themedStyles.toggleRow}>
+        <Text style={themedStyles.toggleLabel}>Show only users from my college</Text>
         <Switch
           value={!!filterSameCollege}
           onValueChange={handleToggleCollegeFilter}
@@ -185,24 +186,24 @@ const SwipeScreen: React.FC = () => {
         />
       </View>
       {/* Main Card Container (Scrollable content + fixed action buttons) */}
-      <View style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-          <View style={styles.main}>
+      <View style={themedStyles.main}>
+        <ScrollView contentContainerStyle={themedStyles.scrollContainer} showsVerticalScrollIndicator={false}>
+          <View style={themedStyles.main}>
             {loading ? (
               <LoadingSpinner />
             ) : noMoreProfiles ? (
-              <View style={styles.emptyContainer}>
-                <View style={styles.emptyIconContainer}>
+              <View style={themedStyles.emptyContainer}>
+                <View style={themedStyles.emptyIconContainer}>
                   <Ionicons name="heart-outline" size={48} color="#ec4899" />
                 </View>
-                <Text style={styles.emptyTitle}>No More Profiles</Text>
-                <Text style={styles.emptySubtitle}>You've seen all the profiles in your area. Check back later for more!</Text>
-                <TouchableOpacity style={styles.expandBtn} onPress={fetchNextProfile}>
-                  <Text style={styles.expandBtnText}>Refresh</Text>
+                <Text style={themedStyles.emptyTitle}>No More Profiles</Text>
+                <Text style={themedStyles.emptySubtitle}>You've seen all the profiles in your area. Check back later for more!</Text>
+                <TouchableOpacity style={themedStyles.expandBtn} onPress={fetchNextProfile}>
+                  <Text style={themedStyles.expandBtnText}>Refresh</Text>
                 </TouchableOpacity>
               </View>
             ) : currentProfile ? (
-              <Animated.View style={[styles.animatedCard, { transform: [{ translateX: pan.x }], zIndex: 10 }]} {...panResponder.panHandlers}>
+              <Animated.View style={[themedStyles.animatedCard, { transform: [{ translateX: pan.x }], zIndex: 10 }]} {...panResponder.panHandlers}>
                 <SwipeCard user={{
                   id: currentProfile.id.toString(),
                   name: currentProfile.name,
@@ -350,6 +351,35 @@ const styles = StyleSheet.create({
     marginTop: 2,
     marginLeft: 4,
   },
+});
+
+const stylesDark = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: '#18181b' },
+  header: {
+    paddingTop: 36,
+    paddingBottom: 12,
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#23232b',
+    zIndex: 10,
+    backgroundColor: '#18181b',
+  },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerTitle: { fontSize: 24, fontWeight: 'bold', fontFamily: 'System', color: '#f3f4f6' },
+  headerIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, position: 'relative' },
+  notificationDot: { position: 'absolute', top: 2, right: 2, width: 10, height: 10, borderRadius: 5, backgroundColor: '#ef4444', borderWidth: 2, borderColor: '#23232b' },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, marginTop: 8, marginBottom: 26 },
+  toggleLabel: { fontSize: 16, color: '#f3f4f6', fontWeight: '500' },
+  main: { flex: 1, position: 'relative', backgroundColor: '#18181b' },
+  animatedCard: { width: '100%', maxWidth: 400, height: '85%', alignSelf: 'center' },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
+  emptyIconContainer: { width: 96, height: 96, borderRadius: 48, backgroundColor: '#23232b', alignItems: 'center', justifyContent: 'center', marginBottom: 18 },
+  emptyTitle: { fontSize: 22, fontWeight: 'bold', color: '#a5b4fc', marginBottom: 6 },
+  emptySubtitle: { fontSize: 16, color: '#a1a1aa', textAlign: 'center', marginBottom: 12 },
+  expandBtn: { backgroundColor: '#6366f1', borderRadius: 24, paddingHorizontal: 32, paddingVertical: 12, alignItems: 'center', marginTop: 8, shadowColor: '#6366f1', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.18, shadowRadius: 8, elevation: 6 },
+  expandBtnText: { color: '#fff', fontWeight: 'bold', fontSize: 16, letterSpacing: 1 },
+  scrollContainer: { flexGrow: 1, justifyContent: 'center', paddingBottom: 120 },
+  headerSubtitleLeft: { fontSize: 16, color: '#a1a1aa', textAlign: 'left', alignSelf: 'flex-start', marginTop: 2, marginLeft: 4 },
 });
 
 export default SwipeScreen;

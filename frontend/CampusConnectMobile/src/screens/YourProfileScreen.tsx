@@ -53,8 +53,12 @@ interface ProfileResponse {
   branch?: string;
 }
 
+import { useTheme } from '../context/ThemeContext';
+
 export default function YourProfileScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { theme } = useTheme();
+  const themedStyles = theme === 'dark' ? stylesRefDark : stylesRef;
 
   // State
   const [submitting, setSubmitting] = useState(false);
@@ -810,4 +814,42 @@ const stylesRef = StyleSheet.create({
     fontSize: 16,
     letterSpacing: 0.5,
   },
+});
+
+const stylesRefDark = StyleSheet.create({
+  headerGradientWrap: { ...stylesRef.headerGradientWrap },
+  headerGradient: { ...stylesRef.headerGradient },
+  settingsBtn: { ...stylesRef.settingsBtn, backgroundColor: 'rgba(30,30,30,0.24)' },
+  headerPhotoWrap: { ...stylesRef.headerPhotoWrap },
+  profilePhotoShadow: { ...stylesRef.profilePhotoShadow, backgroundColor: '#23232b' },
+  profilePhoto: { ...stylesRef.profilePhoto, backgroundColor: '#23232b' },
+  cameraBtn: { ...stylesRef.cameraBtn, backgroundColor: '#23232b' },
+  headerTitle: { ...stylesRef.headerTitle, color: '#f3f4f6' },
+  headerSubtitle: { ...stylesRef.headerSubtitle, color: 'rgba(243,244,246,0.85)' },
+  card: { ...stylesRef.card, backgroundColor: '#23232b' },
+  cardTitle: { ...stylesRef.cardTitle, color: '#f3f4f6' },
+  cardSubtitle: { ...stylesRef.cardSubtitle, color: '#a5b4fc' },
+  progressBarBg: { ...stylesRef.progressBarBg, backgroundColor: '#23232b' },
+  progressBar: { ...stylesRef.progressBar, backgroundColor: '#6366f1' },
+  progressRow: { ...stylesRef.progressRow },
+  progressPercent: { ...stylesRef.progressPercent, color: '#a5b4fc' },
+  progressBadge: { ...stylesRef.progressBadge, backgroundColor: '#3730a3', color: '#f3f4f6' },
+  infoRow: { ...stylesRef.infoRow },
+  infoLabel: { ...stylesRef.infoLabel, color: '#a1a1aa' },
+  infoInput: { ...stylesRef.infoInput, backgroundColor: '#18181b', color: '#f3f4f6', borderColor: '#23232b' },
+  dropdown: { ...stylesRef.dropdown, borderColor: '#23232b' },
+  referralCodeRow: { ...stylesRef.referralCodeRow },
+  referralCodeLabel: { ...stylesRef.referralCodeLabel, color: '#a1a1aa' },
+  referralCode: { ...stylesRef.referralCode, color: '#a5b4fc' },
+  referralBtnRow: { ...stylesRef.referralBtnRow },
+  referralBtn: { ...stylesRef.referralBtn, backgroundColor: '#3730a3' },
+  referralBtnText: { ...stylesRef.referralBtnText, color: '#f3f4f6' },
+  galleryHeaderRow: { ...stylesRef.galleryHeaderRow },
+  galleryGrid: { ...stylesRef.galleryGrid },
+  galleryThumbWrap: { ...stylesRef.galleryThumbWrap },
+  galleryThumb: { ...stylesRef.galleryThumb, backgroundColor: '#23232b' },
+  galleryRemoveBtn: { ...stylesRef.galleryRemoveBtn, backgroundColor: '#18181b' },
+  saveBtnWrap: { ...stylesRef.saveBtnWrap },
+  saveBtn: { ...stylesRef.saveBtn },
+  saveBtnText: { ...stylesRef.saveBtnText },
 });

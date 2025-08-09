@@ -1042,9 +1042,9 @@ const hasScrolledToEndInitially = useRef(false);
 
   return (
     <PaperProvider>
-      <SafeAreaView style={[{ flex: 1, backgroundColor: '#F8F8FC' }]}>
+      <SafeAreaView style={[{ flex: 1 }, themeClasses.bg]}>
       {/* Header */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 10, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#ECECEC', elevation: 1 }}>
+        <View style={[{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: theme === 'dark' ? '#23232b' : '#ECECEC', elevation: 1 }, themeClasses.header]}>
         <TouchableOpacity onPress={() => navigation.goBack()} style={{ marginRight: 12 }}>
             <Ionicons name="arrow-back" size={26} color={'#6C63FF'} />
         </TouchableOpacity>
@@ -1060,7 +1060,7 @@ const hasScrolledToEndInitially = useRef(false);
               )}
             </View>
         <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#23232b' }}>{username}</Text>
+              <Text style={[{ fontSize: 17, fontWeight: 'bold' }, themeClasses.text]}>{username}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isUserOnline ? '#10b981' : '#A1A1AA', marginRight: 6 }} />
                 <Text style={{ color: isUserOnline ? '#10b981' : '#A1A1AA', fontSize: 13, fontWeight: '500' }}>{isUserOnline ? 'Online' : 'Offline'}</Text>
@@ -1108,13 +1108,13 @@ const hasScrolledToEndInitially = useRef(false);
         ) : (
             <>
               {searchMode && (
-                <View style={{ padding: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: '#ECECEC', flexDirection: 'row', alignItems: 'center' }}>
+                <View style={{ padding: 12, backgroundColor: theme === 'dark' ? '#23232b' : '#fff', borderBottomWidth: 1, borderBottomColor: theme === 'dark' ? '#23232b' : '#ECECEC', flexDirection: 'row', alignItems: 'center' }}>
                   <PaperTextInput
                     value={searchQuery}
                     onChangeText={setSearchQuery}
                     placeholder="Search messages..."
                     mode="outlined"
-                    style={{ backgroundColor: '#f3f4f6', flex: 1 }}
+                    style={{ backgroundColor: theme === 'dark' ? '#18181b' : '#f3f4f6', flex: 1, color: theme === 'dark' ? '#f3f4f6' : '#23232b' }}
                     right={<PaperTextInput.Icon icon="close" onPress={() => setSearchMode(false)} />}
                     autoFocus
                   />
