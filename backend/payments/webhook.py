@@ -37,10 +37,26 @@ class DodoPaymentsWebhookView(APIView):
             # Extract required fields from nested 'data' dict
             event_data = data.get('data', {})
             payment_status = event_data.get('status')  # Should be 'succeeded' for a successful payment
-            payment_id = event_data.get('id')  # Unique payment ID from Dodo
+            payment_id = event_data.get('payment_id')  # FIX: use 'payment_id' from payload
             user_email = event_data.get('customer', {}).get('email')
             product_cart = event_data.get('product_cart', [])
             amount_paid = event_data.get('total_amount')
+
+            # Extract XP pack product_id from product_cart
+            xp_pack_product_id = None
+            for item in product_cart:
+                if 'product_id' in item:
+                    xp_pack_product_id = item['product_id']
+                    break
+            if not xp_pack_product_id:
+                logger.error("[DODO WEBHOOK] No XP pack product_id found in product cart")
+                return Response({'error': 'No XP pack product_id found'}, status=status.HTTP_400_BAD_REQUEST)
+            # Now lookup by product_id
+            try:
+                xp_pack = XPPack.objects.get(product_id=xp_pack_product_id, is_active=True)
+            except XPPack.DoesNotExist:
+                logger.error(f"[DODO WEBHOOK] XP pack not found for product_id: {xp_pack_product_id}")
+                return Response({'error': 'XP pack not found'}, status=status.HTTP_404_NOT_FOUND)
             
             # Validate required fields
             if not payment_id:
