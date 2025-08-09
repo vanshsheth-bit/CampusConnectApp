@@ -42,3 +42,5 @@ class PaymentUnlock(models.Model):
 
     def __str__(self):
         return f"{self.user.username} unlocked {self.target_user.username}"
+
+from .models_unlock_config import UnlockConfig
