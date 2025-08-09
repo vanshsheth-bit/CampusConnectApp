@@ -73,13 +73,16 @@ class DodoPaymentsWebhookView(APIView):
                     from django.utils import timezone
                     from datetime import timedelta
                     now = timezone.now()
+                    tolerance = 2  # rupees
                     fallback_payments = Payment.objects.filter(
                         payment_gateway='dodo',
                         user=user,
-                        amount=amount_paid / 100.0,  # Dodo amount is usually in paise
                         status='pending',
                         description__icontains='WhoLikedYou unlock',
                         created_at__gte=now - timedelta(minutes=15),
+                    ).filter(
+                        amount__gte=(amount_paid / 100.0) - tolerance,
+                        amount__lte=(amount_paid / 100.0) + tolerance,
                     ).order_by('-created_at')
                     payments = list(fallback_payments)
                     logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found: count={len(payments)}")
