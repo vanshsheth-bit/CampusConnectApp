@@ -70,7 +70,7 @@ class LikedByUnlockPaymentView(APIView):
                 currency='INR',
                 payment_gateway='dodo',
                 payment_session_id=payment_session_id,
-                description='WhoLikedYou unlock',
+                description=f'WhoLikedYou unlock,like_id={like_id}',
                 status='pending',
             )
             return Response({'payment_url': payment_url, 'payment_session_id': payment_session_id, 'amount': float(unlock_amount)})
