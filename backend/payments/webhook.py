@@ -43,6 +43,11 @@ class DodoPaymentsWebhookView(APIView):
             product_cart = event_data.get('product_cart', [])
             amount_paid = event_data.get('total_amount')
 
+            # DEBUG: Log all Payments and their session IDs
+            all_payments = Payment.objects.all()
+            for p in all_payments:
+                logger.info(f"[WEBHOOK DEBUG] Payment id={p.id}, session={p.payment_session_id}, status={p.status}, desc={p.description}")
+
             # Detect if this is a likedby unlock payment
             unlock_product_id = None
             like_id = None

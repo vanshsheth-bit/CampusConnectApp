@@ -59,7 +59,7 @@ class LikedByUnlockPaymentView(APIView):
         }
         try:
             # 1. Create Payment FIRST, then call Dodo API
-            Payment.objects.create(
+            payment = Payment.objects.create(
                 user=user,
                 amount=unlock_amount,
                 currency='INR',
@@ -70,7 +70,8 @@ class LikedByUnlockPaymentView(APIView):
             )
             import logging
             logger = logging.getLogger("payments")
-            logger.info(f"[UNLOCK INITIATE] Created Payment: user={user.id}, session_id={payment_session_id}, like_id={like_id}")
+            logger.info(f"[UNLOCK INITIATE] Created Payment: id={payment.id}, user={user.id}, session_id={payment_session_id}, like_id={like_id}")
+            logger.info(f"[UNLOCK INITIATE] Payment count for session: {Payment.objects.filter(payment_session_id=payment_session_id).count()}")
             # 2. Then call Dodo API to get payment_url
             dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
             dodo_data = dodo_resp.json()
