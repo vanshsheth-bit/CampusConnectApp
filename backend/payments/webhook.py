@@ -47,11 +47,31 @@ class DodoPaymentsWebhookView(APIView):
             unlock_product_id = None
             like_id = None
             for item in product_cart:
-                if 'custom_fields' in item and item['custom_fields'].get('like_id'):
-                    like_id = item['custom_fields']['like_id']
+                # Accept unlock if product_id matches UnlockConfig, even if custom_fields missing
+                from .models_unlock_config import UnlockConfig
+                try:
+                    unlock_config = UnlockConfig.objects.get(name='likedby_unlock_dodo_product_id')
+                except UnlockConfig.DoesNotExist:
+                    unlock_config = None
+                if unlock_config and item.get('product_id') == unlock_config.value:
                     unlock_product_id = item['product_id']
+                    like_id = item.get('custom_fields', {}).get('like_id')
                     break
-            if like_id and unlock_product_id:
+            if unlock_product_id:
+                # If like_id is missing, try to recover it from pending Payment record
+                if not like_id:
+                    payment = Payment.objects.filter(payment_gateway='dodo', payment_session_id=event_data.get('payment_session_id')).first()
+                    if payment and payment.description and 'like_id=' in payment.description:
+                        try:
+                            like_id = int(payment.description.split('like_id=')[1].split(',')[0])
+                        except Exception:
+                            like_id = None
+                if not like_id:
+                    # As last resort, skip unlock logic if like_id is not found
+                    logger.error(f"[DODO WEBHOOK] like_id missing for unlock payment with product_id={unlock_product_id}")
+                    # Do NOT break XP logic, just skip unlock
+                    pass
+                else:
                 # Handle likedby unlock payment
                 try:
                     user = CustomUser.objects.get(email=user_email)
