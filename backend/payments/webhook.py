@@ -16,13 +16,14 @@ class DodoPaymentsWebhookView(APIView):
         data = request.data
         # Log the webhook payload for debugging
         logging.info(f"[DODO WEBHOOK] Received: {data}")
-        # Extract required fields
-        payment_status = data.get('status')
-        user_email = data.get('customer', {}).get('email')
-        xp_pack = data.get('product_cart', [{}])[0]  # Assumes one pack per order
-        amount_paid = data.get('amount')
+        # Extract required fields from nested 'data' dict
+        event_data = data.get('data', {})
+        payment_status = event_data.get('status')  # Should be 'succeeded' for a successful payment
+        user_email = event_data.get('customer', {}).get('email')
+        xp_pack = event_data.get('product_cart', [{}])[0]
+        amount_paid = event_data.get('total_amount')
         # Only process successful payments
-        if payment_status == 'paid' and user_email:
+        if payment_status == 'succeeded' and user_email:
             try:
                 user = CustomUser.objects.get(email=user_email)
                 # Credit XP (map amount to XP, or use product_cart info)
