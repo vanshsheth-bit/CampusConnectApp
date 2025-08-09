@@ -11,6 +11,7 @@ class Payment(models.Model):
     payment_gateway = models.CharField(max_length=20, choices=[
         ('razorpay', 'Razorpay'),
         ('cashfree', 'Cashfree'),
+        ('dodo', 'Dodo Payments'),
     ], default='razorpay')
     razorpay_order_id = models.CharField(max_length=100, unique=True, blank=True, null=True)
     razorpay_payment_id = models.CharField(max_length=100, blank=True, null=True)
