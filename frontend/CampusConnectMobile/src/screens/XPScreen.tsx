@@ -713,9 +713,11 @@ const handleEarnAction = async (action: any) => {
           {/* Only show XP badge and button if not a reveal action */}
           {!isRevealAction && (
             <>
-              <Text style={[themedStyles.xpAmount, isSpend ? themedStyles.xpCost : themedStyles.xpEarn]}>
-                {isSpend ? `-${action.xpCost}` : `+${action.xpAmount}`} XP
-              </Text>
+              {(isSpend || action.xpAmount > 0) && (
+                <Text style={[themedStyles.xpAmount, isSpend ? themedStyles.xpCost : themedStyles.xpEarn]}>
+                  {isSpend ? `-${action.xpCost}` : `+${action.xpAmount}`} XP
+                </Text>
+              )}
               <TouchableOpacity
                 style={[
                   themedStyles.actionButton,
