@@ -81,13 +81,7 @@ const XPScreen = () => {
   const [methodInput, setMethodInput] = useState('');
   const [buyLoading, setBuyLoading] = useState(false);
 
-  useEffect(() => {
-    api.get('/xp/packs/')
-      .then(res => {
-        setXpPacks(res.data.xp_packs || []);
-      })
-      .catch(() => setXpPacks([]));
-  }, []);
+
 
   // Track how many ads can still be watched today
   const [remainingAdsToday, setRemainingAdsToday] = useState<number>(3);
@@ -293,7 +287,7 @@ const XPScreen = () => {
         const packsRes = await api.get('/xp/packs/');
         console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE:', packsRes.data);
         
-        if (packsRes.data && packsRes.data.xp_packs && Array.isArray(packsRes.data.xp_packs)) {
+        if (Array.isArray(packsRes.data?.xp_packs)) {
           // Sort packs by display_order and then by xp_amount
           const sortedPacks = [...packsRes.data.xp_packs].sort((a, b) => {
             if (a.display_order !== b.display_order) {
