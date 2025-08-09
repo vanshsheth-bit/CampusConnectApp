@@ -13,11 +13,81 @@ from users.models import XPTransaction, CustomUser
 from .models import PaymentUnlock, Payment
 import requests
 
+import uuid
+
 class DodoPaymentsInitiateView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
+        import logging
+        logger = logging.getLogger("payments")
+        user = request.user
+        xp_pack_id = request.data.get('xp_pack_id')
+        payment_method = request.data.get('payment_method')  # 'upi', 'card', 'wallet', etc.
+        upi_id = request.data.get('upi_id')
+        logger.info(f"[DodoPaymentsInitiate] User={user.id} ({user.username}), xp_pack_id={xp_pack_id}, payment_method={payment_method}, upi_id={upi_id}")
+        if not xp_pack_id or not payment_method:
+            logger.error(f"[DodoPaymentsInitiate] Missing xp_pack_id or payment_method: xp_pack_id={xp_pack_id}, payment_method={payment_method}")
+            return Response({'error': 'xp_pack_id and payment_method are required.'}, status=400)
+        from xp.models import XPPack
+        try:
+            pack = XPPack.objects.get(pk=xp_pack_id, is_active=True)
+        except XPPack.DoesNotExist:
+            logger.error(f"[DodoPaymentsInitiate] Invalid or inactive XP pack: {xp_pack_id}")
+            return Response({'error': 'Invalid or inactive XP pack.'}, status=400)
+        xp = pack.xp_amount
+        price = float(pack.price)
+        payment_session_id = str(uuid.uuid4())
+        payload = {
+            "payment_link": True,
+            "customer": {
+                "email": user.email or f'user{user.id}@example.com',
+                "name": user.get_full_name() or user.username,
+            },
+            "product_cart": [
+                {
+                    "product_id": pack.dodo_product_id or pack.id,
+                    "quantity": 1,
+                    "custom_fields": {
+                        "xp_amount": xp,
+                        "price": price
+                    }
+                }
+            ],
+            "billing": {
+                "city": "TestCity",
+                "country": "IN",
+                "state": "TestState",
+                "street": "123 Test Street",
+                "zipcode": "123456"
+            },
+            "payment_session_id": payment_session_id
+        }
+        if payment_method == 'upi':
+            if not upi_id:
+                return Response({'error': 'upi_id required for UPI payments.'}, status=400)
+            payload["upi_id"] = upi_id
+        headers = {
+            "Authorization": f"Bearer {settings.DODO_API_KEY}",
+            "Content-Type": "application/json",
+        }
+        try:
+            logger.info(f"[DodoPaymentsInitiate] Sending payload to Dodo: {payload}")
+            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
+            dodo_data = dodo_resp.json()
+        except Exception as e:
+            logger.error(f"[DodoPaymentsInitiate] Dodo API request error: {e}")
+            return Response({'error': 'Failed to connect to payment provider.'}, status=500)
+        if dodo_resp.status_code not in (200, 201):
+            logger.error(f"[DodoPaymentsInitiate] Dodo API error: status={dodo_resp.status_code}, response={dodo_data}")
+            return Response({'error': dodo_data.get('message', 'Dodo API error')}, status=500)
+        logger.info(f"[DodoPaymentsInitiate] Payment link generated: {dodo_data.get('payment_link_url') or dodo_data.get('payment_link')}")
+        return Response({
+            'payment_link': dodo_data.get('payment_link_url') or dodo_data.get('payment_link'),
+            'dodo_response': dodo_data,
+            'payment_session_id': payment_session_id
+        }, status=200)
         import logging
         logger = logging.getLogger("payments")
         user = request.user

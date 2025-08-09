@@ -141,7 +141,8 @@ class DodoPaymentsWebhookView(APIView):
                     amount=amount_paid,
                     payment_gateway='dodo',
                     dodo_payment_id=payment_id,  # Store Dodo payment ID for idempotency
-                    status='completed'
+                    status='completed',
+                    payment_session_id=event_data.get('payment_session_id')
                 )
                 
                 # Credit XP to user

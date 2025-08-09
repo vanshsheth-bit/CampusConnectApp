@@ -108,6 +108,7 @@ const XPScreen = () => {
     startTime: number;
     packId: number;
     xpAmount: number;
+    payment_session_id?: string;
   }
   
   // Reference to track if a payment is in progress
@@ -887,7 +888,7 @@ const handleEarnAction = async (action: any) => {
                     console.log('[XP BUY][Payment] Initiating payment with payload:', payload);
                     const res = await paymentAPI.initiateDodoPayment(payload);
                     console.log('[XP BUY][Payment] Payment initiation response:', res.data);
-                    
+
                     // Store payment details for reference
                     const paymentDetails = {
                       xp_pack_id: selectedPack.id,
@@ -895,7 +896,7 @@ const handleEarnAction = async (action: any) => {
                       price: selectedPack.price,
                       payment_method: selectedMethod.key,
                       timestamp: new Date().toISOString(),
-                      payment_id: res.data.payment_id || null
+                      payment_session_id: res.data.payment_session_id || null
                     };
                     
                     // Reset UI state
@@ -925,42 +926,43 @@ const handleEarnAction = async (action: any) => {
                         );
                       });
                       
-                      // Set payment in progress flag with timestamp
+                      // Set payment in progress flag with timestamp and session id
                       paymentInProgressRef.current = {
                         inProgress: true,
                         startTime: new Date().getTime(),
                         packId: selectedPack.id,
-                        xpAmount: selectedPack.xp_amount
+                        xpAmount: selectedPack.xp_amount,
+                        payment_session_id: paymentDetails.payment_session_id
                       };
-                      
+
                       // Start polling for payment status
                       let pollCount = 0;
                       const maxPolls = 24; // 2 minutes (24 * 5 seconds)
                       const pollInterval = 5000; // 5 seconds
-                      
+
                       // Clear any existing timer
                       if (paymentPollTimerRef.current) {
                         clearTimeout(paymentPollTimerRef.current);
                         paymentPollTimerRef.current = null;
                       }
-                      
+
                       const pollPaymentStatus = async () => {
                         try {
-                          console.log(`[XP BUY][Payment] Polling payment status (${pollCount+1}/${maxPolls})`);
+                          console.log(`[XP BUY][Payment] Polling payment status (${pollCount+1}/${maxPolls}) [session_id=${paymentDetails.payment_session_id}]`);
                           // Use the dedicated payment API function to check status
-                          const statusRes = await paymentAPI.getPaymentStatus();
+                          const statusRes = await paymentAPI.getPaymentStatus(paymentDetails.payment_session_id);
                           console.log('[XP BUY][Payment] Status response:', statusRes.data);
-                          
+
                           if (statusRes.data && statusRes.data.latest_paid_xp_purchase) {
                             // Clear any existing poll timer
                             if (paymentPollTimerRef.current) {
                               clearTimeout(paymentPollTimerRef.current);
                               paymentPollTimerRef.current = null;
                             }
-                            
+
                             // Reset payment in progress flag
                             paymentInProgressRef.current = null;
-                            
+
                             console.log('[XP BUY][Payment] Payment successful!');
                             Alert.alert(
                               'Payment Success', 
@@ -972,20 +974,20 @@ const handleEarnAction = async (action: any) => {
                         } catch (e) {
                           console.error('[XP BUY][Payment] Error polling payment status:', e);
                         }
-                        
+
                         pollCount++;
                         if (pollCount < maxPolls) {
                           paymentPollTimerRef.current = setTimeout(pollPaymentStatus, pollInterval);
                         } else {
                           // Reset payment in progress flag after max polls
                           paymentInProgressRef.current = null;
-                          
+
                           // Clear any existing poll timer
                           if (paymentPollTimerRef.current) {
                             clearTimeout(paymentPollTimerRef.current);
                             paymentPollTimerRef.current = null;
                           }
-                          
+
                           console.log('[XP BUY][Payment] Polling timed out after', maxPolls * pollInterval / 1000, 'seconds');
                           Alert.alert(
                             'Payment Status Unknown', 
@@ -1003,8 +1005,7 @@ const handleEarnAction = async (action: any) => {
                             ]
                           );
                         }
-                      };
-                      
+                      };                      
                       // Start the first poll after a short delay to allow the payment to be processed
                       paymentPollTimerRef.current = setTimeout(pollPaymentStatus, 3000);
                       

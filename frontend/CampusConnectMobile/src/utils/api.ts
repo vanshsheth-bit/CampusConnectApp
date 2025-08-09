@@ -133,9 +133,14 @@ export const paymentAPI = {
     payment_method: string;
     upi_id?: string;
   }) => api.post("payments/dodo/initiate/", payload),
-  
+
   // Payment status
-  getPaymentStatus: () => api.get("payments/status/"),
+  getPaymentStatus: (payment_session_id?: string) => {
+    if (payment_session_id) {
+      return api.get(`payments/status/?payment_session_id=${payment_session_id}`);
+    }
+    return api.get("payments/status/");
+  },
 };
 
 // Response interceptor to handle 401/403 errors globally
