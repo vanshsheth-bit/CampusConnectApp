@@ -100,6 +100,7 @@ class DodoPaymentsWebhookView(APIView):
                             payment.dodo_payment_id = payment_id
                             payment.save()
                         else:
+                            # Always set description with like_id if possible
                             payment = Payment.objects.create(
                                 user=user,
                                 amount=amount_paid,
@@ -107,7 +108,7 @@ class DodoPaymentsWebhookView(APIView):
                                 dodo_payment_id=payment_id,
                                 status='completed',
                                 payment_session_id=event_data.get('payment_session_id'),
-                                description=f'WhoLikedYou unlock,like_id={like_id}',
+                                description=f'WhoLikedYou unlock,like_id={like_id}' if like_id else 'WhoLikedYou unlock',
                                 currency='INR',
                             )
                         PaymentUnlock.objects.create(user=user, target_user=target_user)
