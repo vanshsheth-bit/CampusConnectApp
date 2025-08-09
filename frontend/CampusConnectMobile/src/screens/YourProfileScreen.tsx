@@ -319,10 +319,10 @@ export default function YourProfileScreen() {
     return <ProfileSkeleton />;
   }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: '#f4f4fa' }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+    <SafeAreaView style={[{ flex: 1 }, themedStyles.bg]}>
+      <ScrollView style={themedStyles.bg} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         {/* Gradient Header with Profile Photo and Settings */}
-        <View style={stylesRef.headerGradientWrap}>
+        <View style={themedStyles.headerGradientWrap}>
           <LinearGradient colors={["#ff6ea1", "#ffb86c"]} style={stylesRef.headerGradient}>
             <TouchableOpacity
               style={stylesRef.settingsBtn}
@@ -356,7 +356,7 @@ export default function YourProfileScreen() {
 
         {/* Personal Info Card */}
         <View style={stylesRef.card}>
-          <Text style={stylesRef.cardTitle}>Personal Information</Text>
+          <Text style={themedStyles.cardTitle}>Personal Information</Text>
           <View style={stylesRef.infoRow}>
             <Text style={stylesRef.infoLabel}>Username</Text>
             <TextInput
@@ -550,6 +550,7 @@ export default function YourProfileScreen() {
 
 // --- Modern styles for Ready AI look ---
 const stylesRef = StyleSheet.create({
+  bg: { backgroundColor: '#f4f4fa' },
   headerGradientWrap: {
     borderBottomLeftRadius: 32,
     borderBottomRightRadius: 32,
@@ -817,6 +818,7 @@ const stylesRef = StyleSheet.create({
 });
 
 const stylesRefDark = StyleSheet.create({
+  bg: { backgroundColor: '#18181b' },
   headerGradientWrap: { ...stylesRef.headerGradientWrap },
   headerGradient: { ...stylesRef.headerGradient },
   settingsBtn: { ...stylesRef.settingsBtn, backgroundColor: 'rgba(30,30,30,0.24)' },
