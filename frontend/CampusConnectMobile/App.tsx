@@ -15,6 +15,9 @@ import type { RootStackParamList } from './src/navigation/AppNavigator';
 import notifee, { EventType } from '@notifee/react-native';
 import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
 
+import { StatusBar } from 'react-native';
+import { useTheme, ThemeContext } from './src/context/ThemeContext';
+
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
@@ -93,6 +96,14 @@ export default function App() {
   return (
     <NotificationsProvider>
       <ThemeProvider>
+  <ThemeContext.Consumer>
+    {({ theme }) => (
+      <StatusBar
+        barStyle={theme === 'dark' ? 'light-content' : 'dark-content'}
+        backgroundColor={theme === 'dark' ? '#18181b' : '#f4f4fa'}
+      />
+    )}
+  </ThemeContext.Consumer>
         <BlockProvider>
           <NavigationContainer 
             ref={navigationRef}

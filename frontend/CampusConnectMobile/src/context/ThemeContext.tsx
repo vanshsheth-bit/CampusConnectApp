@@ -10,7 +10,7 @@ interface ThemeContextProps {
   toggleTheme: () => void;
 }
 
-const ThemeContext = createContext<ThemeContextProps>({
+export const ThemeContext = createContext<ThemeContextProps>({
   theme: 'light',
   setTheme: () => {},
   toggleTheme: () => {},
