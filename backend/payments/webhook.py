@@ -119,12 +119,19 @@ class DodoPaymentsWebhookView(APIView):
                 logger.error(f"[DODO WEBHOOK] User not found with email: {user_email}")
                 return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
                 
-            # Find XP pack
+            # Find XP pack (by dodo_product_id, fallback by DB id only if needed)
             try:
-                xp_pack = XPPack.objects.get(id=xp_pack_id, is_active=True)
+                xp_pack = XPPack.objects.get(dodo_product_id=xp_pack_product_id, is_active=True)
             except XPPack.DoesNotExist:
-                logger.error(f"[DODO WEBHOOK] XP pack not found or not active: {xp_pack_id}")
-                return Response({'error': 'XP pack not found or not active'}, status=status.HTTP_404_NOT_FOUND)
+                logger.warning(f"[DODO WEBHOOK] No XPPack with dodo_product_id={xp_pack_product_id}. Trying fallback match by DB id.")
+                xp_pack = None
+                for pack in XPPack.objects.filter(is_active=True):
+                    if str(pack.id) == xp_pack_product_id:
+                        xp_pack = pack
+                        break
+                if not xp_pack:
+                    logger.error(f"[DODO WEBHOOK] XP pack not found for dodo_product_id or fallback: {xp_pack_product_id}")
+                    return Response({'error': 'XP pack not found'}, status=status.HTTP_404_NOT_FOUND)
                 
             # Process payment within a transaction to ensure atomicity
             with transaction.atomic():
