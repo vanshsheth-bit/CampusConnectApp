@@ -74,15 +74,17 @@ class DodoPaymentsWebhookView(APIView):
                     from datetime import timedelta
                     now = timezone.now()
                     tolerance = 2  # rupees
+                    # DEBUG: Log all pending unlock Payments for this user
+                    user_payments = Payment.objects.filter(payment_gateway='dodo', user=user, status='pending', description__icontains='WhoLikedYou unlock')
+                    for up in user_payments:
+                        logger.info(f"[DODO WEBHOOK][DEBUG][ALL PENDING] id={up.id}, amount={up.amount}, created_at={up.created_at}, session_id={up.payment_session_id}, desc={up.description}")
+                    logger.info(f"[DODO WEBHOOK][DEBUG] Fallback query params: user={user.id}, status=pending, description__icontains=WhoLikedYou unlock")
+                    # TEMP: Relaxed fallback query (no amount/time window)
                     fallback_payments = Payment.objects.filter(
                         payment_gateway='dodo',
                         user=user,
                         status='pending',
                         description__icontains='WhoLikedYou unlock',
-                        created_at__gte=now - timedelta(minutes=15),
-                    ).filter(
-                        amount__gte=(amount_paid / 100.0) - tolerance,
-                        amount__lte=(amount_paid / 100.0) + tolerance,
                     ).order_by('-created_at')
                     payments = list(fallback_payments)
                     logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found: count={len(payments)}")
