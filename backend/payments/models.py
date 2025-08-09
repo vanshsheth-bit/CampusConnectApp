@@ -35,12 +35,13 @@ class Payment(models.Model):
 class PaymentUnlock(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='paid_unlocks')
     target_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='unlockers')
+    payment = models.ForeignKey('Payment', on_delete=models.SET_NULL, null=True, blank=True, related_name='unlocks')
     unlocked_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         unique_together = ('user', 'target_user')  # Prevent duplicate unlocks
 
     def __str__(self):
-        return f"{self.user.username} unlocked {self.target_user.username}"
+        return f"{self.user.username} unlocked {self.target_user.username} (payment={self.payment_id})"
 
 from .models_unlock_config import UnlockConfig

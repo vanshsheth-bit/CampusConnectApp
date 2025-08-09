@@ -74,17 +74,14 @@ class DodoPaymentsWebhookView(APIView):
                     from datetime import timedelta
                     now = timezone.now()
                     tolerance = 2  # rupees
-                    # DEBUG: Log all pending unlock Payments for this user
-                    user_payments = Payment.objects.filter(payment_gateway='dodo', user=user, status='pending', description__icontains='WhoLikedYou unlock')
-                    for up in user_payments:
-                        logger.info(f"[DODO WEBHOOK][DEBUG][ALL PENDING] id={up.id}, amount={up.amount}, created_at={up.created_at}, session_id={up.payment_session_id}, desc={up.description}")
-                    logger.info(f"[DODO WEBHOOK][DEBUG] Fallback query params: user={user.id}, status=pending, description__icontains=WhoLikedYou unlock")
-                    # TEMP: Relaxed fallback query (no amount/time window)
                     fallback_payments = Payment.objects.filter(
                         payment_gateway='dodo',
                         user=user,
                         status='pending',
                         description__icontains='WhoLikedYou unlock',
+                        created_at__gte=now - timedelta(minutes=15),
+                        amount__gte=(amount_paid / 100.0) - tolerance,
+                        amount__lte=(amount_paid / 100.0) + tolerance,
                     ).order_by('-created_at')
                     payments = list(fallback_payments)
                     logger.info(f"[DODO WEBHOOK][FALLBACK] Fallback payments found: count={len(payments)}")
@@ -121,7 +118,7 @@ class DodoPaymentsWebhookView(APIView):
                         logger.error(f"[DODO WEBHOOK] User not found with email: {user_email}")
                         return Response({'error': 'User not found'}, status=status.HTTP_404_NOT_FOUND)
                     # Idempotency: check if already unlocked
-                    if PaymentUnlock.objects.filter(user=user, unlocked_at__isnull=False, target_user__isnull=False).filter(payment__dodo_payment_id=payment_id).exists():
+                    if PaymentUnlock.objects.filter(payment__dodo_payment_id=payment_id).exists():
                         logger.info(f"[DODO WEBHOOK] Unlock payment already processed: {payment_id}")
                         return Response({'message': 'Unlock payment already processed'}, status=status.HTTP_200_OK)
                     # Find the WhoLikedYou row
@@ -163,7 +160,7 @@ class DodoPaymentsWebhookView(APIView):
                                 description=f'WhoLikedYou unlock,like_id={like_id}' if like_id else 'WhoLikedYou unlock',
                                 currency='INR',
                             )
-                        PaymentUnlock.objects.create(user=user, target_user=target_user)
+                        PaymentUnlock.objects.create(user=user, target_user=target_user, payment=payment)
                         who_like.is_revealed = True
                         who_like.revealed_at = who_like.revealed_at or payment.created_at
                         who_like.unlock_method = 'payment'
