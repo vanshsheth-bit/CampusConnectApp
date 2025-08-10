@@ -240,7 +240,6 @@ class SwipeProfileView(APIView):
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
-{{ ... }}
         print(f"🔍 Debug - After block filter: {queryset.count()} users")
 
         # 8. Exclude already swiped today
