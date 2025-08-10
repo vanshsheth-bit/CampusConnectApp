@@ -209,29 +209,32 @@ class SwipeProfileView(APIView):
                 print(f"🔍 Debug - Fallback filter (user's intent: {user_intent}): {queryset.count()} users")
 
         # 6. Same college filter - Robust boolean parsing
-        def parse_bool(val):
-            if isinstance(val, bool):
-                return val
-            if val is None:
-                return False
-            return str(val).strip().lower() in ['true', '1', 'yes', 'on']
+        # def parse_bool(val):
+        #     if isinstance(val, bool):
+        #         return val
+        #     if val is None:
+        #         return False
+        #     return str(val).strip().lower() in ['true', '1', 'yes', 'on']
 
         # Always apply college filter based on user preference or parameter
-        is_same_college = parse_bool(same_college)
-        print(f"🔍 Debug - College filter value: {is_same_college} (from param: {same_college})")
+        # is_same_college = parse_bool(same_college)
+        # print(f"\U0001f50d Debug - College filter value: {is_same_college} (from param: {same_college})")
         
-        if is_same_college:
-            if user.college_name:
-                # Filter to show only users from the same college
-                queryset = queryset.filter(college_name=user.college_name).exclude(college_name__isnull=True).exclude(college_name='')
-                print(f"🏫 Debug - After same college filter ({user.college_name}): {queryset.count()} users")
-                
-                # Debug: Show which users are being considered
-                for u in queryset[:3]:  # Show first 3 users
-                    print(f"  Available user: {u.username}, Intent: {u.intent}, College: {u.college_name}")
-            else:
-                print(f"⚠️ Debug - User has no college_name, cannot filter by college")
-                # If user has no college, return empty queryset when same_college is True
+        # if is_same_college:
+        #     if user.college_name:
+        #         # Filter to show only users from the same college
+        #         queryset = queryset.filter(college_name=user.college_name).exclude(college_name__isnull=True).exclude(college_name='')
+        #         print(f"\U0001f3eb Debug - After same college filter ({user.college_name}): {queryset.count()} users")
+        #         
+        #         # Debug: Show which users are being considered
+        for u in queryset[:3]:  # Show first 3 users
+            print(f"  Available user: {u.username}, Intent: {u.intent}, College: {u.college_name}")
+        # else:
+        #     print(f"\U000026a0 Debug - User has no college_name, cannot filter by college")
+        #     # If user has no college, return empty queryset when same_college is True
+        #     queryset = queryset.none()
+        # else:
+        #     print(f"\U0001f30d Debug - Same college filter disabled, showing all colleges")
                 queryset = queryset.none()
         else:
             print(f"🌍 Debug - Same college filter disabled, showing all colleges")

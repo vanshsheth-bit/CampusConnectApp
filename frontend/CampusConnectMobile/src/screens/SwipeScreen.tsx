@@ -26,8 +26,8 @@ const SwipeScreen: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [noMoreProfiles, setNoMoreProfiles] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [filterSameCollege, setFilterSameCollege] = useState<boolean | null>(null);
-  const [toggleLoading, setToggleLoading] = useState(false);
+  // const [filterSameCollege, setFilterSameCollege] = useState<boolean | null>(null);
+  // const [toggleLoading, setToggleLoading] = useState(false);
 
   // Animation
   const pan = useRef(new Animated.ValueXY()).current;
@@ -35,7 +35,7 @@ const SwipeScreen: React.FC = () => {
 
   useEffect(() => {
     fetchNextProfile();
-    fetchCollegeFilter();
+    // fetchCollegeFilter();
     // Listen for filter changes
     const sub = DeviceEventEmitter.addListener('refreshSwipeFilters', () => {
       fetchNextProfile();
@@ -54,7 +54,7 @@ const SwipeScreen: React.FC = () => {
       let params: any = {};
       if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
       if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
-      params.same_college = !!filterSameCollege;
+      // params.same_college = !!filterSameCollege;
       if (filterCollegeId) params.college_id = Number(filterCollegeId);
       if (filterYear) params.year = filterYear;
       let response;
@@ -93,32 +93,34 @@ const SwipeScreen: React.FC = () => {
     }
   };
 
-  const fetchCollegeFilter = async () => {
-    try {
-      const { data } = await api.get('/users/dashboard/');
-      setFilterSameCollege(data.filter_same_college);
-    } catch (err) {
-      setFilterSameCollege(null);
-    }
-  };
+  // const fetchCollegeFilter = async () => {
+  //   try {
+  //     const { data } = await api.get('/users/dashboard/');
+  //     setFilterSameCollege(data.filter_same_college);
+  //   } catch (err) {
+  //     setFilterSameCollege(null);
+  //   }
+  // };
 
-  const handleToggleCollegeFilter = async () => {
-    if (filterSameCollege === null) return;
-    try {
-      setToggleLoading(true);
-      const newValue = !filterSameCollege;
-      await api.patch('/users/toggle-college-filter/', { filter_same_college: newValue });
-      // Clear UI and reset before fetching
-      setCurrentProfile(null);
-      setNoMoreProfiles(false);
-      setFilterSameCollege(newValue);
-      await fetchNextProfile();
-    } catch (err) {
-      Alert.alert('Error', 'Failed to update college filter.');
-    } finally {
-      setToggleLoading(false);
-    }
-  };
+
+  // const handleToggleCollegeFilter = async () => {
+  //   if (filterSameCollege === null) return;
+  //   try {
+  //     setToggleLoading(true);
+  //     const newValue = !filterSameCollege;
+  //     await api.patch('/users/toggle-college-filter/', { filter_same_college: newValue });
+  //     // Clear UI and reset before fetching
+  //     setCurrentProfile(null);
+  //     setNoMoreProfiles(false);
+  //     setFilterSameCollege(newValue);
+  //     await fetchNextProfile();
+  //   } catch (err) {
+  //     Alert.alert('Error', 'Failed to update college filter.');
+  //   } finally {
+  //     setToggleLoading(false);
+  //   }
+  // };
+
 
   const submitSwipeAction = async (action: 'like' | 'pass') => {
     if (!currentProfile) return;
@@ -179,6 +181,7 @@ const SwipeScreen: React.FC = () => {
         <Text style={themedStyles.headerSubtitleLeft}>Swipe to connect with others</Text>
       </View>
       {/* College Filter Toggle */}
+      {/**
       <View style={themedStyles.toggleRow}>
         <Text style={themedStyles.toggleLabel}>Show only users from my college</Text>
         <Switch
@@ -189,6 +192,8 @@ const SwipeScreen: React.FC = () => {
           trackColor={{ false: '#e5e7eb', true: '#fbcfe8' }}
         />
       </View>
+      **/}
+
       {/* Main Card Container (Scrollable content + fixed action buttons) */}
       <View style={themedStyles.main}>
         <ScrollView contentContainerStyle={themedStyles.scrollContainer} showsVerticalScrollIndicator={false}>
