@@ -13,7 +13,8 @@ const PaymentHistoryScreen: React.FC = () => {
     try {
       setLoading(true);
       const res = await api.get('/payments/history/');
-      setPayments(res.data || []);
+      // Use .history for payment history array
+      setPayments(res.data.history || []);
     } catch {
       setPayments([]);
     } finally {
@@ -43,13 +44,9 @@ const PaymentHistoryScreen: React.FC = () => {
       ) : payments.length > 0 ? (
         payments.map((p, idx) => (
           <View key={idx} style={themedStyles.card}>
-            {p.type === 'unlock_payment' ? (
-              <Text style={themedStyles.amount}>
-                🔓 Who Liked You Unlock
-              </Text>
-            ) : (
-              <Text style={themedStyles.amount}>₹{p.amount}</Text>
-            )}
+            <Text style={themedStyles.amount}>
+              {p.type === 'unlock_payment' ? '🔓 Who Liked You Unlock' : `₹${p.amount}`}
+            </Text>
             <Text style={themedStyles.date}>{p.formatted_date} {p.formatted_time}</Text>
             <Text style={themedStyles.status}>{p.status}</Text>
             <Text style={themedStyles.status}>{p.description}</Text>
