@@ -222,21 +222,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if value.size > max_size:
             raise serializers.ValidationError('Profile photo must be 5MB or less.')
         return value
-    college_id_photo = serializers.SerializerMethodField()
-    
-    class Meta:
-        model = CustomUser
-        fields = [
-            'id', 'username', 'email', 'phone', 'bio', 'hobbies', 'gender', 'intent',
-            'profile_photo', 'extra_photos', 'college_name', 'college',
-            'referral_code', 'is_verified', 'college_id_photo',
-            'year', 'branch',
-        ]
-        read_only_fields = ['id', 'username', 'email', 'referral_code', 'is_verified', 'college_id_photo']
-        extra_kwargs = {
-            'password': {'write_only': True},
-        }
-    
+
     def get_college_name(self, obj):
         if obj.college:
             return obj.college.name
