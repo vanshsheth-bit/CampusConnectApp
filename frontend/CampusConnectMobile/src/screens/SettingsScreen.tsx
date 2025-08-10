@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, Switch, DeviceEventEmitter } from 'react-native';
 import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
+import CollegeYearFilter from '../components/CollegeYearFilter';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../utils/api';
 import { removeFcmTokenFromBackend } from '../utils/fcm-api';
@@ -42,6 +43,13 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   // Temporary state for modal
   const [tempFilterGender, setTempFilterGender] = useState<'M' | 'F' | 'O' | 'ALL'>('ALL');
   const [tempFilterIntent, setTempFilterIntent] = useState<'DATING' | 'FRIEND' | 'STUDY' | 'ALL'>('ALL');
+  // College/year filter state
+  const [filterCollegeId, setFilterCollegeId] = useState<number|null>(null);
+  const [filterYear, setFilterYear] = useState<string|null>(null);
+  const [tempFilterCollegeId, setTempFilterCollegeId] = useState<number|null>(null);
+  const [tempFilterYear, setTempFilterYear] = useState<string|null>(null);
+  const [personalCollegeId, setPersonalCollegeId] = useState<number|null>(null);
+  const [personalYear, setPersonalYear] = useState<string|null>(null);
 
   const [showReferralModal, setShowReferralModal] = useState(false);
   const [referralCode, setReferralCode] = useState<string | null>(null);
@@ -57,6 +65,16 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           if (res.data && res.data.gender) {
             setUserGender(res.data.gender);
           }
+          if (res.data && res.data.college && res.data.college.id) {
+            setPersonalCollegeId(res.data.college.id);
+            setFilterCollegeId(res.data.college.id);
+            setTempFilterCollegeId(res.data.college.id);
+          }
+          if (res.data && res.data.year) {
+            setPersonalYear(res.data.year);
+            setFilterYear(res.data.year);
+            setTempFilterYear(null); // default to all years
+          }
         }
       } catch {}
       const storedTheme = await AsyncStorage.getItem('app_theme');
@@ -65,6 +83,8 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       }
       const storedGender = await AsyncStorage.getItem('filter_gender');
       const storedIntent = await AsyncStorage.getItem('filter_intent');
+      const storedCollegeId = await AsyncStorage.getItem('filter_college_id');
+      const storedYear = await AsyncStorage.getItem('filter_year');
       // Set default: F for male, M for female, else ALL
       if (!storedGender) {
         if (userGender === 'M') setFilterGender('F');
@@ -74,6 +94,14 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
         setFilterGender(storedGender as any);
       }
       if (storedIntent) setFilterIntent(storedIntent as any);
+      if (storedCollegeId) {
+        setFilterCollegeId(Number(storedCollegeId));
+        setTempFilterCollegeId(Number(storedCollegeId));
+      }
+      if (storedYear) {
+        setFilterYear(storedYear);
+        setTempFilterYear(storedYear);
+      }
 
       // Fetch referral info
       try {
@@ -136,6 +164,17 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   const saveFilterPrefs = async () => {
     await AsyncStorage.setItem('filter_gender', tempFilterGender);
     await AsyncStorage.setItem('filter_intent', tempFilterIntent);
+    if (tempFilterCollegeId) {
+      await AsyncStorage.setItem('filter_college_id', tempFilterCollegeId.toString());
+      setFilterCollegeId(tempFilterCollegeId);
+    }
+    if (tempFilterYear) {
+      await AsyncStorage.setItem('filter_year', tempFilterYear);
+      setFilterYear(tempFilterYear);
+    } else {
+      await AsyncStorage.removeItem('filter_year');
+      setFilterYear(null);
+    }
     setFilterGender(tempFilterGender);
     setFilterIntent(tempFilterIntent);
     setShowFilter(false);
@@ -148,6 +187,8 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     if (showFilter) {
       setTempFilterGender(filterGender);
       setTempFilterIntent(filterIntent);
+      setTempFilterCollegeId(filterCollegeId);
+      setTempFilterYear(filterYear);
     }
   }, [showFilter]);
 
@@ -257,6 +298,15 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                 );
               })}
             </View>
+            <CollegeYearFilter
+              value={{ collegeId: tempFilterCollegeId, year: tempFilterYear }}
+              onChange={({ collegeId, year }) => {
+                setTempFilterCollegeId(collegeId);
+                setTempFilterYear(year);
+              }}
+              personalCollegeId={personalCollegeId}
+              personalYear={personalYear}
+            />
             <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Intent</Text>
             <View style={{ flexDirection: 'row', marginBottom: 12 }}>
               {['ALL', 'DATING', 'FRIEND', 'STUDY'].map((i) => {

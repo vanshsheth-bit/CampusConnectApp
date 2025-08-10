@@ -57,7 +57,7 @@ export const mapSwipeResponseToProfile = (data: SwipeResponse): SwipeProfile => 
 
 export const swipeAPI = {
   // Get next profile to swipe
-  getNextProfile: (params?: { gender?: string; intent?: string; same_college?: boolean }): Promise<{ data: SwipeResponse }> => {
+  getNextProfile: (params?: { gender?: string; intent?: string; same_college?: boolean; college_id?: number; year?: string|null }): Promise<{ data: SwipeResponse }> => {
     if (params && (params.gender || params.intent || params.same_college !== undefined)) {
       const query = [];
       if (params.gender) query.push(`gender=${encodeURIComponent(params.gender)}`);

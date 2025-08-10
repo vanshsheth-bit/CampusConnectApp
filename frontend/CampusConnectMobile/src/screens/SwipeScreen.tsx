@@ -49,10 +49,14 @@ const SwipeScreen: React.FC = () => {
       // Read filter preferences
       const filterGender = await AsyncStorage.getItem('filter_gender');
       const filterIntent = await AsyncStorage.getItem('filter_intent');
+      const filterCollegeId = await AsyncStorage.getItem('filter_college_id');
+      const filterYear = await AsyncStorage.getItem('filter_year');
       let params: any = {};
       if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
       if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
       params.same_college = !!filterSameCollege;
+      if (filterCollegeId) params.college_id = Number(filterCollegeId);
+      if (filterYear) params.year = filterYear;
       let response;
       try {
         if (Object.keys(params).length > 0) {

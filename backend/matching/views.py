@@ -147,11 +147,13 @@ class SwipeProfileView(APIView):
         gender = params.get('gender')
         intent = params.get('intent')
         same_college = params.get('same_college')
+        college_id = params.get('college_id')
+        year = params.get('year')
         # Default to user's saved preference if param is missing
         if same_college is None:
             same_college = user.filter_same_college
         # Remove emoji from debug print
-        print(f"Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
+        print(f"Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}, college_id={college_id}, year={year}")
 
         print(f"🔍 Debug - User: {user.username}, Gender: {user.gender}, Intent: {user.intent}, College: {user.college_name}")
         print(f"🔍 Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
@@ -159,6 +161,20 @@ class SwipeProfileView(APIView):
         # 3. Start with all users except self and only verified
         queryset = CustomUser.objects.exclude(id=user.id).filter(is_verified=True)
         print(f"🔍 Debug - After verified filter: {queryset.count()} users")
+
+        # 3.1. Filter by college_id if provided
+        if college_id:
+            try:
+                college_id_int = int(college_id)
+                queryset = queryset.filter(college_id=college_id_int)
+                print(f"🏫 Debug - After college_id filter ({college_id_int}): {queryset.count()} users")
+            except Exception as e:
+                print(f"❌ Error parsing/using college_id param: {e}")
+
+        # 3.2. Filter by year if provided
+        if year:
+            queryset = queryset.filter(year=year)
+            print(f"🎓 Debug - After year filter ({year}): {queryset.count()} users")
 
         # 4. Default gender filter (show opposite gender if not specified)
         if not gender:
