@@ -15,28 +15,26 @@ import random, requests
 
 class CustomUserAdminWithAction(UserAdmin):
     model = CustomUser
-    list_display = ['username', 'email', 'is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'xp']
+    list_display = ['username', 'email', 'college', 'is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'xp']
     list_filter = ['is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'intent']
     search_fields = ['email', 'username', 'college_name']
     ordering = ['-date_joined']
-    fieldsets = UserAdmin.fieldsets + (
-        (None, {
-            'fields': (
-                'college_name',
-                'college_id_photo',
-                'profile_photo',
-                'gender',
-                'intent',
-                'year',
-                'branch',
-                'is_verified',
-                'gender_conflict_flag',
-                'domain_not_verified',
-                'id_missing',
-                'xp',
-            ),
-        }),
+    fields = UserAdmin.fieldsets[0][1]['fields'] + (
+        'college',
+        'college_name',
+        'college_id_photo',
+        'profile_photo',
+        'gender',
+        'intent',
+        'year',
+        'branch',
+        'is_verified',
+        'gender_conflict_flag',
+        'domain_not_verified',
+        'id_missing',
+        'xp',
     )
+    fieldsets = UserAdmin.fieldsets + ((None, {'fields': fields}),)
 
 # Remove any duplicate @admin.register(CustomUser)
 admin.site.register(CustomUser, CustomUserAdminWithAction)
