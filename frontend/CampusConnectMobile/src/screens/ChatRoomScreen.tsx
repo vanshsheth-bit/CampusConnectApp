@@ -108,6 +108,18 @@ const ChatRoomScreen: React.FC = () => {
   const flatListRef = useRef<FlatList<any>>(null);
 // Track if we've auto-scrolled to end on initial load
 const hasScrolledToEndInitially = useRef(false);
+
+// Auto-scroll to latest message on initial load
+useEffect(() => {
+  if (messages.length > 0 && flatListRef.current && !hasScrolledToEndInitially.current) {
+    try {
+      flatListRef.current.scrollToEnd({ animated: false });
+      hasScrolledToEndInitially.current = true;
+    } catch (e) {
+      // fail silently if ref is not ready
+    }
+  }
+}, [messages]);
   const insets = useSafeAreaInsets();
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
