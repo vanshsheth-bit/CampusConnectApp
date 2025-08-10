@@ -276,7 +276,7 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 24, justifyContent: "center" },
+  container: { flexGrow: 1, padding: 24, justifyContent: "flex-start" },
   title: { fontSize: 32, fontWeight: "900", textAlign: "center", color: "#1e3a8a", marginBottom: 6 },
   subtitle: { textAlign: "center", color: "#475569", marginBottom: 24 },
   bgShapeBlue: {

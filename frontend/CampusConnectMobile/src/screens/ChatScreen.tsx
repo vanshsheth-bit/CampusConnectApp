@@ -215,7 +215,7 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
         renderItem={renderItem}
         contentContainerStyle={[
           themedStyles.list,
-          { marginTop: 0, paddingBottom: 36 } // Add extra bottom padding to ensure last item is fully visible
+          { marginTop: 0, paddingBottom: 80 } // Increased padding for tab bar
         ]}
         showsVerticalScrollIndicator={false}
       />
