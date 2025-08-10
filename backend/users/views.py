@@ -1397,14 +1397,165 @@ class ChangePasswordView(APIView):
         user.save()
         return Response({'message': 'Password changed successfully.'}, status=200)
 
+class RequestDeleteAccountOTPView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        email = user.email
+        from .models import EmailOTP
+        import random
+        from django.core.mail import send_mail
+        from django.utils import timezone
+        import logging
+        logger = logging.getLogger(__name__)
+
+        otp = str(random.randint(100000, 999999))
+        EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now(), "is_verified": False})
+        try:
+            send_mail(
+                subject="CampusConnect Account Deletion OTP",
+                message=f"Your OTP for account deletion is: {otp}",
+                from_email=None,
+                recipient_list=[email],
+                fail_silently=False,
+            )
+            logger.info(f"Sent account deletion OTP to {email}")
+            return Response({"message": "OTP sent to your email."}, status=200)
+        except Exception as e:
+            logger.error(f"Failed to send OTP to {email}: {e}")
+            return Response({"error": "Failed to send OTP. Please try again later."}, status=500)
+
 class DeleteAccountView(APIView):
     permission_classes = [IsAuthenticated]
 
     def delete(self, request):
         user = request.user
-        username = user.username
-        user.delete()
-        return Response({"message": f"Account '{username}' and all related data deleted."}, status=status.HTTP_200_OK)
+        email = user.email
+        otp = request.data.get("otp")
+        from .models import EmailOTP, Photo
+        from django.utils import timezone
+        import logging
+        logger = logging.getLogger(__name__)
+        # Validate OTP
+        try:
+            otp_obj = EmailOTP.objects.get(email=email)
+        except EmailOTP.DoesNotExist:
+            return Response({"error": "OTP not requested or expired. Please request an OTP first."}, status=400)
+        if otp_obj.is_expired():
+            return Response({"error": "OTP expired. Please request a new OTP."}, status=400)
+        if otp_obj.code != otp:
+            return Response({"error": "Invalid OTP."}, status=400)
+        # OTP is valid, delete user and all related data
+        try:
+            # Delete user-uploaded files from Cloudinary if enabled
+            if 'CLOUDINARY_AVAILABLE' in globals() and CLOUDINARY_AVAILABLE:
+                # Delete profile photo
+                if user.profile_photo and hasattr(user.profile_photo, 'public_id'):
+                    try:
+                        cloudinary.uploader.destroy(user.profile_photo.public_id)
+                        logger.info(f"Deleted profile photo for user {user.id}")
+                    except Exception as e:
+                        logger.warning(f"Failed to delete profile photo for user {user.id}: {e}")
+                # Delete college ID photo
+                if hasattr(user, 'college_id_photo') and user.college_id_photo and hasattr(user.college_id_photo, 'public_id'):
+                    try:
+                        cloudinary.uploader.destroy(user.college_id_photo.public_id)
+                        logger.info(f"Deleted college ID photo for user {user.id}")
+                    except Exception as e:
+                        logger.warning(f"Failed to delete college ID photo for user {user.id}: {e}")
+                # Delete extra photos
+                extra_photos = Photo.objects.filter(user=user)
+                for photo in extra_photos:
+                    if photo.image and hasattr(photo.image, 'public_id'):
+                        try:
+                            cloudinary.uploader.destroy(photo.image.public_id)
+                            logger.info(f"Deleted extra photo {photo.id} for user {user.id}")
+                        except Exception as e:
+                            logger.warning(f"Failed to delete extra photo {photo.id} for user {user.id}: {e}")
+            username = user.username
+            user.delete()
+            logger.info(f"User {username} and all related data deleted.")
+            return Response({"message": f"Account '{username}' and all related data deleted."}, status=status.HTTP_200_OK)
+        except Exception as e:
+            logger.error(f"Account deletion failed for user {user.id}: {e}")
+            return Response({"error": "Account deletion failed. Please try again later."}, status=500)
+
+class ExportUserDataView(APIView):
+    """
+    GDPR-compliant endpoint to export all user personal data as JSON.
+    Includes: profile, photos, XP history, blocks, reports, college info.
+    Excludes: notification data.
+    """
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user = request.user
+        logger = logging.getLogger(__name__)
+        try:
+            from .serializers import UserProfileSerializer, PhotoSerializer, CollegeSerializer
+            from .models import XPHistory, Block, Report, College, Photo
+
+            # Profile
+            profile_data = UserProfileSerializer(user, context={"request": request}).data
+
+            # Extra Photos
+            photos_qs = Photo.objects.filter(user=user)
+            photos_data = PhotoSerializer(photos_qs, many=True, context={"request": request}).data
+
+            # XP History
+            xp_qs = XPHistory.objects.filter(user=user).order_by('-timestamp')
+            xp_history = [
+                {
+                    'change_type': xp.change_type,
+                    'amount': xp.amount,
+                    'reason': xp.reason,
+                    'timestamp': xp.timestamp.isoformat(),
+                } for xp in xp_qs
+            ]
+
+            # Blocks
+            blocks_qs = Block.objects.filter(blocker=user)
+            blocks = [
+                {
+                    'blocked_id': b.blocked.id,
+                    'blocked_username': b.blocked.username,
+                    'created_at': b.created_at.isoformat(),
+                } for b in blocks_qs
+            ]
+
+            # Reports
+            reports_qs = Report.objects.filter(reporter=user)
+            reports = [
+                {
+                    'reported_id': r.reported.id,
+                    'reported_username': r.reported.username,
+                    'reason': r.reason,
+                    'message': r.message,
+                    'created_at': r.created_at.isoformat(),
+                } for r in reports_qs
+            ]
+
+            # College Info
+            college = user.college
+            college_data = CollegeSerializer(college).data if college else None
+
+            export_data = {
+                'profile': profile_data,
+                'photos': photos_data,
+                'xp_history': xp_history,
+                'blocks': blocks,
+                'reports': reports,
+                'college': college_data,
+            }
+
+            logger.info(f"User data export for user_id={user.id}")
+            return Response(export_data, status=200)
+        except Exception as e:
+            logger.error(f"User data export failed for user_id={user.id}: {e}")
+            return Response({'error': 'Failed to export data. Please try again later.'}, status=500)
+
 
 class AppConfigView(APIView):
     authentication_classes = []
