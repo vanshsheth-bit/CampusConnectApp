@@ -86,29 +86,48 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       const storedIntent = await AsyncStorage.getItem('filter_intent');
       const storedCollegeId = await AsyncStorage.getItem('filter_college_id');
       const storedYear = await AsyncStorage.getItem('filter_year');
-      // Set default: F for male, M for female, else ALL
-      if (!storedGender) {
-        if (userGender === 'M') setFilterGender('F');
-        else if (userGender === 'F') setFilterGender('M');
-        else setFilterGender('ALL');
-      } else {
-        setFilterGender(storedGender as any);
-      }
-      if (storedIntent) setFilterIntent(storedIntent as any);
-      if (storedCollegeId) {
-        setFilterCollegeId(Number(storedCollegeId));
-        setTempFilterCollegeId(Number(storedCollegeId));
-      }
-      if (storedYear) {
-        setFilterYear(storedYear);
-        setTempFilterYear(storedYear);
-      }
-
-      // Fetch referral info
+      const token = await AsyncStorage.getItem('@auth_token');
       try {
-        const { data } = await api.get('/users/dashboard/');
-        setReferralCode(data.referral_code ?? null);
-        setReferredUsers(data.referred_users ?? []);
+        if (token) {
+          const res = await api.get('/users/profile/');
+          // Gender
+          if (!storedGender) {
+            if (res.data && res.data.gender === 'M') setFilterGender('F');
+            else if (res.data && res.data.gender === 'F') setFilterGender('M');
+            else setFilterGender('ALL');
+          } else {
+            setFilterGender(storedGender as any);
+          }
+          // Intent
+          if (!storedIntent && res.data && res.data.intent) {
+            setFilterIntent(res.data.intent);
+          } else if (storedIntent) {
+            setFilterIntent(storedIntent as any);
+          }
+          // College
+          if (!storedCollegeId && res.data && res.data.college && res.data.college.id) {
+            setFilterCollegeId(res.data.college.id);
+            setTempFilterCollegeId(res.data.college.id);
+          } else if (storedCollegeId) {
+            setFilterCollegeId(Number(storedCollegeId));
+            setTempFilterCollegeId(Number(storedCollegeId));
+          }
+          // Year
+          if (!storedYear) {
+            setFilterYear('all');
+            setTempFilterYear('all');
+          } else {
+            setFilterYear(storedYear);
+            setTempFilterYear(storedYear);
+          }
+        }
+
+        // Fetch referral info
+        try {
+          const dashboardRes = await api.get('/users/dashboard/');
+          setReferralCode(dashboardRes.data.referral_code ?? null);
+          setReferredUsers(dashboardRes.data.referred_users ?? []);
+        } catch {}
       } catch {}
     })();
   }, [userGender]);
@@ -122,6 +141,10 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     }
     await AsyncStorage.removeItem('@auth_token');
     await AsyncStorage.removeItem('user_id');
+    await AsyncStorage.removeItem('filter_gender');
+    await AsyncStorage.removeItem('filter_intent');
+    await AsyncStorage.removeItem('filter_college_id');
+    await AsyncStorage.removeItem('filter_year');
     navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
   };
 
@@ -300,7 +323,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
             <Text style={{ fontWeight: '600', marginBottom: 8, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Gender</Text>
             <View style={{ flexDirection: 'row', marginBottom: 12 }}>
               {['ALL', 'M', 'F', 'O'].map((g) => {
-                const isActive = filterGender === g;
+                const isActive = tempFilterGender === g;
                 return (
                   <TouchableOpacity
                     key={g}
