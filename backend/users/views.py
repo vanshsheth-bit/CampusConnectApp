@@ -16,6 +16,9 @@ import json
 from matching.utils.notifications import send_notification
 import logging
 from matching.models import Match
+
+# Initialize logger
+logger = logging.getLogger(__name__)
 from users.utils.xp_config import get_xp_value
 from xp.models import XPUnlock
 from rest_framework.decorators import api_view, permission_classes
