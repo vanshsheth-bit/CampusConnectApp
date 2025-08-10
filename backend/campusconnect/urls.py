@@ -8,6 +8,9 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 import os
+import logging
+
+logger = logging.getLogger(__name__)
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -30,16 +33,16 @@ def api_root(request):
 
 def serve_media_file(request, path):
     """Custom view to serve media files in production"""
-    print(f"📁 Media file request: {path}")
-    print(f"🔍 Request headers: {dict(request.headers)}")
+    logger.info(f"Media file request: {path}")
+    logger.debug("Request headers received (values redacted for privacy)")
     
     try:
         # Clean the path - remove any file:// prefixes that might come from mobile
         clean_path = path.replace('file://', '').replace('/data/user/0/com.campusconnect/cache/ImagePicker/', '')
         
         file_path = os.path.join(settings.MEDIA_ROOT, clean_path)
-        print(f"📂 Full file path: {file_path}")
-        print(f"📂 File exists: {os.path.exists(file_path)}")
+        logger.debug(f"Full file path: {file_path}")
+        logger.debug(f"File exists: {os.path.exists(file_path)}")
         
         if os.path.exists(file_path):
             response = FileResponse(open(file_path, 'rb'))
@@ -63,13 +66,13 @@ def serve_media_file(request, path):
             # Add cache headers
             response['Cache-Control'] = 'public, max-age=31536000'
             
-            print(f"✅ Serving media file: {clean_path}")
+            logger.info(f"Serving media file: {clean_path}")
             return response
         else:
-            print(f"⚠️ Media file not found: {file_path}")
+            logger.warning(f"Media file not found: {file_path}")
             raise Http404("File not found")
     except Exception as e:
-        print(f"❌ Error serving media file {path}: {e}")
+        logger.warning(f"Error serving media file {path}: {e}")
         raise Http404("File not found")
 
 urlpatterns = [
@@ -87,9 +90,9 @@ urlpatterns = [
 ]
 
 # Debug: Print URL patterns for troubleshooting
-print(f"🔍 URL Debug - Total patterns: {len(urlpatterns)}")
+logger.info(f"URL Debug - Total patterns: {len(urlpatterns)}")
 for i, pattern in enumerate(urlpatterns):
-    print(f"  {i+1}. {pattern.pattern} -> {pattern.callback}")
+    logger.debug(f"Pattern {i+1}: {pattern.pattern} -> {pattern.callback}")
 
 # Serve media files in both development and production
 if settings.DEBUG:
@@ -103,4 +106,4 @@ else:
             path('media/<path:path>', serve_media_file, name='media_file'),
         ]
     else:
-        print("✅ Cloudinary configured - media files will be served from Cloudinary")
+        logger.info("Cloudinary configured - media files will be served from Cloudinary")

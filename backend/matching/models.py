@@ -2,6 +2,9 @@ from django.db import models
 from users.models import CustomUser
 from cloudinary_storage.storage import MediaCloudinaryStorage
 import os
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Create your models here.
 
@@ -116,8 +119,8 @@ class ChatMessage(models.Model):
                     self.media = upload_result['public_id']
                 except Exception as e:
                     import traceback
-                    print(f"[ERROR] Cloudinary video upload failed: {e}")
-                    print(traceback.format_exc())
+                    logger.error(f"Cloudinary video upload failed: {e}")
+                    logger.error(traceback.format_exc())
                     raise
         super().save(*args, **kwargs)
 

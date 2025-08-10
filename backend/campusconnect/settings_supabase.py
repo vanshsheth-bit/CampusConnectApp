@@ -6,6 +6,9 @@ This file will be used on Render with Supabase connection
 import os
 from pathlib import Path
 from .settings import *  # Import base settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -63,7 +66,7 @@ if DATABASE_URL:
     DATABASES = {
         'default': dj_database_url.parse(DATABASE_URL)
     }
-    print("✅ Using Supabase PostgreSQL database (FREE forever)")
+    logger.info("Using Supabase PostgreSQL database (FREE forever)")
 else:
     # Fallback to SQLite (should not happen on Render)
     DATABASES = {
@@ -72,7 +75,7 @@ else:
             'NAME': BASE_DIR / 'db_prod.sqlite3',
         }
     }
-    print("⚠️ Using SQLite database (fallback)")
+    logger.warning("Using SQLite database (fallback)")
 
 # Channel layers - Use Redis for production
 REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
@@ -104,7 +107,7 @@ DEFAULT_FROM_EMAIL = 'noreply@campusconnect.com'
 
 # Fallback to console if email not configured
 if not EMAIL_HOST_USER or EMAIL_HOST_USER == 'your-email@gmail.com':
-    print("⚠️ Email not configured, using console backend")
+    logger.warning("Email not configured, using console backend")
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Logging

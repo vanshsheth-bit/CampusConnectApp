@@ -2,11 +2,14 @@ from django.db import models
 from django.contrib.auth.models import AbstractUser
 from django.utils.crypto import get_random_string
 import json
+import logging
 from django.utils import timezone
 from PIL import Image, ImageFilter
 from io import BytesIO
 from django.core.files.base import ContentFile
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 # Conditionally import CloudinaryField based on settings
 try:
@@ -190,9 +193,9 @@ class CustomUser(AbstractUser):
                     file_name = f"blurred_{self.profile_photo.name.split('/')[-1]}"
                     self.blurred_profile_photo.save(file_name, ContentFile(buffer.read()), save=False)
             except Exception as e:
-                print(f"Error generating blurred photo: {e}")
+                logger.error(f"Error generating blurred photo: {e}")
                 import traceback
-                traceback.print_exc()
+                logger.error(traceback.format_exc())
         super().save(*args, **kwargs)
 
     def update_streak(self):

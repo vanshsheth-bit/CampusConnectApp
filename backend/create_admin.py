@@ -37,7 +37,7 @@ def create_superuser():
         print(f"✅ Superuser created successfully!")
         print(f"   Username: {user.username}")
         print(f"   Email: {user.email}")
-        print(f"   Password: admin123456")
+        print(f"   Password: [REDACTED - Check script source for credentials]")
         
     except Exception as e:
         print(f"❌ Error creating superuser: {e}")

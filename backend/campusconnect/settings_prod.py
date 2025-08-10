@@ -4,8 +4,13 @@ This file contains production-specific settings with proper security.
 """
 
 import os
+from dotenv import load_dotenv
+load_dotenv()
 DODO_API_KEY = os.environ.get("DODO_API_KEY")
 from pathlib import Path
+import logging
+
+logger = logging.getLogger(__name__)
 from .settings import *  # Import base settings
 import cloudinary
 import cloudinary.uploader
@@ -34,8 +39,8 @@ if 'RENDER_EXTERNAL_HOSTNAME' in os.environ:
     ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
 
 # Debug: Print current hostname for troubleshooting
-print(f"🔍 Production Debug - ALLOWED_HOSTS: {ALLOWED_HOSTS}")
-print(f"🔍 Production Debug - RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
+logger.info(f"Production Debug - ALLOWED_HOSTS: {ALLOWED_HOSTS}")
+logger.info(f"Production Debug - RENDER_EXTERNAL_HOSTNAME: {os.environ.get('RENDER_EXTERNAL_HOSTNAME', 'Not set')}")
 
 # Remove debugging print statements for production
 # print(f"DEBUG: ALLOWED_HOSTS: {ALLOWED_HOSTS}")
@@ -80,7 +85,7 @@ try:
         DATABASES = {
             'default': dj_database_url.parse(DATABASE_URL)
         }
-        print("✅ Using Neon PostgreSQL database (FREE forever, persistent)")
+        logger.info("Using Neon PostgreSQL database (FREE forever, persistent)")
     else:
         # Fallback to SQLite (development only)
         DATABASES = {
@@ -89,7 +94,7 @@ try:
                 'NAME': BASE_DIR / 'db_prod.sqlite3',
             }
         }
-        print("⚠️ Using SQLite database (development only - data will be lost on restart)")
+        logger.warning("Using SQLite database (development only - data will be lost on restart)")
 except ImportError:
     # Fallback to SQLite if dj_database_url is not available
     DATABASES = {
@@ -98,7 +103,7 @@ except ImportError:
             'NAME': BASE_DIR / 'db_prod.sqlite3',
         }
     }
-    print("⚠️ Using SQLite database (dj_database_url not available)")
+    logger.warning("Using SQLite database (dj_database_url not available)")
 
 
 # Channel layers - Use Redis for production or fallback to InMemory
@@ -110,7 +115,7 @@ try:
     # Test Redis connection
     r = redis.from_url(REDIS_URL)
     r.ping()
-    print("✅ Redis connection successful, using Redis for channels")
+    logger.info("Redis connection successful, using Redis for channels")
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
@@ -120,7 +125,7 @@ try:
         },
     }
 except Exception as e:
-    print(f"⚠️ Redis not available ({e}), using InMemory channel layer")
+    logger.warning(f"Redis not available ({e}), using InMemory channel layer")
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels.layers.InMemoryChannelLayer'
@@ -175,7 +180,7 @@ DEFAULT_FROM_EMAIL = 'noreply@campusconnect.com'
 
 # Fallback to console if email not configured
 if not EMAIL_HOST_USER or EMAIL_HOST_USER == 'your-email@gmail.com':
-    print("⚠️ Email not configured, using console backend")
+    logger.warning("Email not configured, using console backend")
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Razorpay settings
@@ -190,14 +195,14 @@ CLOUDINARY_CLOUD_NAME = os.environ.get('CLOUDINARY_CLOUD_NAME', '')
 CLOUDINARY_API_KEY = os.environ.get('CLOUDINARY_API_KEY', '')
 CLOUDINARY_API_SECRET = os.environ.get('CLOUDINARY_API_SECRET', '')
 
-print(f"🔍 Cloudinary Debug:")
-print(f"  CLOUDINARY_CLOUD_NAME: {CLOUDINARY_CLOUD_NAME}")
-print(f"  CLOUDINARY_API_KEY: {CLOUDINARY_API_KEY[:10] if CLOUDINARY_API_KEY else 'None'}...")
-print(f"  CLOUDINARY_API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
+logger.info("Cloudinary Debug:")
+logger.info(f"  CLOUDINARY_CLOUD_NAME: {'Set' if CLOUDINARY_CLOUD_NAME else 'None'}")
+logger.info(f"  CLOUDINARY_API_KEY: {'Set' if CLOUDINARY_API_KEY else 'None'}")
+logger.info(f"  CLOUDINARY_API_SECRET: {'Set' if CLOUDINARY_API_SECRET else 'None'}")
 
 # Use Cloudinary for media storage if configured, otherwise use local storage
 if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
-    print("✅ Using Cloudinary for media storage")
+    logger.info("Using Cloudinary for media storage")
     
     # Configure Cloudinary
     try:
@@ -210,7 +215,7 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         
         # Test the connection by calling the API
         cloudinary.api.ping()
-        print("✅ Cloudinary connection test successful")
+        logger.info("Cloudinary connection test successful")
         
         # Cloudinary storage settings
         CLOUDINARY_STORAGE = {
@@ -229,12 +234,12 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         # Media URL will be handled by Cloudinary
         MEDIA_URL = '/media/'  # This won't be used for Cloudinary files, but kept for compatibility
         
-        print(f"✅ Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
-        print(f"✅ DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
+        logger.info(f"Cloudinary storage configured with cloud name: {CLOUDINARY_CLOUD_NAME}")
+        logger.info(f"DEFAULT_FILE_STORAGE set to: {DEFAULT_FILE_STORAGE}")
         
     except Exception as e:
-        print(f"❌ Cloudinary connection test failed: {e}")
-        print("⚠️ Falling back to local storage due to Cloudinary authentication error")
+        logger.warning(f"Cloudinary connection test failed: {e}")
+        logger.warning("Falling back to local storage due to Cloudinary authentication error")
         
         # Fall back to local storage
         MEDIA_URL = '/media/'
@@ -245,8 +250,8 @@ if CLOUDINARY_CLOUD_NAME and CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET:
         CLOUDINARY_STORAGE = None
         
 else:
-    print("⚠️ Cloudinary not configured, using local storage (files will be lost on restart)")
-    print(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, CLOUDINARY_API_KEY={bool(CLOUDINARY_API_KEY)}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_API_SECRET)}")
+    logger.warning("Cloudinary not configured, using local storage (files will be lost on restart)")
+    logger.info(f"  Missing: CLOUDINARY_CLOUD_NAME={bool(CLOUDINARY_CLOUD_NAME)}, CLOUDINARY_API_KEY={bool(CLOUDINARY_API_KEY)}, CLOUDINARY_API_SECRET={bool(CLOUDINARY_API_SECRET)}")
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
     DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'

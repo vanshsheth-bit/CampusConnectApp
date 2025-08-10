@@ -7,6 +7,9 @@ from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from users.models import CustomUser
 import random
 import os
+import logging
+
+logger = logging.getLogger(__name__)
 from users.models import CustomUser, Block  # Import Block from users.models
 from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou
 # SwipeHistory and Match are Django models and have a default manager 'objects'
@@ -111,7 +114,7 @@ class SwipeProfileView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        print("🔥 SwipeProfileView hit!")
+        logger.info("SwipeProfileView GET endpoint called.")
         user = request.user
 
         # 1. Check for BoostedSuggestion first
@@ -139,7 +142,7 @@ class SwipeProfileView(APIView):
                 "full_reveal": True
             }
 
-            print("🔗 Boosted profile_photo URL:", response_data["profile_photo"])
+            logger.info("Boosted profile_photo URL returned (not shown for privacy).")
             return Response(response_data, status=status.HTTP_200_OK)
 
         # 2. Get query parameters
@@ -153,40 +156,40 @@ class SwipeProfileView(APIView):
         if same_college is None:
             same_college = user.filter_same_college
         # Remove emoji from debug print
-        print(f"Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}, college_id={college_id}, year={year}")
+        logger.debug(f"Query params: gender={gender}, intent={intent}, same_college={same_college}, college_id={college_id}, year={year}")
 
-        print(f"🔍 Debug - User: {user.username}, Gender: {user.gender}, Intent: {user.intent}, College: {user.college_name}")
-        print(f"🔍 Debug - Query params: gender={gender}, intent={intent}, same_college={same_college}")
+        logger.debug(f"User info: id={user.id}, gender={user.gender}, intent={user.intent}, college={user.college_name}")
+        logger.debug(f"Query params (repeat): gender={gender}, intent={intent}, same_college={same_college}")
 
         # 3. Start with all users except self and only verified
         queryset = CustomUser.objects.exclude(id=user.id).filter(is_verified=True)
-        print(f"🔍 Debug - After verified filter: {queryset.count()} users")
+        logger.debug(f"User count after verified filter: {queryset.count()}")
 
         # 3.1. Filter by college_id if provided
         if college_id:
             try:
                 college_id_int = int(college_id)
                 queryset = queryset.filter(college_id=college_id_int)
-                print(f"🏫 Debug - After college_id filter ({college_id_int}): {queryset.count()} users")
+                logger.debug(f"User count after college_id filter ({college_id_int}): {queryset.count()}")
             except Exception as e:
-                print(f"❌ Error parsing/using college_id param: {e}")
+                logger.warning(f"Error parsing/using college_id param: {e}")
 
         # 3.2. Filter by year if provided
         if year:
             queryset = queryset.filter(year=year)
-            print(f"🎓 Debug - After year filter ({year}): {queryset.count()} users")
+            logger.debug(f"User count after year filter ({year}): {queryset.count()}")
 
         # 4. Default gender filter (show opposite gender if not specified)
         if not gender:
             gender = 'F' if user.gender == 'M' else 'M'
         queryset = queryset.filter(gender=gender)
-        print(f"🔍 Debug - After gender filter ({gender}): {queryset.count()} users")
+        logger.debug(f"User count after gender filter ({gender}): {queryset.count()}")
 
         # 5. Intent filter - Show users with COMPATIBLE intents
         if intent:
             # If specific intent is requested, show users with that intent
             queryset = queryset.filter(intent=intent)
-            print(f"🔍 Debug - After intent filter (requested: {intent}): {queryset.count()} users")
+            logger.debug(f"User count after intent filter (requested: {intent}): {queryset.count()}")
         else:
             # Default behavior: show users with compatible intents
             user_intent = user.intent
@@ -194,19 +197,19 @@ class SwipeProfileView(APIView):
             if user_intent == 'DATING':
                 # Dating users should see other DATING users
                 queryset = queryset.filter(intent='DATING')
-                print(f"🔍 Debug - Dating user seeing DATING users: {queryset.count()} users")
+                logger.debug(f"Dating user seeing DATING users: {queryset.count()}")
             elif user_intent == 'FRIEND':
                 # Friends should see other FRIEND users
                 queryset = queryset.filter(intent='FRIEND')
-                print(f"🔍 Debug - Friend user seeing FRIEND users: {queryset.count()} users")
+                logger.debug(f"Friend user seeing FRIEND users: {queryset.count()}")
             elif user_intent == 'BOTH':
                 # Users with BOTH intent can see everyone
                 queryset = queryset.filter(intent__in=['DATING', 'FRIEND', 'BOTH'])
-                print(f"🔍 Debug - BOTH user seeing all intents: {queryset.count()} users")
+                logger.debug(f"BOTH user seeing all intents: {queryset.count()}")
             else:
                 # Fallback: show users with same intent
                 queryset = queryset.filter(intent=user_intent)
-                print(f"🔍 Debug - Fallback filter (user's intent: {user_intent}): {queryset.count()} users")
+                logger.debug(f"Fallback filter (user's intent: {user_intent}): {queryset.count()}")
 
         # 6. Same college filter - Robust boolean parsing
         # def parse_bool(val):
@@ -228,19 +231,20 @@ class SwipeProfileView(APIView):
         #         
         #         # Debug: Show which users are being considered
         for u in queryset[:3]:  # Show first 3 users
-            print(f"  Available user: {u.username}, Intent: {u.intent}, College: {u.college_name}")
+            logger.debug(f"Available user: ID={u.id}, Intent: {u.intent}")
         # else:
         #     print(f"\U000026a0 Debug - User has no college_name, cannot filter by college")
         #     # If user has no college, return empty queryset when same_college is True
         #     # queryset = queryset.none()
         else:
-            print(f"\U0001f30d Debug - Same college filter disabled, showing all colleges")
+            logger.debug("Same college filter disabled, showing all colleges")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
-        print(f"🔍 Debug - After block filter: {queryset.count()} users")
+{{ ... }}
+        logger.debug(f"After block filter: {queryset.count()} users")
 
         # 8. Exclude already swiped today
         today = timezone.now().date()
@@ -249,7 +253,7 @@ class SwipeProfileView(APIView):
             timestamp__date=today
         ).values_list("target_id", flat=True)
         queryset = queryset.exclude(id__in=today_swiped_ids)
-        print(f"🔍 Debug - After today swipe filter: {queryset.count()} users")
+        logger.debug(f"After today swipe filter: {queryset.count()} users")
 
         # 9. Exclude already matched users
         matched_ids = set()
@@ -258,7 +262,7 @@ class SwipeProfileView(APIView):
             matched_ids.add(match.user1_id)
             matched_ids.add(match.user2_id)
         queryset = queryset.exclude(id__in=matched_ids)
-        print(f"🔍 Debug - After match filter: {queryset.count()} users")
+        logger.debug(f"After match filter: {queryset.count()} users")
         
         # Add debug logging for intent matching
         queryset = debug_user_intents(user, queryset)
@@ -270,19 +274,19 @@ class SwipeProfileView(APIView):
         # Combine boosted users first, then others
         queryset = list(boosted_users) + list(other_users)
         
-        print(f"🔍 Debug - Final available users: {len(queryset)}")
+        logger.debug(f"Final available users: {len(queryset)}")
         for i, u in enumerate(queryset[:5]):  # Show first 5 users
-            print(f"  {i+1}. {u.username} ({u.college_name}) - Intent: {u.intent}, Gender: {u.gender}")
+            logger.debug(f"User {i+1}: ID={u.id}, Intent: {u.intent}, Gender: {u.gender}")
         
         if not queryset:
-            print("🛑 No profiles found in queryset")
+            logger.info("No profiles found in queryset")
             return Response({
                 "error": "No profiles available based on the selected filters."
             }, status=status.HTTP_404_NOT_FOUND)
 
         # Pick a profile
         profile_user = random.choice(queryset)
-        print(f"🎯 Selected user: {profile_user.username} ({profile_user.college_name}) - Intent: {profile_user.intent}")
+        logger.debug(f"Selected user: ID={profile_user.id}, Intent: {profile_user.intent}")
 
         # Get extra photos with absolute URLs
         extra_photos = []
@@ -303,16 +307,16 @@ class SwipeProfileView(APIView):
             "full_reveal": True
         }
 
-        print("✅ Returning profile:", profile_user.username)
-        print("📝 Bio:", profile_user.bio)
-        print("🎯 Hobbies:", profile_user.hobbies)
-        print("📸 Profile photo:", profile_user.profile_photo)
-        print("📸 Profile photo URL:", profile_user.profile_photo.url if profile_user.profile_photo else "None")
-        print("📸 College ID photo:", profile_user.college_id_photo)
-        print("📸 College ID photo URL:", profile_user.college_id_photo.url if profile_user.college_id_photo else "None")
-        print("🔗 Final profile_photo URL:", response_data["profile_photo"])
-        print("📸 Extra photos count:", len(response_data["extra_photos"]))
-        print("📸 Extra photos URLs:", response_data["extra_photos"])
+        logger.debug(f"Returning profile: ID={profile_user.id}")
+        logger.debug("Bio provided" if profile_user.bio else "No bio")
+        logger.debug("Hobbies provided" if profile_user.hobbies else "No hobbies")
+        logger.debug("Profile photo provided" if profile_user.profile_photo else "No profile photo")
+        logger.debug("Profile photo URL generated" if profile_user.profile_photo else "No profile photo URL")
+        logger.debug("College ID photo provided" if profile_user.college_id_photo else "No college ID photo")
+        logger.debug("College ID photo URL generated" if profile_user.college_id_photo else "No college ID photo URL")
+        logger.debug("Final profile_photo URL generated" if response_data.get("profile_photo") else "No final profile photo URL")
+        logger.debug(f"Extra photos count: {len(response_data['extra_photos'])}")
+        logger.debug(f"Extra photos URLs generated: {len(response_data['extra_photos'])} URLs")
         return Response(response_data, status=200)
 
 
@@ -469,7 +473,7 @@ class MatchesListView(APIView):
         user = request.user
         # Find all matches where user is user1 or user2
         matches = Match.objects.filter(models.Q(user1=user) | models.Q(user2=user))
-        print('DEBUG: Number of matches:', matches.count())
+        logger.debug(f'Number of matches: {matches.count()}')
         matched_users = []
         for match in matches:
             # Get the other user in the match
@@ -489,7 +493,7 @@ class MatchesListView(APIView):
                     photo_url = matched_user.profile_photo.url
                 elif matched_user.college_id_photo:
                     photo_url = matched_user.college_id_photo.url
-                print('DEBUG MATCH:', matched_user.username, '| photo_url:', photo_url)
+                logger.debug(f'Match found: ID={matched_user.id}, photo_url provided: {bool(photo_url)}')
                 info = {
                     'user_id': matched_user.id,
                     'name': matched_user.username,
@@ -533,7 +537,7 @@ class MatchesListView(APIView):
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         matches = matches.exclude(user1__in=blocked_ids).exclude(user2__in=blocked_ids)
         matches = matches.exclude(user1__in=blocked_by_others).exclude(user2__in=blocked_by_others)
-        print('DEBUG FINAL MATCHES RESPONSE:', matched_users)
+        logger.debug(f'Final matches response: {len(matched_users)} matches')
         # Sort by last_message_time descending (most recent first)
         matched_users.sort(key=lambda x: x['last_message_time'] or '', reverse=True)
         return Response({'matches': matched_users}, status=status.HTTP_200_OK)
@@ -1109,7 +1113,7 @@ def accept_like(request):
             u.set_xp_data(xp_data)
             u.save()
 
-    print(f'[accept_like] Match id={match.id} is_unlocked={match.is_unlocked} user1_id={match.user1_id} user2_id={match.user2_id}')
+    logger.debug(f'accept_like - Match id={match.id} is_unlocked={match.is_unlocked}')
     # Notify match
     from matching.utils.notifications import notify_match
     notify_match(user, liker, match)

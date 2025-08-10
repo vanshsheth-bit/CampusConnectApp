@@ -4,6 +4,9 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
 from django.db import models
+import logging
+
+logger = logging.getLogger(__name__)
 from matching.models import ChatMessage
 from users.models import CustomUser  # Make sure this import is correct
 from .serializers import MessageSerializer
@@ -31,14 +34,14 @@ class MessageHistoryView(APIView):
         try:
             partner = CustomUser.objects.get(id=partner_id)
         except CustomUser.DoesNotExist:
-            print(f"[DEBUG][History] Partner with id={partner_id} does not exist.")
+            logger.debug(f"Partner with id={partner_id} does not exist.")
             return Response({'error': 'Receiver not found.'}, status=404)
 
         is_blocked_by_me = Block.objects.filter(blocker=request.user, blocked=partner).exists()
         has_blocked_me = Block.objects.filter(blocker=partner, blocked=request.user).exists()
-        print(f"[DEBUG][History] Block status: is_blocked_by_me={is_blocked_by_me}, has_blocked_me={has_blocked_me}")
+        logger.debug(f"Block status check completed for user")
         if is_blocked_by_me or has_blocked_me:
-            print(f"[DEBUG][History] User is blocked. Returning 403.")
+            logger.info("User is blocked. Returning 403.")
             return Response({
                 'detail': 'You cannot chat with this user.',
                 'is_blocked_by_me': is_blocked_by_me,
@@ -58,7 +61,7 @@ class MessageHistoryView(APIView):
         serializer = MessageSerializer(messages, many=True, context={'request': request})
         # Debug log for every message
         for msg, data in zip(messages, serializer.data):
-            print(f"[DEBUG][History] Message ID: {msg.id}, Media: {data.get('media')}, Media Type: {data.get('media_type')}")
+            logger.debug(f"Message ID: {msg.id}, Media Type: {data.get('media_type')}")
         return Response(serializer.data, status=200)
 
 
@@ -73,29 +76,29 @@ class SendMessageView(APIView):
         media = request.FILES.get('media')
         media_type = request.data.get('media_type')
 
-        print(f"[DEBUG] SendMessageView - Sender: {sender.username}, Receiver ID: {receiver_id}")
-        print(f"[DEBUG] Message: {message}, Media: {media}")
+        logger.debug(f"SendMessageView - Sender ID: {sender.id}, Receiver ID: {receiver_id}")
+        logger.debug(f"Message content provided: {bool(message)}, Media provided: {bool(media)}")
         if media:
-            print(f"[DEBUG] Media file name: {media.name}, size: {media.size}")
+            logger.debug(f"Media file size: {media.size}")
 
         if not receiver_id or (not message and not media):
-            print("[DEBUG] Missing required fields")
+            logger.warning("Missing required fields")
             return Response({'error': 'receiver_id and message or media are required.'}, status=400)
 
         try:
             receiver = User.objects.get(id=receiver_id)
-            print(f"[DEBUG] Receiver found: {receiver.username}")
+            logger.debug(f"Receiver found: ID={receiver.id}")
         except User.DoesNotExist:
-            print("[DEBUG] Receiver not found")
+            logger.warning("Receiver not found")
             return Response({'error': 'Receiver not found.'}, status=404)
 
         # Check if users are blocked
         is_blocked_by_me = Block.objects.filter(blocker=sender, blocked=receiver).exists()
         has_blocked_me = Block.objects.filter(blocker=receiver, blocked=sender).exists()
-        print(f"[DEBUG] Block status - Blocked by me: {is_blocked_by_me}, Has blocked me: {has_blocked_me}")
+        logger.debug("Block status checked for users")
         
         if is_blocked_by_me or has_blocked_me:
-            print("[DEBUG] Users are blocked")
+            logger.info("Users are blocked")
             return Response({
                 'detail': 'You cannot chat with this user.',
                 'is_blocked_by_me': is_blocked_by_me,
@@ -105,21 +108,21 @@ class SendMessageView(APIView):
         # Check if there's a match between users
         try:
             user_ids = sorted([sender.id, int(receiver_id)])
-            print(f"[DEBUG] Looking for match between users: {user_ids}")
+            logger.debug("Looking for match between users")
             
             # First try to find any match
             match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
-            print(f"[DEBUG] Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
+            logger.debug(f"Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
             
             # If match exists but is not unlocked, try to unlock it
             if not match.is_unlocked:
-                print("[DEBUG] Match exists but is not unlocked, attempting to unlock...")
+                logger.debug("Match exists but is not unlocked, attempting to unlock...")
                 
                 # Check for payment unlock
                 from payments.models import PaymentUnlock
                 payment_unlock = PaymentUnlock.objects.filter(match=match).first()
                 if payment_unlock:
-                    print("[DEBUG] Payment unlock found, unlocking match")
+                    logger.debug("Payment unlock found, unlocking match")
                     match.is_unlocked = True
                     match.save()
                 else:
@@ -127,18 +130,18 @@ class SendMessageView(APIView):
                     from xp.models import XPUnlock
                     xp_unlock = XPUnlock.objects.filter(match=match).first()
                     if xp_unlock:
-                        print("[DEBUG] XP unlock found, unlocking match")
+                        logger.debug("XP unlock found, unlocking match")
                         match.is_unlocked = True
                         match.save()
                     else:
-                        print("[DEBUG] No unlock found, match remains locked")
+                        logger.debug("No unlock found, match remains locked")
                         return Response({'error': 'Match is not unlocked. Please unlock the match first.'}, status=403)
             
         except Match.DoesNotExist:
-            print("[DEBUG] No match found between users")
+            logger.debug("No match found between users")
             return Response({'error': 'No match found between users.'}, status=403)
         except ValueError:
-            print("[DEBUG] Invalid receiver_id format")
+            logger.warning("Invalid receiver_id format")
             return Response({'error': 'Invalid receiver ID format.'}, status=400)
 
         # Create the message
@@ -149,7 +152,7 @@ class SendMessageView(APIView):
         # Log file info before saving
         if media:
             guessed_type, _ = mimetypes.guess_type(media.name)
-            print(f"[MEDIA DEBUG] Filename: {media.name}, Size: {getattr(media, 'size', 'N/A')}, Content-Type: {getattr(media, 'content_type', 'N/A')}, Guessed-Type: {guessed_type}")
+            logger.debug(f"Media debug - Size: {getattr(media, 'size', 'N/A')}, Content-Type: {getattr(media, 'content_type', 'N/A')}, Guessed-Type: {guessed_type}")
 
         try:
             chat_message = ChatMessage.objects.create(
@@ -161,7 +164,7 @@ class SendMessageView(APIView):
                 media_type=media_type,
                 status='sent'
             )
-            print(f"[DEBUG] Message created successfully: ID {chat_message.id}")
+            logger.debug(f"Message created successfully: ID {chat_message.id}")
             # Broadcast to WebSocket group for instant delivery
             try:
                 from channels.layers import get_channel_layer
@@ -177,37 +180,37 @@ class SendMessageView(APIView):
                         'message': serializer.data
                     }
                 )
-                print(f"[DEBUG] WebSocket chat_message event sent for message ID {chat_message.id}")
+                logger.debug(f"WebSocket chat_message event sent for message ID {chat_message.id}")
             except Exception as ws_exc:
-                print(f"[ERROR] Failed to broadcast WebSocket chat_message: {ws_exc}")
+                logger.error(f"Failed to broadcast WebSocket chat_message: {ws_exc}")
             if chat_message.media:
                 # Robustly print media URL for both images and videos
                 media_url = serializer.data.get('media')
-                print(f"[DEBUG] Media URL: {media_url}")
+                logger.debug("Media URL generated successfully")
         except ValidationError as ve:
-            print(f"[ERROR] ValidationError during media save: {ve}")
-            print(traceback.format_exc())
+            logger.error(f"ValidationError during media save: {ve}")
+            logger.error(traceback.format_exc())
             return Response({'error': f'Invalid media file: {str(ve)}'}, status=400)
         except Exception as e:
             import cloudinary
             import cloudinary.uploader
             # Try to distinguish Cloudinary errors
             if 'cloudinary' in str(type(e)).lower() or isinstance(e, (cloudinary.exceptions.Error,)):
-                print(f"[ERROR] Cloudinary error during media save: {e}")
-                print(traceback.format_exc())
+                logger.error(f"Cloudinary error during media save: {e}")
+                logger.error(traceback.format_exc())
                 return Response({'error': 'Cloud storage error: ' + str(e)}, status=500)
             elif 'cannot identify image file' in str(e).lower() or 'PIL' in str(type(e)):
-                print(f"[ERROR] Pillow error during media save: {e}")
-                print(traceback.format_exc())
+                logger.error(f"Pillow error during media save: {e}")
+                logger.error(traceback.format_exc())
                 return Response({'error': 'Invalid image file or unsupported media type.'}, status=400)
             else:
-                print(f"[DEBUG] Error creating message: {e}")
-                print(traceback.format_exc())
+                logger.error(f"Error creating message: {e}")
+                logger.error(traceback.format_exc())
                 return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
 
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
-        print(f"[DEBUG] Serializer output: {serializer.data}")
-        print("[DEBUG] Message sent successfully")
+        logger.debug("Message serialized successfully")
+        logger.info("Message sent successfully")
         # FCM push for new message
         if getattr(receiver, 'fcm_token', None):
             from matching.utils.notifications import send_fcm_push_notification
@@ -277,7 +280,7 @@ class DeleteMessageView(APIView):
                 }
             )
         except Exception as e:
-            print(f"Error sending WebSocket notification: {e}")
+            logger.error(f"Error sending WebSocket notification: {e}")
         return Response({'status': 'deleted', 'had_media': has_media}, status=200)
 
 
@@ -352,7 +355,7 @@ class BulkDeleteMessagesView(APIView):
                 }
             )
         except Exception as e:
-            print(f"Error sending WebSocket notification: {e}")
+            logger.error(f"Error sending WebSocket notification: {e}")
         
         return Response({'status': 'deleted', 'had_media': has_media}, status=200)
 

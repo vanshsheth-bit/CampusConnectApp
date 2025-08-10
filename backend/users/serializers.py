@@ -3,6 +3,9 @@ from django.contrib.auth.password_validation import validate_password
 from .models import CustomUser, College, Photo, CustomCollegeSubmission, EmailOTP
 from fuzzywuzzy import fuzz
 from django.conf import settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 # Conditionally import Cloudinary based on settings
 try:
@@ -61,8 +64,8 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         college = data.get('college')
         college_name = data.get('college_name', '').strip()
         
-        print(f"🔍 Serializer validation - college: {college} (type: {type(college)})")
-        print(f"🔍 Serializer validation - college_name: '{college_name}'")
+        logger.debug(f"Serializer validation - college: type={type(college)}")
+        logger.debug("Serializer validation - college_name provided (value redacted for privacy)")
         
         # FIX: Proper validation for college selection
         if not college and not college_name:
@@ -70,7 +73,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         
         # If college object is provided (from PrimaryKeyRelatedField), it's already validated
         if college:
-            print(f"✅ College object validated: {college.name} (ID: {college.id})")
+            logger.debug(f"College object validated: ID={college.id}")
         
         # If custom college name provided, validate it's not empty
         if college_name and len(college_name.strip()) < 2:
@@ -86,14 +89,14 @@ class UserRegisterSerializer(serializers.ModelSerializer):
 
         final_college_name = ""
         
-        print(f"🔍 Create method - college: {college} (type: {type(college)})")
-        print(f"🔍 Create method - college_name: '{college_name}'")
+        logger.debug(f"Create method - college: type={type(college)}")
+        logger.debug("Create method - college_name provided (value redacted for privacy)")
         
         # FIX: Handle college creation properly
         # Case 1: College object provided (from PrimaryKeyRelatedField)
         if college:
             final_college_name = college.name
-            print(f"✅ Using existing college: {final_college_name} (ID: {college.id})")
+            logger.debug(f"Using existing college: ID={college.id}")
         
         # Case 2: Custom college name provided
         elif college_name:
@@ -105,12 +108,12 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             for existing_college in existing_colleges:
                 if normalize_college_name(existing_college.name) == normalized_input:
                     final_college_name = existing_college.name
-                    print(f"✅ Found similar existing college: {final_college_name}")
+                    logger.debug("Found similar existing college")
                     break
             else:
                 # Use the custom name as provided
                 final_college_name = college_name
-                print(f"✅ Using custom college name: {final_college_name}")
+                logger.debug("Using custom college name")
 
         user = CustomUser(
             username=validated_data['username'],
@@ -132,7 +135,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             from users.models import XPHistory
             XPHistory.objects.create(user=user, change_type='earn', amount=20, reason='Welcome bonus for registration')
         except Exception as e:
-            print(f'Could not create XPHistory for new user: {e}')
+            logger.error(f'Could not create XPHistory for new user: {e}')
         
         # SMART COLLEGE LOGIC: Track custom college submissions
         if college_name and not college:
@@ -146,16 +149,16 @@ class UserRegisterSerializer(serializers.ModelSerializer):
                 )
                 
                 if created:
-                    print(f"📝 Recorded college submission: {college_name}")
+                    logger.debug("Recorded college submission")
                     
                     # Check if we should add this college to the main list
                     if CustomCollegeSubmission.should_add_to_colleges(college_name):
                         CustomCollegeSubmission.approve_college(college_name)
-                        print(f"🎉 Added {college_name} to colleges after 2+ submissions!")
+                        logger.info("Added college to colleges after 2+ submissions")
             except Exception as e:
-                print(f"❌ Error recording college submission: {e}")
+                logger.error(f"Error recording college submission: {e}")
         
-        print(f"👤 Created user {user.username} with college: {final_college_name}")
+        logger.info(f"Created user with ID: {user.id}")
         return user
 
 class PhotoSerializer(serializers.ModelSerializer):
@@ -172,7 +175,7 @@ class PhotoSerializer(serializers.ModelSerializer):
                 if CLOUDINARY_AVAILABLE and hasattr(obj.image, 'url'):
                     # For CloudinaryField, the URL is automatically a full Cloudinary URL
                     url = str(obj.image.url)
-                    print(f"📸 Extra photo URL generated: {url}")
+                    logger.debug("Extra photo URL generated")
                     
                     # Ensure it's a full URL (should already be with CloudinaryField)
                     if not url.startswith('http'):
@@ -187,15 +190,15 @@ class PhotoSerializer(serializers.ModelSerializer):
                         url = request.build_absolute_uri(obj.image.url)
                     else:
                         url = obj.image.url
-                    print(f"📸 Extra photo URL generated (local): {url}")
-                    print(f"🔍 Original image.url: {obj.image.url}")
-                    print(f"🔍 Request available: {request is not None}")
+                    logger.debug("Extra photo URL generated (local)")
+                    logger.debug("Original image URL available")
+                    logger.debug(f"Request available: {request is not None}")
                     return url
             except Exception as e:
-                print(f"❌ Error generating extra photo URL: {e}")
+                logger.error(f"Error generating extra photo URL: {e}")
                 return None
         else:
-            print(f"📸 No image for photo {obj.id}")
+            logger.debug(f"No image for photo {obj.id}")
         return None
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -236,7 +239,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
                 if CLOUDINARY_AVAILABLE and hasattr(instance.profile_photo, 'url'):
                     # For CloudinaryField, this should automatically be a full Cloudinary URL
                     url = str(instance.profile_photo.url)
-                    print(f"📸 Profile photo URL generated: {url}")
+                    logger.debug("Profile photo URL generated")
                     
                     # Ensure it's a full URL (should already be with CloudinaryField)
                     if not url.startswith('http'):
@@ -251,15 +254,15 @@ class UserProfileSerializer(serializers.ModelSerializer):
                         url = request.build_absolute_uri(instance.profile_photo.url)
                     else:
                         url = instance.profile_photo.url
-                    print(f"📸 Profile photo URL generated (local): {url}")
-                    print(f"🔍 Original profile_photo.url: {instance.profile_photo.url}")
-                    print(f"🔍 Request available: {request is not None}")
+                    logger.debug("Profile photo URL generated (local)")
+                    logger.debug("Original profile_photo URL available")
+                    logger.debug(f"Request available: {request is not None}")
                     data['profile_photo'] = url
             except Exception as e:
-                print(f"❌ Error generating profile photo URL: {e}")
+                logger.error(f"Error generating profile photo URL: {e}")
                 data['profile_photo'] = None
         else:
-            print(f"📸 No profile photo for user {instance.id}")
+            logger.debug(f"No profile photo for user {instance.id}")
             data['profile_photo'] = None
         
         return data
@@ -271,7 +274,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
                 if CLOUDINARY_AVAILABLE and hasattr(obj.college_id_photo, 'url'):
                     # For CloudinaryField, this should automatically be a full Cloudinary URL
                     url = str(obj.college_id_photo.url)
-                    print(f"📸 College ID photo URL generated: {url}")
+                    logger.debug("College ID photo URL generated")
                     
                     # Ensure it's a full URL (should already be with CloudinaryField)
                     if not url.startswith('http'):
@@ -286,13 +289,13 @@ class UserProfileSerializer(serializers.ModelSerializer):
                         url = request.build_absolute_uri(obj.college_id_photo.url)
                     else:
                         url = obj.college_id_photo.url
-                    print(f"📸 College ID photo URL generated (local): {url}")
+                    logger.debug("College ID photo URL generated (local)")
                     return url
             except Exception as e:
-                print(f"❌ Error generating college ID photo URL: {e}")
+                logger.error(f"Error generating college ID photo URL: {e}")
                 return None
         else:
-            print(f"📸 No college ID photo for user {obj.id}")
+            logger.debug(f"No college ID photo for user {obj.id}")
         return None
     
     def update(self, instance, validated_data):
@@ -306,13 +309,13 @@ class UserProfileSerializer(serializers.ModelSerializer):
                     # Extract public_id from the existing photo
                     public_id = instance.profile_photo.public_id
                     cloudinary.uploader.destroy(public_id)
-                    print(f"🗑️ Deleted old profile photo: {public_id}")
+                    logger.debug("Deleted old profile photo")
                 except Exception as e:
-                    print(f"⚠️ Could not delete old profile photo: {e}")
+                    logger.warning(f"Could not delete old profile photo: {e}")
             
             # The field will handle the upload automatically
             instance.profile_photo = profile_photo
-            print(f"📸 New profile photo will be uploaded")
+            logger.debug("New profile photo will be uploaded")
         
         # Update other fields
         for attr, value in validated_data.items():

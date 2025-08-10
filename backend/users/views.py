@@ -70,8 +70,8 @@ class RegisterView(APIView):
     permission_classes = [AllowAny]
     
     def post(self, request):
-        print("🟡 request.data =>", request.data)
-        print("🗂️ request.FILES =>", request.FILES)
+        logger.debug("RegisterView.post called with request data (fields redacted for privacy)")
+        logger.debug("RegisterView.post called with uploaded files (filenames redacted for privacy)")
         
         email = request.data.get("email")
         gender = request.data.get("gender")
@@ -113,12 +113,12 @@ class RegisterView(APIView):
         serializer_data = request.data.copy()
         
         # Handle college field properly
-        print(f"🏫 College value received: '{college_value}' (type: {type(college_value)})")
+        logger.debug(f"College value received: type={type(college_value)}")
         
         if college_value == "other":
             # For "other", we need college_name from frontend
             college_name = request.data.get("college_name", "").strip()
-            print(f"🏫 College name for 'other': '{college_name}'")
+            logger.debug("Custom college name received (value redacted for privacy)")
             
             if not college_name:
                 return Response({"error": "College name is required when selecting 'Other'."}, status=400)
@@ -126,22 +126,22 @@ class RegisterView(APIView):
             # Remove college ID, keep college_name
             serializer_data.pop('college', None)
             serializer_data['college_name'] = college_name
-            print(f"🏫 Using custom college: {college_name}")
+            logger.debug("Using custom college (name redacted for privacy)")
         else:
             # For college ID, validate it exists
             try:
                 if college_value:
-                    print(f"🏫 Attempting to find college with ID: {college_value}")
+                    logger.debug(f"Attempting to find college with provided ID.")
                     college_obj = College.objects.get(id=int(college_value))
                     serializer_data['college'] = college_value
-                    print(f"🏫 Using existing college: {college_obj.name} (ID: {college_obj.id})")
+                    logger.debug(f"Using existing college: ID={college_obj.id}")
                 else:
-                    print(f"🏫 No college value provided")
+                    logger.debug("No college value provided.")
                     return Response({"error": "College selection is required."}, status=400)
             except (College.DoesNotExist, ValueError, TypeError) as e:
-                print(f"❌ College validation error: {e}")
-                print(f"❌ College value: {college_value}")
-                print(f"❌ Available colleges: {list(College.objects.values_list('id', 'name'))}")
+                logger.warning(f"College validation error: {e}")
+                logger.warning("Invalid college value received (value redacted for privacy)")
+                logger.debug("Available colleges list output (omitted for privacy)")
                 return Response({"error": "Invalid college selection."}, status=400)
         
         # Validate and create user
@@ -191,7 +191,7 @@ class RegisterView(APIView):
                 }
             }, status=status.HTTP_201_CREATED)
         
-        print("❌ Serializer errors:", serializer.errors)
+        logger.warning(f"Serializer errors: {serializer.errors}")
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -204,24 +204,24 @@ class RequestOTPView(APIView):
     
     def post(self, request):
         email = request.data.get("email")
-        print(f"📧 OTP request for email: {email}")
+        logger.debug("OTP request received (email redacted for privacy)")
         
         if not email:
             return Response({"error": "Email required"}, status=400)
         
         try:
             otp = generate_otp()
-            print(f"🔐 Generated OTP: {otp}")
+            logger.debug("OTP generated (value redacted for privacy)")
             
             EmailOTP.objects.update_or_create(email=email, defaults={"code": otp, "created_at": timezone.now()})
-            print(f"💾 OTP saved to database for: {email}")
+            logger.debug("OTP saved to database (email redacted for privacy)")
             
             # Send email
-            print(f"📤 Attempting to send email to: {email}")
-            print(f"📤 From email: {settings.EMAIL_HOST_USER}")
-            print(f"📤 Email backend: {settings.EMAIL_BACKEND}")
-            print(f"📤 Email host: {settings.EMAIL_HOST}")
-            print(f"📤 Email port: {settings.EMAIL_PORT}")
+            logger.debug("Attempting to send OTP email (recipient redacted for privacy)")
+            logger.debug("Using configured email host user for OTP email")
+            logger.debug("Email backend in use for OTP email")
+            logger.debug("Email host in use for OTP email")
+            logger.debug("Email port in use for OTP email")
             
             try:
                 send_mail(
@@ -231,13 +231,13 @@ class RequestOTPView(APIView):
                     [email],
                     fail_silently=False
                 )
-                print(f"✅ Email sent successfully to: {email}")
+                logger.info("OTP email sent successfully (recipient redacted for privacy)")
                 return Response({"message": "OTP sent successfully"}, status=200)
             except Exception as email_error:
-                print(f"❌ Email sending failed: {email_error}")
-                print(f"❌ Email error type: {type(email_error)}")
+                logger.warning(f"OTP email sending failed: {email_error}")
+                logger.warning(f"OTP email error type: {type(email_error)}")
                 import traceback
-                print(f"❌ Email error traceback: {traceback.format_exc()}")
+                logger.warning(f"OTP email error traceback: {traceback.format_exc()}")
                 
                 # If email fails, still return success but log the error
                 return Response({
@@ -247,10 +247,10 @@ class RequestOTPView(APIView):
                 }, status=200)
                 
         except Exception as e:
-            print(f"❌ Error in OTP request: {e}")
-            print(f"❌ Error type: {type(e)}")
+            logger.error(f"Error in OTP request: {e}")
+            logger.error(f"Error type in OTP request: {type(e)}")
             import traceback
-            print(f"❌ Full traceback: {traceback.format_exc()}")
+            logger.error(f"Full traceback for OTP request error: {traceback.format_exc()}")
             return Response({"error": "Failed to send OTP. Please try again."}, status=500)
 
 class VerifyOTPView(APIView):
@@ -280,22 +280,22 @@ class VerifyOTPView(APIView):
 
 class LoginView(APIView):
     def post(self, request):
-        print("🟡 Login attempt - request.data:", request.data)
+        logger.debug("Login attempt received (fields redacted for privacy)")
         username = request.data.get("username")
         password = request.data.get("password")
         
-        print(f"🟡 Login attempt for username: {username}")
+        logger.debug("Login attempt for username (redacted for privacy)")
 
         if not username or not password:
-            print("🟡 Login failed: Missing username or password")
+            logger.warning("Login failed: Missing username or password")
             return Response({"error": "Username and password are required"}, status=400)
 
         user = authenticate(username=username, password=password)
-        print(f"🟡 Authentication result: {user}")
+        logger.debug("Authentication result: user found" if user else "Authentication result: None")
 
         if user is not None:
             token, created = Token.objects.get_or_create(user=user)
-            print(f"🟡 Login successful for user: {user.username}")
+            logger.info("Login successful for user (username redacted for privacy)")
 
             # Warnings
             warnings = []
@@ -316,7 +316,7 @@ class LoginView(APIView):
                 "warnings": warnings
             })
 
-        print(f"🟡 Login failed: Invalid credentials for username: {username}")
+        logger.warning("Login failed: Invalid credentials (username redacted for privacy)")
         return Response({"error": "Invalid credentials"}, status=401)
 
 class DashboardView(APIView):
@@ -964,10 +964,10 @@ class CollegeListAPIView(APIView):
                 }
                 for college in colleges
             ]
-            print(f"🎓 Returning {len(college_data)} colleges")
+            logger.debug(f"Returning {len(college_data)} colleges (details omitted for privacy)")
             return Response(college_data, status=200)
         except Exception as e:
-            print(f"❌ College API error: {e}")
+            logger.warning(f"College API error: {e}")
             return Response([], status=200)  # Return empty array on error
 
 class UserProfileView(APIView):
@@ -983,11 +983,11 @@ class UserProfileView(APIView):
                 # fallback: get own profile
                 serializer = UserProfileSerializer(user, context={'request': request})
                 data = serializer.data
-                print(f"📸 Profile data for user {user.id}:")
-                print(f"  Profile photo: {data.get('profile_photo')}")
-                print(f"  Extra photos count: {len(data.get('extra_photos', []))}")
+                logger.debug(f"Profile data for user id {user.id} (details omitted for privacy)")
+                logger.debug("Profile photo (URL redacted for privacy)")
+                logger.debug(f"Extra photos count: {len(data.get('extra_photos', []))}")
                 for i, photo in enumerate(data.get('extra_photos', [])):
-                    print(f"    Photo {i+1}: {photo.get('image')}")
+                    logger.debug(f"Extra photo {i+1} (URL redacted for privacy)")
                 return Response(data, status=status.HTTP_200_OK)
             target_user = CustomUser.objects.get(id=target_user_id)
             is_blocked_by_me = Block.objects.filter(blocker=user, blocked=target_user).exists()
@@ -1008,33 +1008,33 @@ class UserProfileView(APIView):
     def put(self, request):
         """Update user profile information"""
         user = request.user
-        print(f"🔄 Profile update request for user {user.id}")
-        print(f"📁 Files received: {list(request.FILES.keys())}")
-        print(f"📝 Data received: {list(request.data.keys())}")
+        logger.debug(f"Profile update request for user id {user.id}")
+        logger.debug(f"Profile update: files received: {list(request.FILES.keys())}")
+        logger.debug(f"Profile update: data keys received: {list(request.data.keys())}")
         
         # Handle extra photos upload
         extra_photos = request.FILES.getlist('extra_photos')
         if extra_photos:
-            print(f"📸 Processing {len(extra_photos)} extra photos")
+            logger.debug(f"Processing {len(extra_photos)} extra photos for user id {user.id}")
             max_order = Photo.objects.filter(user=user).aggregate(
                 models.Max('order')
             )['order__max'] or 0
             upload_errors = []
             for i, photo_file in enumerate(extra_photos):
-                print(f"📷 Saving extra photo {i+1}: {photo_file.name}")
+                logger.debug(f"Saving extra photo {i+1} (filename redacted for privacy)")
                 try:
                     photo = Photo.objects.create(
                         user=user,
                         image=photo_file,  # Field will handle the upload
                         order=max_order + i + 1
                     )
-                    print(f"✅ Extra photo saved with URL: {photo.image.url}")
+                    logger.debug(f"Extra photo saved (URL redacted for privacy)")
                     if CLOUDINARY_AVAILABLE:
-                        print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in str(photo.image.url) else 'Local'}")
+                        logger.debug(f"Extra photo URL type determined")
                     else:
-                        print(f"🔍 Extra photo URL type: Local storage")
+                        logger.debug(f"Extra photo URL type: Local storage")
                 except Exception as e:
-                    print(f"❌ Error saving extra photo: {e}")
+                    logger.warning(f"Error saving extra photo: {e}")
                     upload_errors.append(str(e))
             if upload_errors:
                 return Response({
@@ -1045,7 +1045,7 @@ class UserProfileView(APIView):
         # Handle photo deletion
         delete_photo_ids = request.data.getlist('delete_photo_ids')
         if delete_photo_ids:
-            print(f"🗑️ Deleting {len(delete_photo_ids)} photos: {delete_photo_ids}")
+            logger.debug(f"Deleting {len(delete_photo_ids)} photos (IDs redacted for privacy)")
             
             # Get photos to delete
             photos_to_delete = Photo.objects.filter(user=user, id__in=delete_photo_ids)
@@ -1058,51 +1058,51 @@ class UserProfileView(APIView):
                             # Delete from Cloudinary
                             public_id = photo.image.public_id
                             cloudinary.uploader.destroy(public_id)
-                            print(f"🗑️ Deleted photo from Cloudinary: {public_id}")
+                            logger.debug(f"Deleted photo from Cloudinary (public_id redacted)")
                     except Exception as e:
-                        print(f"⚠️ Could not delete photo from Cloudinary: {e}")
+                        logger.warning(f"Could not delete photo from Cloudinary: {e}")
             
             # Delete from database
             photos_to_delete.delete()
         
         # Handle profile photo
         if 'profile_photo' in request.FILES:
-            print(f"📷 Processing profile photo: {request.FILES['profile_photo'].name}")
+            logger.debug(f"Processing profile photo (filename redacted for privacy)")
         
         # Update user profile
         serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
         
         if serializer.is_valid():
-            print("✅ Serializer is valid, saving...")
+            logger.debug("Profile serializer is valid, saving...")
             user = serializer.save()
-            print(f"✅ Profile saved successfully")
+            logger.info("Profile saved successfully")
             
             # Debug: Check what was saved
-            print(f"📸 Profile photo after save: {user.profile_photo}")
+            logger.debug("Profile photo after save (URL redacted for privacy)")
             if user.profile_photo:
                 profile_url = str(user.profile_photo.url)
-                print(f"🔗 Profile photo URL: {profile_url}")
+                logger.debug("Profile photo URL (redacted for privacy)")
                 if CLOUDINARY_AVAILABLE:
-                    print(f"🔍 Profile photo URL type: {'Cloudinary' if 'cloudinary.com' in profile_url else 'Local'}")
+                    logger.debug("Profile photo URL type determined")
                 else:
-                    print(f"🔍 Profile photo URL type: Local storage")
+                    logger.debug("Profile photo URL type: Local storage")
             
             # Debug: Check extra photos
             extra_photos = Photo.objects.filter(user=user)
-            print(f"📷 Extra photos count: {extra_photos.count()}")
+            logger.debug(f"Extra photos count after save: {extra_photos.count()}")
             for photo in extra_photos:
                 photo_url = str(photo.image.url)
-                print(f"📸 Extra photo: {photo_url}")
+                logger.debug("Extra photo after save (URL redacted for privacy)")
                 if CLOUDINARY_AVAILABLE:
-                    print(f"🔍 Extra photo URL type: {'Cloudinary' if 'cloudinary.com' in photo_url else 'Local'}")
+                    logger.debug("Extra photo URL type determined")
                 else:
-                    print(f"🔍 Extra photo URL type: Local storage")
+                    logger.debug("Extra photo URL type: Local storage")
             
             # Get fresh serialized data to ensure URLs are correct
             response_serializer = UserProfileSerializer(user, context={'request': request})
             return Response(response_serializer.data, status=status.HTTP_200_OK)
         else:
-            print(f"❌ Serializer errors: {serializer.errors}")
+            logger.warning(f"Profile serializer errors: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class GoogleLoginView(APIView):

@@ -11,6 +11,8 @@ from google.auth.transport.requests import Request
 
 import os
 
+logger = logging.getLogger(__name__)
+
 # Load from environment variables for security
 FCM_SERVICE_ACCOUNT_FILE = os.environ['GOOGLE_APPLICATION_CREDENTIALS']
 FCM_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'your-firebase-project-id')
@@ -22,8 +24,8 @@ def get_fcm_access_token():
     """
     import os
     abs_path = os.path.abspath(FCM_SERVICE_ACCOUNT_FILE)
-    print(f"[DEBUG] Looking for FCM service account at: {abs_path}")
-    print(f"[DEBUG] File exists: {os.path.exists(abs_path)}")
+    logger.debug("Looking for FCM service account file")
+    logger.debug(f"FCM service account file exists: {os.path.exists(abs_path)}")
     credentials = service_account.Credentials.from_service_account_file(
         FCM_SERVICE_ACCOUNT_FILE,
         scopes=["https://www.googleapis.com/auth/firebase.messaging"]

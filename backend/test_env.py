@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 print("🔍 Environment Variables Test:")
-print(f"DJANGO_EMAIL_PASSWORD: {os.environ.get('DJANGO_EMAIL_PASSWORD', 'NOT_SET')}")
+print(f"DJANGO_EMAIL_PASSWORD: {'[REDACTED]' if os.environ.get('DJANGO_EMAIL_PASSWORD') else 'NOT_SET'}")
 print(f"DJANGO_EMAIL_USER: {os.environ.get('DJANGO_EMAIL_USER', 'NOT_SET')}")
 print(f"DJANGO_EMAIL_HOST: {os.environ.get('DJANGO_EMAIL_HOST', 'NOT_SET')}")
 
