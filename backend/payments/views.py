@@ -287,13 +287,25 @@ class PaymentHistoryView(APIView):
                         like_id = unlock_info.split('like_id=')[1].split(',')[0]
                     except Exception:
                         like_id = None
+                # Find PaymentUnlock for this payment
+                unlocked_user_name = None
+                unlocked_user_photo = None
+                if like_id:
+                    unlock_obj = PaymentUnlock.objects.filter(payment=payment).first()
+                    if unlock_obj:
+                        unlocked_user_name = unlock_obj.target_user.get_full_name() or unlock_obj.target_user.username
+                        try:
+                            unlocked_user_photo = unlock_obj.target_user.profile_photo.url if unlock_obj.target_user.profile_photo else None
+                        except Exception:
+                            unlocked_user_photo = None
                 payment_history.append({
                     'id': payment.id,
                     'type': 'unlock_payment',
                     'amount': payment.amount,
                     'currency': payment.currency,
                     'status': payment.status,
-                    'description': f"Who Liked You Unlock" + (f" (like_id={like_id})" if like_id else ""),
+                    'unlocked_user_name': unlocked_user_name,
+                    'unlocked_user_photo': unlocked_user_photo,
                     'timestamp': payment.created_at.isoformat(),
                     'formatted_date': payment.created_at.strftime('%b %d, %Y'),
                     'formatted_time': payment.created_at.strftime('%I:%M %p'),

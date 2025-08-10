@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, ActivityIndicator, DeviceEventEmitter } from 'react-native';
+import ImageAvatar from '../components/ImageAvatar';
 import api from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 
@@ -44,12 +45,18 @@ const PaymentHistoryScreen: React.FC = () => {
       ) : payments.length > 0 ? (
         payments.map((p, idx) => (
           <View key={idx} style={themedStyles.card}>
-            <Text style={themedStyles.amount}>
-              {p.type === 'unlock_payment' ? '🔓 Who Liked You Unlock' : `₹${p.amount}`}
-            </Text>
+            {p.type === 'unlock_payment' ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <ImageAvatar uri={p.unlocked_user_photo} size={36} />
+                <Text style={[themedStyles.amount, { marginLeft: 10 }]}>
+                  ₹{p.amount} Unlock{p.unlocked_user_name ? ' ' + p.unlocked_user_name : ''}
+                </Text>
+              </View>
+            ) : (
+              <Text style={themedStyles.amount}>₹{p.amount}</Text>
+            )}
             <Text style={themedStyles.date}>{p.formatted_date} {p.formatted_time}</Text>
             <Text style={themedStyles.status}>{p.status}</Text>
-            <Text style={themedStyles.status}>{p.description}</Text>
           </View>
         ))
       ) : (
