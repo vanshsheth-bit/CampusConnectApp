@@ -252,10 +252,6 @@ def notify_half_reveal(liker, revealer):
     """
     Send a half reveal notification to the liker.
     """
-    import logging
-    from users.models import CustomUser
-    from matching.utils.notifications import send_notification
-    logger = logging.getLogger(__name__)
     def get_photo_url(u):
         if hasattr(u, 'profile_photo') and u.profile_photo:
             try:

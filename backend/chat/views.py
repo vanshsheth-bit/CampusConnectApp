@@ -27,8 +27,6 @@ class MessageHistoryView(APIView):
 
     def get(self, request, partner_id):
         user = request.user
-        import logging
-        logger = logging.getLogger('chat')
         logger.info("MessageHistory request - request.user_id=%s partner_id=%s", user.id if user.is_authenticated else 'ANON', partner_id)
 
         try:

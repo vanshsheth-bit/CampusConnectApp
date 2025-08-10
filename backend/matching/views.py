@@ -4,21 +4,13 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
-from users.models import CustomUser
-import random
-import os
-import logging
-
-logger = logging.getLogger(__name__)
-from users.models import CustomUser, Block  # Import Block from users.models
-from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou
-# SwipeHistory and Match are Django models and have a default manager 'objects'
+from users.models import CustomUser, Block
+from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou, ChatMessage, BoostedSuggestion, BoostQuota
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from matching.utils.notifications import send_notification
 from django.utils import timezone
 from matching.utils.suggestions import reset_suggestion_quota_if_needed
-from matching.models import BoostedSuggestion, BoostQuota
 from django.conf import settings
 from .serializers import (
     MatchSerializer, SwipeHistorySerializer, UnlockHintSerializer, 
@@ -26,11 +18,11 @@ from .serializers import (
     WhoLikedYouSerializer, WhoLikedYouListSerializer
 )
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.permissions import IsAuthenticated
-from matching.models import ChatMessage
-import logging
 from django.urls import reverse
 from django.http import JsonResponse
+import random
+import os
+import logging
 
 logger = logging.getLogger(__name__)
 
@@ -243,7 +235,6 @@ class SwipeProfileView(APIView):
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
-{{ ... }}
         logger.debug(f"After block filter: {queryset.count()} users")
 
         # 8. Exclude already swiped today
