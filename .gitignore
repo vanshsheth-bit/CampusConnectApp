@@ -42,3 +42,5 @@ coverage/
 *.py,cover
 .hypothesis/
 .pytest_cache/
+
+dev_scripts/
