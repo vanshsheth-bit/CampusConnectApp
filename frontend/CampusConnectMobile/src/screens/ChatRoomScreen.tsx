@@ -109,24 +109,42 @@ const ChatRoomScreen: React.FC = () => {
 // Track if we've auto-scrolled to end on initial load
 const hasScrolledToEndInitially = useRef(false);
 
-// Auto-scroll to latest message on initial load
+const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+// Always scroll to bottom when chatroom is focused (WhatsApp-like)
 useEffect(() => {
-  if (messages.length > 0 && flatListRef.current && !hasScrolledToEndInitially.current) {
-    try {
-      flatListRef.current.scrollToEnd({ animated: false });
-      hasScrolledToEndInitially.current = true;
-    } catch (e) {
-      // fail silently if ref is not ready
+  const unsubscribe = navigation.addListener('focus', () => {
+    setTimeout(() => {
+      if (flatListRef.current && messages.length > 0) {
+        flatListRef.current.scrollToEnd({ animated: false });
+        hasScrolledToEndInitially.current = true;
+      }
+    }, 100);
+  });
+  return unsubscribe;
+}, [navigation, messages.length]);
+
+// Auto-scroll to latest message on initial load or when new message arrives and user is near bottom
+useEffect(() => {
+  if (messages.length > 0 && flatListRef.current) {
+    if (!hasScrolledToEndInitially.current || isNearBottom) {
+      try {
+        flatListRef.current.scrollToEnd({ animated: true });
+        hasScrolledToEndInitially.current = true;
+      } catch (e) {
+        // fail silently if ref is not ready
+      }
     }
   }
 }, [messages]);
+
   const insets = useSafeAreaInsets();
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
   const [lastSeen, setLastSeen] = useState<string | null>(null); // Placeholder for future
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
   const [isBlockedByMe, setIsBlockedByMe] = useState(false);
   const [hasBlockedMe, setHasBlockedMe] = useState(false);
   const { theme } = useTheme();
@@ -1202,9 +1220,9 @@ useEffect(() => {
     setIsNearBottom(isAtBottom);
   }}
   onContentSizeChange={() => {
-    // Only scroll to bottom on initial load (WhatsApp-like)
-    if (!hasScrolledToEndInitially.current && messages.length > 0) {
-      flatListRef.current?.scrollToEnd({ animated: false });
+    // Always scroll to bottom if user is near bottom or on open
+    if ((isNearBottom || !hasScrolledToEndInitially.current) && messages.length > 0) {
+      flatListRef.current?.scrollToEnd({ animated: true });
       hasScrolledToEndInitially.current = true;
     }
   }}

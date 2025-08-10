@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, Switch, DeviceEventEmitter } from 'react-native';
 import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
 import CollegeYearFilter from '../components/CollegeYearFilter';
+import DropDownPicker from 'react-native-dropdown-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from '../utils/api';
 import { removeFcmTokenFromBackend } from '../utils/fcm-api';
@@ -168,7 +169,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       await AsyncStorage.setItem('filter_college_id', tempFilterCollegeId.toString());
       setFilterCollegeId(tempFilterCollegeId);
     }
-    if (tempFilterYear) {
+    if (tempFilterYear && tempFilterYear !== 'all') {
       await AsyncStorage.setItem('filter_year', tempFilterYear);
       setFilterYear(tempFilterYear);
     } else {
@@ -194,6 +195,34 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
 
   // Theme-based styles
   const themedStyles = theme === 'dark' ? stylesDark : styles;
+
+  // Dropdown states for filter modal
+  const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
+  const [collegeDropdownItems, setCollegeDropdownItems] = useState<{ label: string, value: number }[]>([]);
+  const [yearDropdownOpen, setYearDropdownOpen] = useState(false);
+  const [yearDropdownItems, setYearDropdownItems] = useState<{ label: string, value: string }[]>([
+    { label: 'All Years', value: 'all' },
+    { label: '1st', value: '1st' },
+    { label: '2nd', value: '2nd' },
+    { label: '3rd', value: '3rd' },
+    { label: '4th', value: '4th' },
+    { label: '5th', value: '5th' },
+  ]);
+
+  // Fetch colleges for dropdown when modal opens
+  useEffect(() => {
+    if (showFilter) {
+      setCollegeDropdownOpen(false);
+      setYearDropdownOpen(false);
+      setCollegeDropdownItems([]);
+      api.get('/users/colleges/').then(res => {
+        if (Array.isArray(res.data)) {
+          const items = res.data.map((c: any) => ({ label: c.name, value: c.id }));
+          setCollegeDropdownItems(items);
+        }
+      });
+    }
+  }, [showFilter]);
 
   return (
     <ScrollView style={themedStyles.container} contentContainerStyle={{ paddingBottom: 32 }}>
@@ -298,14 +327,37 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                 );
               })}
             </View>
-            <CollegeYearFilter
-              value={{ collegeId: tempFilterCollegeId, year: tempFilterYear }}
-              onChange={({ collegeId, year }) => {
-                setTempFilterCollegeId(collegeId);
-                setTempFilterYear(year);
-              }}
-              personalCollegeId={personalCollegeId}
-              personalYear={personalYear}
+            {/* College Dropdown Filter */}
+            <Text style={{ fontWeight: '600', marginBottom: 8, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>College</Text>
+            <DropDownPicker
+              open={collegeDropdownOpen}
+              value={tempFilterCollegeId}
+              items={collegeDropdownItems}
+              setOpen={setCollegeDropdownOpen}
+              setValue={setTempFilterCollegeId}
+              setItems={setCollegeDropdownItems}
+              placeholder="Select College"
+              style={[themedStyles.dropdown, { marginBottom: 12 }]}
+              dropDownContainerStyle={themedStyles.dropdownContainer}
+              listMode="MODAL"
+              searchable
+              searchPlaceholder="Search college..."
+              zIndex={3000}
+            />
+            {/* Year Dropdown Filter */}
+            <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Year</Text>
+            <DropDownPicker
+              open={yearDropdownOpen}
+              value={tempFilterYear}
+              items={yearDropdownItems}
+              setOpen={setYearDropdownOpen}
+              setValue={setTempFilterYear}
+              setItems={setYearDropdownItems}
+              placeholder="Select Year"
+              style={[themedStyles.dropdown, { marginBottom: 12 }]}
+              dropDownContainerStyle={themedStyles.dropdownContainer}
+              listMode="SCROLLVIEW"
+              zIndex={2000}
             />
             <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Intent</Text>
             <View style={{ flexDirection: 'row', marginBottom: 12 }}>
@@ -474,6 +526,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     paddingHorizontal: 0,
   },
+  dropdown: {
+    borderColor: '#ddd',
+    minHeight: 44,
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: '#f9fafb',
+    zIndex: 1000,
+  },
+  dropdownContainer: {
+    borderColor: '#ddd',
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    zIndex: 1000,
+  },
   section: {
     marginTop: 28,
     paddingHorizontal: 20,
@@ -514,6 +580,20 @@ const styles = StyleSheet.create({
 
 const stylesDark = StyleSheet.create({
   ...styles,
+  dropdown: {
+    borderColor: '#444',
+    minHeight: 44,
+    borderRadius: 12,
+    marginBottom: 8,
+    backgroundColor: '#232336',
+    zIndex: 1000,
+  },
+  dropdownContainer: {
+    borderColor: '#444',
+    borderRadius: 12,
+    backgroundColor: '#232336',
+    zIndex: 1000,
+  },
   container: {
     ...styles.container,
     backgroundColor: '#18181b',
