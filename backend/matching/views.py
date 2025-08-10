@@ -460,6 +460,7 @@ class SwipeActionView(APIView):
             'remaining_swipes': remaining_swipes
         }, status=status.HTTP_201_CREATED)
 
+
 class MatchesListView(APIView):
     authentication_classes = [TokenAuthentication]
     permission_classes = [IsAuthenticated]
