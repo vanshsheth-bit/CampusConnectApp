@@ -78,6 +78,25 @@ class SendMessageView(APIView):
         logger.debug(f"Message content provided: {bool(message)}, Media provided: {bool(media)}")
         if media:
             logger.debug(f"Media file size: {media.size}")
+        import mimetypes
+        allowed_image_types = ['image/jpeg', 'image/png', 'image/gif']  # .jpg, .jpeg, .png, .gif
+        allowed_video_types = ['video/mp4', 'video/quicktime', 'video/webm']  # .mp4, .mov, .webm
+        max_image_size = 5 * 1024 * 1024  # 5MB
+        max_video_size = 20 * 1024 * 1024  # 20MB
+        content_type = getattr(media, 'content_type', None)
+        file_size = getattr(media, 'size', 0)
+        if media_type == 'image':
+            if content_type not in allowed_image_types:
+                return Response({'error': 'Only JPG, JPEG, PNG, and GIF images are allowed.'}, status=400)
+            if file_size > max_image_size:
+                return Response({'error': 'Image must be 5MB or less.'}, status=400)
+        elif media_type == 'video':
+            if content_type not in allowed_video_types:
+                return Response({'error': 'Only MP4, MOV, and WEBM videos are allowed.'}, status=400)
+            if file_size > max_video_size:
+                return Response({'error': 'Video must be 20MB or less.'}, status=400)
+        else:
+            return Response({'error': 'Unsupported media type.'}, status=400)
 
         if not receiver_id or (not message and not media):
             logger.warning("Missing required fields")

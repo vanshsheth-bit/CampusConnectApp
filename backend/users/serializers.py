@@ -209,6 +209,19 @@ class UserProfileSerializer(serializers.ModelSerializer):
     
     # For both CloudinaryField and ImageField, we can use ImageField serializer
     profile_photo = serializers.ImageField(required=False, allow_null=True)
+
+    def validate_profile_photo(self, value):
+        """Validate uploaded profile photo: type (JPEG/PNG), size (<=5MB)"""
+        if value is None:
+            return value
+        allowed_types = ['image/jpeg', 'image/png']  # .jpg, .jpeg, .png
+        max_size = 5 * 1024 * 1024  # 5MB
+        content_type = getattr(value, 'content_type', None)
+        if content_type not in allowed_types:
+            raise serializers.ValidationError('Only JPEG and PNG images are allowed for profile photo.')
+        if value.size > max_size:
+            raise serializers.ValidationError('Profile photo must be 5MB or less.')
+        return value
     college_id_photo = serializers.SerializerMethodField()
     
     class Meta:

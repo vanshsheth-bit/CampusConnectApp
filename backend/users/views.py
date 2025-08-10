@@ -27,6 +27,18 @@ from .serializers import CollegeSerializer, UserProfileSerializer
 from .utils.google_auth import verify_google_token, is_college_email
 from .models import Photo
 from rest_framework.parsers import MultiPartParser, FormParser
+
+# --- File upload validation helpers ---
+def validate_uploaded_image(file_obj, allowed_types=None, max_size=None):
+    allowed_types = allowed_types or ['image/jpeg', 'image/png']  # .jpg, .jpeg, .png
+    max_size = max_size or 5 * 1024 * 1024  # 5MB
+    content_type = getattr(file_obj, 'content_type', None)
+    if content_type not in allowed_types:
+        raise ValueError('Only JPEG, JPG, and PNG images are allowed.')
+    if file_obj.size > max_size:
+        raise ValueError('Image must be 5MB or less.')
+    return file_obj
+
 from django.db import models
 import random
 from django.core.mail import send_mail
@@ -1019,6 +1031,13 @@ class UserProfileView(APIView):
         extra_photos = request.FILES.getlist('extra_photos')
         if extra_photos:
             logger.debug(f"Processing {len(extra_photos)} extra photos for user id {user.id}")
+            # Validate each photo before proceeding
+            for photo in extra_photos:
+                try:
+                    validate_uploaded_image(photo)
+                except ValueError as ve:
+                    logger.warning(f"Rejected extra photo for user {user.id}: {ve}")
+                    return Response({'error': str(ve)}, status=status.HTTP_400_BAD_REQUEST)
             max_order = Photo.objects.filter(user=user).aggregate(
                 models.Max('order')
             )['order__max'] or 0
