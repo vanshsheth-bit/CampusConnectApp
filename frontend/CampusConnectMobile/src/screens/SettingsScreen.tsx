@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, Switch, DeviceEventEmitter } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
 import CollegeYearFilter from '../components/CollegeYearFilter';
 import DropDownPicker from 'react-native-dropdown-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import api from '../utils/api';
+import api, { API_BASE_URL } from '../utils/api';
 import { removeFcmTokenFromBackend } from '../utils/fcm-api';
 import { useTheme } from '../context/ThemeContext';
 import * as Clipboard from 'expo-clipboard';
@@ -494,6 +496,47 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
 
       {/* Legal */}
       <Section title="Legal">
+        <TouchableOpacity
+          style={themedStyles.row}
+          onPress={async () => {
+            try {
+              Alert.alert('Exporting...', 'Preparing your data export. Please wait.');
+              const token = await AsyncStorage.getItem('@auth_token');
+              if (!token) {
+                Alert.alert('Error', 'You must be logged in to export your data.');
+                return;
+              }
+              const response = await fetch(`${API_BASE_URL}/api/users/export-data/`, {
+                method: 'GET',
+                headers: {
+                  'Authorization': `Token ${token}`,
+                  'Accept': 'application/json',
+                },
+              });
+              if (!response.ok) {
+                Alert.alert('Error', 'Failed to export data. Please try again.');
+                return;
+              }
+              const data = await response.json();
+              const jsonStr = JSON.stringify(data, null, 2);
+              const fileUri = FileSystem.cacheDirectory + `campusconnect-gdpr-export-${Date.now()}.json`;
+              await FileSystem.writeAsStringAsync(fileUri, jsonStr, { encoding: FileSystem.EncodingType.UTF8 });
+              if (!(await Sharing.isAvailableAsync())) {
+                Alert.alert('Export Successful', 'Your data was saved as a file, but sharing is not available on this device.');
+                return;
+              }
+              await Sharing.shareAsync(fileUri, {
+                mimeType: 'application/json',
+                dialogTitle: 'Share or Save Your Data Export',
+              });
+            } catch (e) {
+              Alert.alert('Error', 'An error occurred while exporting your data.');
+            }
+          }}
+        >
+          <Feather name="download" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Download My Data</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
           <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Terms of Service</Text>
