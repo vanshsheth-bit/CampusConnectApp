@@ -44,55 +44,60 @@ const SwipeScreen: React.FC = () => {
   }, []);
 
   const fetchNextProfile = async () => {
+  try {
+    setLoading(true);
+    // Read filter preferences
+    let filterGender = await AsyncStorage.getItem('filter_gender');
+    const filterIntent = await AsyncStorage.getItem('filter_intent');
+    const filterCollegeId = await AsyncStorage.getItem('filter_college_id');
+    const filterYear = await AsyncStorage.getItem('filter_year');
+    // Patch: Default gender to opposite for DATING if unset
+    if ((!filterGender || filterGender === 'ALL') && filterIntent === 'DATING') {
+      const userGender = await AsyncStorage.getItem('user_gender');
+      if (userGender === 'F') filterGender = 'M';
+      else if (userGender === 'M') filterGender = 'F';
+      else filterGender = 'ALL';
+    }
+    let params: any = {};
+    if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
+    if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
+    if (filterCollegeId) params.college_id = Number(filterCollegeId);
+    if (filterYear) params.year = filterYear;
+    let response;
     try {
-      setLoading(true);
-      // Read filter preferences
-      const filterGender = await AsyncStorage.getItem('filter_gender');
-      const filterIntent = await AsyncStorage.getItem('filter_intent');
-      const filterCollegeId = await AsyncStorage.getItem('filter_college_id');
-      const filterYear = await AsyncStorage.getItem('filter_year');
-      let params: any = {};
-      if (filterGender && filterGender !== 'ALL') params.gender = filterGender;
-      if (filterIntent && filterIntent !== 'ALL') params.intent = filterIntent;
-      // params.same_college = !!filterSameCollege;
-      if (filterCollegeId) params.college_id = Number(filterCollegeId);
-      if (filterYear) params.year = filterYear;
-      let response;
-      try {
-        if (Object.keys(params).length > 0) {
-          response = await swipeAPI.getNextProfile(params);
-        } else {
-          response = await swipeAPI.getNextProfile();
-        }
-      } catch (err: any) {
-        // If backend returns 404 (no user), set noMoreProfiles
-        if (err?.response?.status === 404) {
-          setCurrentProfile(null);
-          setNoMoreProfiles(true);
-          return false;
-        } else {
-          throw err;
-        }
-      }
-      if (response.data && response.data.user_id) {
-        setCurrentProfile(mapSwipeResponseToProfile(response.data));
-        setNoMoreProfiles(false);
-        pan.setValue({ x: 0, y: 0 });
-        return true;
+      if (Object.keys(params).length > 0) {
+        response = await swipeAPI.getNextProfile(params);
       } else {
+        response = await swipeAPI.getNextProfile();
+      }
+    } catch (err: any) {
+      // If backend returns 404 (no user), set noMoreProfiles
+      if (err?.response?.status === 404) {
         setCurrentProfile(null);
         setNoMoreProfiles(true);
         return false;
+      } else {
+        throw err;
       }
-    } catch (error: any) {
-      // Only set noMoreProfiles for explicit 404, otherwise show error
-      Alert.alert('Error', 'Failed to load profiles. Please try again.');
-      return false;
-    } finally {
-      setLoading(false);
     }
-  };
-
+    if (response.data && response.data.user_id) {
+      setCurrentProfile(mapSwipeResponseToProfile(response.data));
+      setNoMoreProfiles(false);
+      pan.setValue({ x: 0, y: 0 });
+      return true;
+    } else {
+      setCurrentProfile(null);
+      setNoMoreProfiles(true);
+      return false;
+    }
+  } catch (error: any) {
+    // Only set noMoreProfiles for explicit 404, otherwise show error
+    Alert.alert('Error', 'Failed to load profiles. Please try again.');
+    return false;
+  } finally {
+    setLoading(false);
+  }
+};
   // const fetchCollegeFilter = async () => {
   //   try {
   //     const { data } = await api.get('/users/dashboard/');
