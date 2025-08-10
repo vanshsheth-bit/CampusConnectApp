@@ -58,11 +58,7 @@ SECURE_HSTS_PRELOAD = True
 
 # CORS settings for production
 CORS_ALLOWED_ORIGINS = [
-    "https://campusconnect.com",
-    "https://www.campusconnect.com",
-    "https://api.campusconnect.com",
-    "https://campusconnect-hp1w.onrender.com",
-    "https://campusconnect-backend-366k.onrender.com",
+    # All origins temporarily removed for strict CORS test
 ]
 
 # CSRF settings for production
