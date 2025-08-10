@@ -20,7 +20,7 @@ DEBUG = True
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "192.168.1.16"]
 
 # Keep CORS settings for development
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
 
 # Keep development database
 DATABASES = {

@@ -182,7 +182,7 @@ STATIC_URL = 'static/'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-CORS_ALLOW_ALL_ORIGINS = True  # In production, restrict this!
+CORS_ALLOW_ALL_ORIGINS = False  # Explicitly disable wildcard CORS for security
 
 AUTH_USER_MODEL = 'users.CustomUser'
 
