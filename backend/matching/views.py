@@ -232,17 +232,15 @@ class SwipeProfileView(APIView):
         # else:
         #     print(f"\U000026a0 Debug - User has no college_name, cannot filter by college")
         #     # If user has no college, return empty queryset when same_college is True
-        #     queryset = queryset.none()
-        # else:
-        #     print(f"\U0001f30d Debug - Same college filter disabled, showing all colleges")
-                queryset = queryset.none()
+        #     # queryset = queryset.none()
         else:
-            print(f"🌍 Debug - Same college filter disabled, showing all colleges")
+            print(f"\U0001f30d Debug - Same college filter disabled, showing all colleges")
 
         # 7. Exclude blocked users and blockees
         blocked_ids = Block.objects.filter(blocker=user).values_list("blocked_id", flat=True)
         blocked_by_others = Block.objects.filter(blocked=user).values_list("blocker_id", flat=True)
         queryset = queryset.exclude(id__in=blocked_ids).exclude(id__in=blocked_by_others)
+{{ ... }}
         print(f"🔍 Debug - After block filter: {queryset.count()} users")
 
         # 8. Exclude already swiped today
