@@ -202,6 +202,14 @@ class PhotoSerializer(serializers.ModelSerializer):
         return None
 
 class UserProfileSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CustomUser
+        fields = [
+            'id', 'username', 'email', 'phone', 'gender', 'intent', 'college', 'college_name',
+            'profile_photo', 'college_id_photo', 'year', 'branch', 'date_joined', 'last_login',
+            'is_verified', 'is_active', 'extra_photos', 'referral_code', 'referred_by',
+            # add/remove fields as needed for privacy
+        ]
     extra_photos = PhotoSerializer(many=True, read_only=True)
     college_name = serializers.SerializerMethodField()
     year = serializers.CharField(required=False, allow_blank=True)
