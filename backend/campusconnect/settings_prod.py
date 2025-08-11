@@ -12,6 +12,22 @@ import logging
 
 logger = logging.getLogger(__name__)
 from .settings import *  # Import base settings
+
+# Explicitly set MIDDLEWARE for production to ensure RateLimitMiddleware is enabled
+MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
+    'users.middleware.rate_limit_middleware.RateLimitMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # Add this at the top (after SecurityMiddleware)
+    'django.middleware.security.SecurityMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
+]
+
 import cloudinary
 import cloudinary.uploader
 import cloudinary.api

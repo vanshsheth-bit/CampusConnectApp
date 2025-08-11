@@ -91,6 +91,7 @@ TRUSTED_EMAIL_DOMAINS = [
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
+    'users.middleware.rate_limit_middleware.RateLimitMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # Add this at the top (after SecurityMiddleware)
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
