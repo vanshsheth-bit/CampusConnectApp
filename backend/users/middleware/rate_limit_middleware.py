@@ -18,11 +18,30 @@ class RateLimitMiddleware:
 
         # Get client IP
         client_ip = self.get_client_ip(request)
-        
-        # Rate limit settings
-        rate_limit_key = f"rate_limit:{client_ip}"
-        max_requests = 100  # requests per minute
-        window = 60  # seconds
+
+        # Per-endpoint rate limit settings
+        endpoint_limits = {
+            '/api/users/login/': 5,       # 5 requests/min for login
+            '/api/users/register/': 2,    # 2 requests/min for register
+            '/api/users/profile/': 20,    # 20 requests/min for profile (example, can adjust)
+        }
+        # Default limit
+        max_requests = 100
+        window = 60
+        # Check if this request matches a stricter endpoint
+        for endpoint, limit in endpoint_limits.items():
+            if request.path.startswith(endpoint):
+                max_requests = limit
+                break
+        # Per-user rate limit if authenticated, else fallback to IP
+        if hasattr(request, 'user') and getattr(request.user, 'is_authenticated', False):
+            user_id = getattr(request.user, 'id', None)
+            if user_id is not None:
+                rate_limit_key = f"rate_limit:user:{user_id}:{request.path.split('?')[0]}"
+            else:
+                rate_limit_key = f"rate_limit:ip:{client_ip}:{request.path.split('?')[0]}"
+        else:
+            rate_limit_key = f"rate_limit:ip:{client_ip}:{request.path.split('?')[0]}"
 
         # Check rate limit
         current_requests = cache.get(rate_limit_key, 0)
