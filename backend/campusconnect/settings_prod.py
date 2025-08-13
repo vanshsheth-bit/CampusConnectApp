@@ -13,6 +13,15 @@ import logging
 logger = logging.getLogger(__name__)
 from .settings import *  # Import base settings
 
+# Override JWT settings for production
+SIMPLE_JWT.update({
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),  # Shorter refresh in prod
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': False,  # Disable last login update in prod
+})
+
 # Explicitly set MIDDLEWARE for production to ensure RateLimitMiddleware is enabled
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
