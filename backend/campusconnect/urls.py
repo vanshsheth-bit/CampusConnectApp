@@ -7,7 +7,6 @@ from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
-from users.jwt_auth import CustomTokenObtainPairView, TokenRefreshView, LogoutView
 import os
 import logging
 
@@ -86,17 +85,7 @@ urlpatterns = [
     path('api/chat/', include('chat.urls')),
     path('api/payments/', include('payments.urls')),
     path('api/xp/', include('xp.urls')),
-    
-    # Token Authentication (Legacy)
     path('api/token/', obtain_auth_token, name='api_token_auth'),
-    
-    # JWT Authentication (New)
-    path('api/auth/jwt/create/', CustomTokenObtainPairView.as_view(), name='jwt_create'),
-    path('api/auth/jwt/refresh/', TokenRefreshView.as_view(), name='jwt_refresh'),
-    path('api/auth/jwt/verify/', TokenVerifyView.as_view(), name='jwt_verify'),
-    path('api/auth/jwt/logout/', LogoutView.as_view(), name='jwt_logout'),
-    
-    # DRF Browsable API Auth
     path('api-auth/', include('rest_framework.urls')),
 ]
 
