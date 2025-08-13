@@ -17,3 +17,7 @@ redis==5.0.1
 djangorestframework-simplejwt==5.3.0
 django-cloudinary-storage==0.3.0
 cloudinary==1.37.0
+
+# Text processing
+fuzzywuzzy==0.18.0
+python-Levenshtein==0.12.2  # Speeds up fuzzywuzzy
