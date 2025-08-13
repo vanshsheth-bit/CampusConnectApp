@@ -35,6 +35,22 @@ import cloudinary.api
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Admin configuration
+ADMIN_USERNAME = os.getenv('ADMIN_USERNAME', 'admin')
+ADMIN_EMAIL = os.getenv('ADMIN_EMAIL', 'admin@example.com')
+ADMIN_PASSWORD = os.getenv('ADMIN_PASSWORD', '')
+
+# Validate admin credentials at startup
+if not all([ADMIN_USERNAME, ADMIN_EMAIL, ADMIN_PASSWORD]):
+    logger.warning("Warning: Admin credentials not fully configured in environment variables")
+    if not ADMIN_PASSWORD:
+        logger.error("Error: ADMIN_PASSWORD is required for production")
+        # Don't exit here to allow other settings to load
+else:
+    logger.info(f"Admin user configured: {ADMIN_USERNAME}")
+    # Mask password in logs
+    logger.debug(f"Admin email: {ADMIN_EMAIL}, Password: {'*' * 8 if ADMIN_PASSWORD else 'Not set'}")
+
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
 
