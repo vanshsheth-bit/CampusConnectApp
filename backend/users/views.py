@@ -1267,32 +1267,51 @@ class FCMTokenView(APIView):
                     tokens = [tokens]
             except Exception:
                 tokens = [user.fcm_token]
-        # Always replace token list with the new token (single-device logic, robust against stale tokens)
-        user.fcm_token = json.dumps([token])
-        user.save(update_fields=['fcm_token'])
-        return Response({'success': True, 'fcm_tokens': tokens}, status=200)
+        # Add new token if not already present (multi-device support)
+        if token not in tokens:
+            tokens.append(token)
+            user.fcm_token = json.dumps(tokens)
+            user.save(update_fields=['fcm_token'])
+            return Response({'success': True, 'fcm_tokens': tokens}, status=200)
+        return Response({'success': True, 'fcm_tokens': tokens, 'message': 'Token already exists'}, status=200)
 
     def delete(self, request):
         token = request.data.get('fcm_token')
         if not token:
             return Response({'error': 'fcm_token is required.'}, status=400)
+            
         user = request.user
         tokens = []
-        changed = False
-        if user.fcm_token:
-            try:
-                tokens = json.loads(user.fcm_token)
-                if isinstance(tokens, str):
-                    tokens = [tokens]
-            except Exception:
-                tokens = [user.fcm_token]
+        
+        # Handle case where fcm_token is None or empty
+        if not user.fcm_token:
+            return Response({'success': True, 'fcm_tokens': [], 'message': 'No tokens to remove'}, status=200)
+            
+        try:
+            # Try to parse as JSON array
+            tokens = json.loads(user.fcm_token)
+            if isinstance(tokens, str):
+                tokens = [tokens]
+        except json.JSONDecodeError:
+            # Handle case where fcm_token is a single token string
+            tokens = [user.fcm_token] if user.fcm_token else []
+        
+        # Remove the token if it exists
         if token in tokens:
             tokens.remove(token)
-            changed = True
-        if changed:
-            user.fcm_token = json.dumps(tokens)
+            user.fcm_token = json.dumps(tokens) if tokens else None
             user.save(update_fields=['fcm_token'])
-        return Response({'success': True, 'fcm_tokens': tokens}, status=200)
+            return Response({
+                'success': True, 
+                'fcm_tokens': tokens,
+                'message': 'Token removed successfully'
+            }, status=200)
+            
+        return Response({
+            'success': True,
+            'fcm_tokens': tokens,
+            'message': 'Token not found'
+        }, status=200)
 
 
 class BlockUserView(APIView):

@@ -50,7 +50,7 @@ export async function registerFCMTokenWithBackend() {
   try {
     const token = await messaging().getToken();
     if (token) {
-      await api.post('/users/update_fcm_token/', { token });
+      await api.post('/users/fcm-token/', { fcm_token: token });
       console.log('[FCM][DEBUG] Registered FCM token with backend:', token);
     }
   } catch (err) {
@@ -61,7 +61,7 @@ export async function registerFCMTokenWithBackend() {
 // Listen for token refresh and update backend
 messaging().onTokenRefresh(async (token) => {
   try {
-    await api.post('/users/update_fcm_token/', { token });
+    await api.post('/users/fcm-token/', { fcm_token: token });
     console.log('[FCM][DEBUG] Refreshed FCM token registered with backend:', token);
   } catch (err) {
     console.log('[FCM][ERROR] Failed to update refreshed FCM token with backend:', err);
