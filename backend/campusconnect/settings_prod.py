@@ -92,25 +92,34 @@ CSRF_TRUSTED_ORIGINS = [
 CORS_ALLOW_CREDENTIALS = True
 
 # Database - Use Neon PostgreSQL (FREE forever) or fallback to SQLite
-try:
-    import dj_database_url
-    DATABASE_URL = os.environ.get('DATABASE_URL')
+import dj_database_url
 
-    if DATABASE_URL:
-        # Use Neon PostgreSQL (FREE forever, persistent data)
-        DATABASES = {
-            'default': dj_database_url.parse(DATABASE_URL)
+# Debug database connection
+DATABASE_URL = os.environ.get('DATABASE_URL')
+print("🔍 DEBUG: DATABASE_URL:", DATABASE_URL)
+
+if DATABASE_URL:
+    # Use Neon PostgreSQL (FREE forever, persistent data)
+    DATABASES = {
+        'default': dj_database_url.config(
+            default=DATABASE_URL,
+            conn_max_age=600,
+            conn_health_checks=True,
+            engine='django.db.backends.postgresql'
+        )
+    }
+    logger.info("Using Neon PostgreSQL database (FREE forever, persistent)")
+    print("🔍 DEBUG: Using PostgreSQL database")
+else:
+    # Fallback to SQLite (development only)
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db_prod.sqlite3',
         }
-        logger.info("Using Neon PostgreSQL database (FREE forever, persistent)")
-    else:
-        # Fallback to SQLite (development only)
-        DATABASES = {
-            'default': {
-                'ENGINE': 'django.db.backends.sqlite3',
-                'NAME': BASE_DIR / 'db_prod.sqlite3',
-            }
-        }
-        logger.warning("Using SQLite database (development only - data will be lost on restart)")
+    }
+    logger.warning("Using SQLite database (development only - data will be lost on restart)")
+    print("⚠️ WARNING: Using SQLite database (not suitable for production)")
 except ImportError:
     # Fallback to SQLite if dj_database_url is not available
     DATABASES = {
