@@ -1323,9 +1323,11 @@ class FCMTokenView(APIView):
 
     def delete(self, request):
         token = request.data.get('fcm_token')
+        # If no token provided, clear ALL tokens for convenience (e.g., simple logout flow)
         if not token:
-            return Response({'error': 'fcm_token is required.'}, status=400)
-            
+            request.user.fcm_token = json.dumps([])
+            request.user.save(update_fields=['fcm_token'])
+            return Response({'success': True, 'fcm_tokens': []}, status=200)
         user = request.user
         tokens = []
         
