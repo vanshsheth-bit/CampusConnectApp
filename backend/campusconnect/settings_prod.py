@@ -122,7 +122,7 @@ try:
                 default=DATABASE_URL,
                 conn_max_age=600,
                 conn_health_checks=True,
-                engine='django.db.backends.postgresql'
+                ssl_require=True,
             )
         }
         logger.info("Using Neon PostgreSQL database (FREE forever, persistent)")
@@ -140,13 +140,20 @@ try:
 
 except ImportError:
     # Fallback to SQLite if dj_database_url is not available
+    # If a DATABASE_URL is set but dj_database_url cannot be imported, fail fast
+    if os.environ.get('DATABASE_URL'):
+        raise ImportError(
+            "dj_database_url is required to parse DATABASE_URL in production. "
+            "Install dj-database-url in your production requirements."
+        )
+    # Otherwise, fall back to SQLite for local/dev environments
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
             'NAME': BASE_DIR / 'db_prod.sqlite3',
         }
     }
-    logger.warning("Using SQLite database (dj_database_url not available)")
+    logger.warning("Using SQLite database (dj_database_url not available and no DATABASE_URL set)")
 
 
 # Channel layers - Use Redis for production or fallback to InMemory
