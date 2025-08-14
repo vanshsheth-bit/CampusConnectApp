@@ -2,13 +2,14 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from .models import Payment, PaymentUnlock
 import logging
 
 logger = logging.getLogger(__name__)
 
 class PaymentStatusView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

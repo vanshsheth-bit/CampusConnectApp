@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from .models import Notification
 from .serializers import NotificationSerializer
 from .consumers import online_users
@@ -10,7 +11,7 @@ from django.utils import timezone
 from datetime import timedelta
 
 class NotificationListView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -34,7 +35,7 @@ class NotificationListView(APIView):
 
 
 class MarkNotificationReadView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -51,7 +52,7 @@ class MarkNotificationReadView(APIView):
 
 
 class OnlineStatusView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, user_id):

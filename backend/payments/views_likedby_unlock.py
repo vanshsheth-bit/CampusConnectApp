@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from .models import PaymentUnlock, Payment
 from .models_unlock_config import UnlockConfig
 from users.models import CustomUser
@@ -10,7 +11,7 @@ import uuid
 from django.conf import settings
 
 class LikedByUnlockPaymentView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

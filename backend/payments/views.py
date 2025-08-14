@@ -4,6 +4,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
 from .utils import create_razorpay_order
@@ -16,7 +17,7 @@ import requests
 import uuid
 
 class DodoPaymentsInitiateView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -162,7 +163,7 @@ class DodoPaymentsInitiateView(APIView):
 
 
 class RazorpayOrderAPIView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -194,7 +195,7 @@ class RazorpayOrderAPIView(APIView):
 
 
 class PaymentSuccessView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -242,7 +243,7 @@ class PaymentSuccessView(APIView):
 
 
 class BuyXPView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -262,7 +263,7 @@ class BuyXPView(APIView):
 
 
 class PaymentHistoryView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

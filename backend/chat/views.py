@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from django.db import models
 import logging
 
@@ -22,7 +23,7 @@ User = get_user_model()
 
 
 class MessageHistoryView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request, partner_id):
@@ -64,7 +65,7 @@ class MessageHistoryView(APIView):
 
 
 class SendMessageView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -260,7 +261,7 @@ class SendMessageView(APIView):
 
 
 class DeleteMessageView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -302,7 +303,7 @@ class DeleteMessageView(APIView):
 
 
 class BulkDeleteMessagesView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -377,7 +378,7 @@ class BulkDeleteMessagesView(APIView):
         return Response({'status': 'deleted', 'had_media': has_media}, status=200)
 
 class MarkMessageDeliveredView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):

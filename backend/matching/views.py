@@ -935,7 +935,7 @@ class RevealAllWhoLikedYouView(APIView):
     """
     Reveal all hidden likes at once (bulk operation)
     """
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
