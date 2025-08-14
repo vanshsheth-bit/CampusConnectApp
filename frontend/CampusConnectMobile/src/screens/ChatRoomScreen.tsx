@@ -204,10 +204,7 @@ useEffect(() => {
     let interval: NodeJS.Timeout;
     const fetchOnlineStatus = async () => {
       try {
-        const token = await AsyncStorage.getItem('@auth_token');
-        const res = await api.get(`/notifications/online-status/${userId}/`, {
-          headers: { Authorization: `Token ${token}` }
-        });
+        const res = await api.get(`/notifications/online-status/${userId}/`);
         setIsUserOnline(res.data.online);
         // Optionally, setLastSeen(res.data.last_seen) if backend provides it
       } catch (err) {
@@ -241,14 +238,18 @@ useEffect(() => {
     if (!matchId || !currentUserId) return;
 
     const connectWebSocket = async () => {
-      const token = await AsyncStorage.getItem('@auth_token');
-      if (!token) {
-        console.log('[WebSocket] No token available');
+      const access = await AsyncStorage.getItem('@jwt_access');
+      const legacy = await AsyncStorage.getItem('@auth_token');
+      if (!access && !legacy) {
+        console.log('[WebSocket] No auth available');
         setConnectionStatus('disconnected');
         return;
       }
-      
-      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?token=${token}`;
+
+      const qs = access
+        ? `access=${encodeURIComponent(access)}`
+        : `token=${encodeURIComponent(legacy!)}`;
+      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
       console.log('[WebSocket] Attempting to connect to:', wsUrl);
       
       ws.current = new WebSocket(wsUrl);

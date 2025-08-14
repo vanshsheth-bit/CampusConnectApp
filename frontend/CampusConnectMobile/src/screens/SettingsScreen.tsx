@@ -141,6 +141,19 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
       // Safe fallback: proceed even if FCM removal fails
       console.warn('[Logout] FCM token removal failed:', err);
     }
+    try {
+      const refresh = await AsyncStorage.getItem('@jwt_refresh');
+      if (refresh) {
+        await api.post('/users/logout/', { refresh });
+      } else {
+        // Legacy logout (no refresh token available)
+        await api.post('/users/logout/');
+      }
+    } catch (e) {
+      console.warn('[Logout] backend logout failed, proceeding to local cleanup', e);
+    }
+    await AsyncStorage.removeItem('@jwt_access');
+    await AsyncStorage.removeItem('@jwt_refresh');
     await AsyncStorage.removeItem('@auth_token');
     await AsyncStorage.removeItem('user_id');
     await AsyncStorage.removeItem('filter_gender');
@@ -157,6 +170,8 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     try {
       await removeFcmTokenFromBackend();
       await api.delete('/users/delete-account/');
+      await AsyncStorage.removeItem('@jwt_access');
+      await AsyncStorage.removeItem('@jwt_refresh');
       await AsyncStorage.removeItem('@auth_token');
       await AsyncStorage.removeItem('user_id');
       Alert.alert('Account Deleted', 'Your account has been deleted.');
@@ -501,23 +516,12 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           onPress={async () => {
             try {
               Alert.alert('Exporting...', 'Preparing your data export. Please wait.');
-              const token = await AsyncStorage.getItem('@auth_token');
-              if (!token) {
-                Alert.alert('Error', 'You must be logged in to export your data.');
-                return;
-              }
-              const response = await fetch(`${API_BASE_URL}/api/users/export-data/`, {
-                method: 'GET',
-                headers: {
-                  'Authorization': `Token ${token}`,
-                  'Accept': 'application/json',
-                },
-              });
-              if (!response.ok) {
+              const response = await api.get('/users/export-data/');
+              if (response.status !== 200) {
                 Alert.alert('Error', 'Failed to export data. Please try again.');
                 return;
               }
-              const data = await response.json();
+              const data = response.data;
               const jsonStr = JSON.stringify(data, null, 2);
               const fileUri = FileSystem.cacheDirectory + `campusconnect-gdpr-export-${Date.now()}.json`;
               await FileSystem.writeAsStringAsync(fileUri, jsonStr, { encoding: FileSystem.EncodingType.UTF8 });

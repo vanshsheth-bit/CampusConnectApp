@@ -160,9 +160,13 @@ const unreadUsers = unreadUserIds.size;
     // WebSocket for real-time notifications
     let ws: WebSocket | null = null;
     (async () => {
-      const token = await AsyncStorage.getItem('@auth_token');
-      if (token) {
-        const wsUrl = `${process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com'}/ws/notifications/?token=${token}`;
+      const access = await AsyncStorage.getItem('@jwt_access');
+      const legacy = await AsyncStorage.getItem('@auth_token');
+      const base = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com';
+      if (access || legacy) {
+        const wsUrl = access
+          ? `${base}/ws/notifications/?access=${encodeURIComponent(access)}`
+          : `${base}/ws/notifications/?token=${encodeURIComponent(legacy!)}`;
         ws = new WebSocket(wsUrl);
         ws.onmessage = (event) => {
   console.log('[NotificationsContext][WebSocket] Message received:', event.data);

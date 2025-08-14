@@ -31,6 +31,9 @@ from .serializers import CollegeSerializer, UserProfileSerializer
 from .utils.google_auth import verify_google_token, is_college_email
 from .models import Photo
 from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.exceptions import ParseError
+from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
 
 # --- File upload validation helpers ---
 def validate_uploaded_image(file_obj, allowed_types=None, max_size=None):
@@ -327,8 +330,20 @@ class LoginView(APIView):
             if not user.is_verified:
                 warnings.append("Admin has not verified your profile yet.")
 
+            # Issue JWT tokens alongside legacy DRF token (backward compatible)
+            try:
+                refresh = RefreshToken.for_user(user)
+                access = refresh.access_token
+                access_str = str(access)
+                refresh_str = str(refresh)
+            except Exception:
+                access_str = None
+                refresh_str = None
+
             return Response({
                 "token": token.key,
+                "access": access_str,
+                "refresh": refresh_str,
                 "username": user.username,
                 "intent": user.intent,
                 "user_id": user.id,
@@ -1184,11 +1199,23 @@ class GoogleLoginView(APIView):
                 is_verified=False  # Require profile completion
             )
         
-        # Generate or get DRF token
+        # Generate or get DRF token (legacy)
         token, created = Token.objects.get_or_create(user=user)
-        
+
+        # Issue JWT tokens for new clients
+        try:
+            refresh = RefreshToken.for_user(user)
+            access = refresh.access_token
+            access_str = str(access)
+            refresh_str = str(refresh)
+        except Exception:
+            access_str = None
+            refresh_str = None
+
         return Response({
             "token": token.key,
+            "access": access_str,
+            "refresh": refresh_str,
             "user": {
                 "id": user.id,
                 "username": user.username,
@@ -1419,6 +1446,27 @@ class ChangePasswordView(APIView):
         user.set_password(new_password)
         user.save()
         return Response({'message': 'Password changed successfully.'}, status=200)
+
+class LogoutView(APIView):
+    authentication_classes = [TokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        # Best-effort: blacklist refresh token if provided; delete DRF token(s)
+        refresh_token = request.data.get('refresh') or request.data.get('refresh_token')
+        if refresh_token:
+            try:
+                token = RefreshToken(refresh_token)
+                token.blacklist()
+            except (TokenError, InvalidToken, Exception):
+                # Ignore invalid/expired tokens on logout to be idempotent
+                pass
+        # Delete DRF auth token(s) for this user (legacy sessions)
+        try:
+            Token.objects.filter(user=request.user).delete()
+        except Exception:
+            pass
+        return Response({'message': 'Logged out successfully'}, status=status.HTTP_200_OK)
 
 class RequestDeleteAccountOTPView(APIView):
     permission_classes = [IsAuthenticated]

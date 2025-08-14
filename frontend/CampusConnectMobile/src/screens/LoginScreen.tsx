@@ -19,7 +19,7 @@ import { BlurView } from "expo-blur";
 import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api from "../utils/api";
+import api, { setJwtTokens } from "../utils/api";
 import { API_BASE_URL } from "../utils/api";
 
 
@@ -86,6 +86,8 @@ export default function LoginScreen() {
     
     // Clear any existing token for fresh login
     await AsyncStorage.removeItem("@auth_token");
+    await AsyncStorage.removeItem("@jwt_access");
+    await AsyncStorage.removeItem("@jwt_refresh");
     await AsyncStorage.removeItem("user_id");
 
     const response = await api.post("/users/login/", {
@@ -95,9 +97,16 @@ export default function LoginScreen() {
 
     console.log("✅ Login Success:", response.data);
 
-    const { token, username, intent, warnings, user_id } = response.data;
+    const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
-    await AsyncStorage.setItem("@auth_token", token);
+    // Persist legacy token for backward compatibility
+    if (token) {
+      await AsyncStorage.setItem("@auth_token", token);
+    }
+    // Persist JWT tokens for new flow
+    if (access && refresh) {
+      await setJwtTokens(access, refresh);
+    }
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
     }

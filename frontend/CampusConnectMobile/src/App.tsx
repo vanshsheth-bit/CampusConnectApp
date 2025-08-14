@@ -81,7 +81,8 @@ export default function App() {
             try {
               // Ensure we have fresh user data
               const currentUserId = await AsyncStorage.getItem('user_id');
-              const authToken = await AsyncStorage.getItem('auth_token'); // Add this if you use auth tokens
+              const jwtAccess = await AsyncStorage.getItem('@jwt_access');
+              const legacyToken = await AsyncStorage.getItem('@auth_token');
               if (!currentUserId) {
                 console.warn('No current user ID found');
                 setBanner(null);
@@ -94,8 +95,12 @@ export default function App() {
               }
               if (chatPartnerId) {
                 // Refresh API client auth before navigation (if you use auth headers)
-                if (authToken && api?.defaults?.headers) {
-                  api.defaults.headers.common['Authorization'] = `Bearer ${authToken}`;
+                if (api?.defaults?.headers) {
+                  if (jwtAccess) {
+                    api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
+                  } else if (legacyToken) {
+                    api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
+                  }
                 }
                 navigationRef.navigate('ChatRoom', {
                   matchId: banner.matchId as number,

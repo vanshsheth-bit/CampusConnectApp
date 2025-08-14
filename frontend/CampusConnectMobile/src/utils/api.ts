@@ -22,7 +22,8 @@ const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   // Debug: Print outgoing request
-  const token = await AsyncStorage.getItem("@auth_token");
+  const legacyToken = await AsyncStorage.getItem("@auth_token");
+  const access = await AsyncStorage.getItem("@jwt_access");
   
   // Ensure proper URL construction
   if (config.url) {
@@ -37,14 +38,18 @@ api.interceptors.request.use(async (config) => {
       url: config.url,
       fullUrl: fullUrl,
       method: config.method,
-      hasToken: !!token,
+      hasAuth: Boolean(access || legacyToken),
+      authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
       headers: config.headers,
       data: config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : null
     });
   }
 
-  if (token) {
-    config.headers.Authorization = `Token ${token}`;
+  if (access) {
+    config.headers.Authorization = `Bearer ${access}`;
+  } else if (legacyToken) {
+    // Backward compatibility during migration
+    config.headers.Authorization = `Token ${legacyToken}`;
   } else {
     // Log a warning if no token is found for authenticated endpoints
     const isAuthEndpoint = config.url?.includes('payments') || 
@@ -158,25 +163,81 @@ export const paymentAPI = {
   },
 };
 
-// Response interceptor to handle 401/403 errors globally
+// JWT refresh interceptor (handles 401 by refreshing once)
+let isRefreshing = false;
+let pendingQueue: Array<(token: string | null) => void> = [];
+
+const processQueue = (token: string | null) => {
+  pendingQueue.forEach(cb => cb(token));
+  pendingQueue = [];
+};
+
 api.interceptors.response.use(
   response => response,
   async error => {
-    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
-      // Remove token and redirect to login
-      await AsyncStorage.removeItem('@auth_token');
-      await AsyncStorage.removeItem('user_id');
-      // Optional: Add any other user info keys you store
-      // Redirect to login screen (React Navigation)
-      // For React Native, emit an event for forced logout
-      if (typeof window === 'undefined') {
-        const { DeviceEventEmitter } = require('react-native');
-        DeviceEventEmitter.emit('forceLogout');
+    const originalRequest = error.config || {};
+    const status = error.response?.status;
+    if (status === 401 && !originalRequest._retry) {
+      originalRequest._retry = true;
+      const refresh = await AsyncStorage.getItem('@jwt_refresh');
+      if (!refresh) {
+        // No refresh token -> force logout
+        await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token','user_id']);
+        if (typeof window === 'undefined') {
+          const { DeviceEventEmitter } = require('react-native');
+          DeviceEventEmitter.emit('forceLogout');
+        }
+        return Promise.reject(error);
+      }
+
+      if (isRefreshing) {
+        // Queue the request until refresh completes
+        return new Promise(resolve => {
+          pendingQueue.push((newAccess) => {
+            if (newAccess) {
+              originalRequest.headers = originalRequest.headers || {};
+              originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+            }
+            resolve(api(originalRequest));
+          });
+        });
+      }
+
+      isRefreshing = true;
+      try {
+        const resp = await api.post('/jwt/token/refresh/', { refresh });
+        const newAccess: string = resp.data.access;
+        await AsyncStorage.setItem('@jwt_access', newAccess);
+        processQueue(newAccess);
+        originalRequest.headers = originalRequest.headers || {};
+        originalRequest.headers.Authorization = `Bearer ${newAccess}`;
+        return api(originalRequest);
+      } catch (e) {
+        // Refresh failed -> force logout and clear tokens
+        await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token','user_id']);
+        processQueue(null);
+        if (typeof window === 'undefined') {
+          const { DeviceEventEmitter } = require('react-native');
+          DeviceEventEmitter.emit('forceLogout');
+        }
+        return Promise.reject(e);
+      } finally {
+        isRefreshing = false;
       }
     }
     return Promise.reject(error);
   }
 );
+
+// Helpers to set and clear JWT tokens from app code
+export async function setJwtTokens(access: string, refresh: string) {
+  await AsyncStorage.setItem('@jwt_access', access);
+  await AsyncStorage.setItem('@jwt_refresh', refresh);
+}
+
+export async function clearAuthTokens() {
+  await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token']);
+}
 
 export default api;
 

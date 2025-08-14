@@ -1,13 +1,14 @@
 from django.urls import path
 from .views import RewardedAdXPView, RequestDeleteAccountOTPView
 from .views import RegisterView, LoginView
-from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration, FCMTokenView, ExportUserDataView
+from .views import DashboardView, XPStatusView, XPEarnView, XPSpendView, XPUnlockView, PaymentRevealView, XPHistoryView, UpdateIntentView, CollegeFilterToggleView, WatchAdRefillView, XPRefillSwipeView, BlockUserView, UnblockUserView, ReportUserView, BlockedUsersListView, college_search, CollegeListAPIView, CollegeSearchAPIView, GoogleLoginView, UserProfileView, ChoicesAPIView, RequestOTPView, VerifyOTPView, public_profile_by_id, ChangePasswordView, DeleteAccountView, AppConfigView, PopulateCollegesView, HealthCheckView, run_matching_migration, FCMTokenView, ExportUserDataView, LogoutView
 
 urlpatterns = [
     path('fcm-token/', FCMTokenView.as_view(), name='fcm_token'),
     path('health/', HealthCheckView.as_view(), name='health_check'),
     path('register/', RegisterView.as_view(), name='register'),
     path('login/', LoginView.as_view(), name='login'),
+    path('logout/', LogoutView.as_view(), name='logout'),
     path('dashboard/', DashboardView.as_view(), name='dashboard'),  # ✅ this line is critical
     path('xp/status/', XPStatusView.as_view(), name='xp_status'),
     path('xp/spend/', XPSpendView.as_view(), name='xp_spend'),
