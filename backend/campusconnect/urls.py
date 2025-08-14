@@ -4,6 +4,11 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.http import FileResponse, Http404
 from rest_framework.authtoken.views import obtain_auth_token
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+    TokenVerifyView,
+)
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -86,6 +91,10 @@ urlpatterns = [
     path('api/payments/', include('payments.urls')),
     path('api/xp/', include('xp.urls')),
     path('api/token/', obtain_auth_token, name='api_token_auth'),
+    # JWT endpoints (new)
+    path('api/jwt/token/', TokenObtainPairView.as_view(), name='jwt_token_obtain_pair'),
+    path('api/jwt/token/refresh/', TokenRefreshView.as_view(), name='jwt_token_refresh'),
+    path('api/jwt/token/verify/', TokenVerifyView.as_view(), name='jwt_token_verify'),
     path('api-auth/', include('rest_framework.urls')),
 ]
 

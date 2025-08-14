@@ -9,7 +9,11 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
 from rest_framework.permissions import IsAuthenticated, AllowAny
-from rest_framework.authentication import TokenAuthentication
+try:
+    # Use DualAuthentication everywhere views refer to TokenAuthentication
+    from users.auth import DualAuthentication as TokenAuthentication
+except Exception:  # Fallback if DualAuthentication not available
+    from rest_framework.authentication import TokenAuthentication
 from django.utils import timezone
 from datetime import datetime, timedelta
 import json
