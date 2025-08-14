@@ -4,7 +4,9 @@ import axios from "axios";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Use environment variable or fallback to production backend
-const BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://campusconnect-backend-366k.onrender.com/api";
+let BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://campusconnect-backend-366k.onrender.com/api";
+// Ensure trailing slash for safe URL joining
+if (!BASE_URL.endsWith('/')) BASE_URL += '/';
 
 // Export the API base URL (without /api suffix for media files)
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "https://campusconnect-backend-366k.onrender.com";
@@ -27,13 +29,12 @@ api.interceptors.request.use(async (config) => {
   
   // Ensure proper URL construction
   if (config.url) {
-    // Remove leading slash if present to avoid double slashes
+    // Normalize: remove leading slash so baseURL path (/api) is preserved
     if (config.url.startsWith('/')) {
-      config.url = config.url.substring(1);
+      config.url = config.url.slice(1);
     }
-    
     // Construct the full URL for logging
-    const fullUrl = `${BASE_URL}/${config.url}`;
+    const fullUrl = `${BASE_URL}${config.url}`;
     console.log("🚀 API Request:", {
       url: config.url,
       fullUrl: fullUrl,

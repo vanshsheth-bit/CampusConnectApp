@@ -3,6 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.authentication import TokenAuthentication
+from users.auth import DualAuthentication
 from rest_framework.permissions import IsAuthenticated, IsAdminUser
 from users.models import CustomUser, Block
 from .models import SwipeHistory, Match, UnlockHint, WhoLikedYou, ChatMessage, BoostedSuggestion, BoostQuota
@@ -77,7 +78,7 @@ from rest_framework import status
 from matching.models import ChatMessage
 
 class DeleteMessageView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -102,7 +103,7 @@ class DeleteMessageView(APIView):
 
 
 class SwipeProfileView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -313,7 +314,7 @@ class SwipeProfileView(APIView):
 
 
 class SwipeActionView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -457,7 +458,7 @@ class SwipeActionView(APIView):
 
 
 class MatchesListView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -552,7 +553,7 @@ def can_chat(user1, user2):
     return False
 
 class UnlockHintView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -603,7 +604,7 @@ class UnlockHintView(APIView):
         }, status=status.HTTP_200_OK)
 
 class BoostSuggestionsView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -682,7 +683,7 @@ class BoostSuggestionsView(APIView):
             return Response({'message': f'{suggestions_added} suggestions boosted (paid).'}, status=200)
 
 class SwipeRefreshView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -1132,7 +1133,7 @@ def decline_like(request):
 
 
 class HalfRevealHintView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
@@ -1233,7 +1234,7 @@ class HalfRevealHintView(APIView):
 
 
 class GenerateFakeProfilesView(APIView):
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
