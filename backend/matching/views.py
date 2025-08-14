@@ -100,6 +100,58 @@ class DeleteMessageView(APIView):
         message.delete()
         return Response({'success': True, 'message': 'Message deleted.'}, status=status.HTTP_200_OK)
 
+class UnmatchView(APIView):
+    """
+    Delete the match between the authenticated user and the partner user, and clear messages for that match.
+    Accepts either partner_user_id or match_id. If both are provided, match_id takes precedence.
+    """
+    authentication_classes = [DualAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        user = request.user
+        match_id = request.data.get('match_id')
+        partner_user_id = request.data.get('partner_user_id')
+
+        match = None
+        try:
+            if match_id:
+                # Lookup by match_id and ensure user is part of the match
+                m = Match.objects.get(id=int(match_id))
+                if user.id not in [m.user1_id, m.user2_id]:
+                    return Response({'error': 'You are not part of this match.'}, status=status.HTTP_403_FORBIDDEN)
+                match = m
+            elif partner_user_id:
+                # Lookup by sorted user ids
+                try:
+                    partner_user_id = int(partner_user_id)
+                except (TypeError, ValueError):
+                    return Response({'error': 'Invalid partner_user_id.'}, status=status.HTTP_400_BAD_REQUEST)
+                user_ids = sorted([user.id, partner_user_id])
+                match = Match.objects.get(user1_id=user_ids[0], user2_id=user_ids[1])
+            else:
+                return Response({'error': 'match_id or partner_user_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        except Match.DoesNotExist:
+            return Response({'error': 'Match not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+        # Delete related chat messages for this match id
+        try:
+            deleted_count = ChatMessage.objects.filter(match_id=match.id).delete()[0]
+        except Exception:
+            deleted_count = 0
+
+        # Delete the match
+        match.delete()
+
+        # Optionally notify the other user
+        try:
+            other_user = match.user2 if match.user1_id == user.id else match.user1
+            send_notification(other_user, f"⚠️ {user.username} has unmatched you.")
+        except Exception:
+            pass
+
+        return Response({'success': True, 'messages_deleted': deleted_count}, status=status.HTTP_200_OK)
+
 
 
 class SwipeProfileView(APIView):

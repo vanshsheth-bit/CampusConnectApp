@@ -1,8 +1,8 @@
 // ChatScreen.tsx
 import React, { useEffect, useState } from "react";
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView } from "react-native";
-import api, { fetchBlockedUsers } from "../utils/api";
+import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView, Modal } from "react-native";
+import api, { fetchBlockedUsers, clearChat, unmatch as unmatchApi, blockUser } from "../utils/api";
 import { getProfileImageSource } from '../utils/imageUtils';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -31,9 +31,45 @@ const ChatScreen = () => {
   const [loading, setLoading] = useState(true);
   const [blockedUsers, setBlockedUsers] = useState<number[]>([]);
   const [myUserId, setMyUserId] = useState<number | null>(null);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [menuItem, setMenuItem] = useState<any | null>(null);
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
+
+  const handleDeleteChat = async (match_id: number) => {
+    try {
+      await clearChat(match_id);
+      Alert.alert('Chat cleared');
+      fetchMatches();
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.error || 'Failed to clear chat');
+    }
+  };
+
+  const handleUnmatch = async (match_id: number, partner_user_id: number) => {
+    try {
+      await unmatchApi({ match_id, partner_user_id });
+      Alert.alert('Unmatched');
+      setMenuVisible(false);
+      fetchMatches();
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.error || 'Failed to unmatch');
+    }
+  };
+
+  const handleBlock = async (blocked_user_id: number) => {
+    try {
+      await blockUser(blocked_user_id);
+      Alert.alert('User blocked');
+      setMenuVisible(false);
+      fetchBlocked();
+      fetchMatches();
+      DeviceEventEmitter.emit('refreshAfterBlock');
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.error || 'Failed to block user');
+    }
+  };
 
   useEffect(() => {
     const fetchUserId = async () => {
@@ -175,7 +211,17 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
           </View>
         </View>
         <View style={themedStyles.rightCol}>
-          <Text style={themedStyles.time}>{formatChatTimestamp(item.last_message_time)}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={themedStyles.time}>{formatChatTimestamp(item.last_message_time)}</Text>
+            <TouchableOpacity
+              accessibilityLabel="Chat options"
+              onPress={() => { setMenuItem(item); setMenuVisible(true); }}
+              style={themedStyles.menuButton}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <Text style={themedStyles.menuDots}>⋮</Text>
+            </TouchableOpacity>
+          </View>
           {item.unread_count > 0 && (
             <View style={themedStyles.unreadBadge}>
               <Text style={themedStyles.unreadBadgeText}>{item.unread_count}</Text>
@@ -185,6 +231,61 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
       </TouchableOpacity>
     );
   };
+
+  const renderMenu = () => (
+    <Modal
+      visible={menuVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setMenuVisible(false)}
+    >
+      <TouchableOpacity style={themedStyles.menuOverlay} activeOpacity={1} onPress={() => setMenuVisible(false)}>
+        <View style={themedStyles.menuContainer}>
+          <Text style={themedStyles.menuTitle}>Chat options</Text>
+          <TouchableOpacity
+            style={themedStyles.menuItem}
+            onPress={() => {
+              if (menuItem?.match_id) {
+                setMenuVisible(false);
+                Alert.alert('Confirm', 'Delete all messages in this chat?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Delete', style: 'destructive', onPress: () => handleDeleteChat(menuItem.match_id) }
+                ]);
+              }
+            }}
+          >
+            <Text style={themedStyles.menuItemText}>Delete Chat</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={themedStyles.menuItem}
+            onPress={() => {
+              if (menuItem?.match_id && menuItem?.user_id) {
+                Alert.alert('Confirm', 'Unmatch this user? This will remove the conversation.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Unmatch', style: 'destructive', onPress: () => handleUnmatch(menuItem.match_id, menuItem.user_id) }
+                ]);
+              }
+            }}
+          >
+            <Text style={themedStyles.menuItemText}>Unmatch</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={themedStyles.menuItem}
+            onPress={() => {
+              if (menuItem?.user_id) {
+                Alert.alert('Confirm', 'Block this user? You won\'t see each other.', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Block', style: 'destructive', onPress: () => handleBlock(menuItem.user_id) }
+                ]);
+              }
+            }}
+          >
+            <Text style={[themedStyles.menuItemText, { color: '#ef4444' }]}>Block</Text>
+          </TouchableOpacity>
+        </View>
+      </TouchableOpacity>
+    </Modal>
+  );
 
   if (loading) {
     return (
@@ -219,6 +320,7 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
         ]}
         showsVerticalScrollIndicator={false}
       />
+      {renderMenu()}
     </SafeAreaView>
   );
 };
@@ -262,6 +364,8 @@ const styles = StyleSheet.create({
   username: { fontSize: 18, fontWeight: 'bold', color: '#1f2937', marginBottom: 2 },
   lastMessage: { fontSize: 15, color: '#6b7280', marginBottom: 0 },
   rightCol: { alignItems: 'flex-end', minWidth: 40, marginLeft: 8 },
+  menuButton: { marginLeft: 8, paddingHorizontal: 4, paddingVertical: 2 },
+  menuDots: { fontSize: 18, color: '#a1a1aa' },
   time: { fontSize: 13, color: '#a1a1aa', fontWeight: '500' },
   heading: {
     fontSize: 28,
@@ -289,6 +393,20 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     fontSize: 13,
   },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+    justifyContent: 'flex-end'
+  },
+  menuContainer: {
+    backgroundColor: '#fff',
+    padding: 16,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+  },
+  menuTitle: { fontSize: 16, fontWeight: '600', marginBottom: 8, color: '#111827' },
+  menuItem: { paddingVertical: 12 },
+  menuItemText: { fontSize: 16, color: '#111827' },
 });
 
 const stylesDark = StyleSheet.create({
@@ -304,6 +422,9 @@ const stylesDark = StyleSheet.create({
   time: { ...styles.time, color: '#a1a1aa' },
   unreadBadge: { ...styles.unreadBadge, backgroundColor: '#ec4899' },
   unreadBadgeText: { ...styles.unreadBadgeText, color: '#fff' },
+  menuContainer: { ...styles.menuContainer, backgroundColor: '#23232b' },
+  menuTitle: { ...styles.menuTitle, color: '#f3f4f6' },
+  menuItemText: { ...styles.menuItemText, color: '#f3f4f6' },
 });
 
 export default ChatScreen;

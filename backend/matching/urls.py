@@ -2,7 +2,7 @@ from django.urls import path
 from .views import (
     SwipeProfileView, SwipeActionView, MatchesListView, UnlockHintView, SwipeRefreshView,
     WhoLikedYouListView, WhoLikedYouDetailView, RevealWhoLikedYouView, RevealAllWhoLikedYouView,
-    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView, debug_urls
+    accept_like, decline_like, HalfRevealHintView, GenerateFakeProfilesView, debug_urls, UnmatchView
 )
 
 urlpatterns = [
@@ -11,6 +11,7 @@ urlpatterns = [
     path('swipe/action/', SwipeActionView.as_view(), name='swipe_action'),
     path('swipe/refresh/', SwipeRefreshView.as_view(), name='swipe_refresh'),
     path('matches/', MatchesListView.as_view(), name='matches_list'),
+    path('unmatch/', UnmatchView.as_view(), name='unmatch'),
     path('unlock/', UnlockHintView.as_view(), name='unlock_hint'),
     
     # New WhoLikedYou endpoints

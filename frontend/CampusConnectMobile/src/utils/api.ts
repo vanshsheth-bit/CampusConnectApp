@@ -247,6 +247,22 @@ export async function fetchBlockedUsers() {
   return res.data.blocked_users;
 }
 
+// Chat helpers
+export async function clearChat(match_id: number) {
+  return api.post('/chat/clear/', { match_id }, { headers: { 'Content-Type': 'application/json' } });
+}
+
+export async function unmatch(params: { partner_user_id?: number; match_id?: number }) {
+  const payload: any = {};
+  if (typeof params.match_id !== 'undefined') payload.match_id = params.match_id;
+  if (typeof params.partner_user_id !== 'undefined') payload.partner_user_id = params.partner_user_id;
+  return api.post('/matching/unmatch/', payload, { headers: { 'Content-Type': 'application/json' } });
+}
+
+export async function blockUser(blocked_user_id: number) {
+  return api.post('/users/block/', { blocked_user_id }, { headers: { 'Content-Type': 'application/json' } });
+}
+
 export async function unlockHint(target_user_id: number) {
   return api.post('/matching/unlock/', { target_user_id }, { headers: { 'Content-Type': 'application/json' } });
 }
