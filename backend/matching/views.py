@@ -746,7 +746,7 @@ class WhoLikedYouListView(APIView):
     """
     Get list of who liked the current user (with counts and unlock options)
     """
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -774,7 +774,7 @@ class WhoLikedYouDetailView(APIView):
     """
     Get detailed list of who liked you (with reveal status)
     """
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -792,7 +792,7 @@ class RevealWhoLikedYouView(APIView):
     """
     Reveal who liked you using XP or payment
     """
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [DualAuthentication]
     permission_classes = [IsAuthenticated]
 
     def post(self, request):
