@@ -1286,25 +1286,40 @@ class FCMTokenView(APIView):
         return Response({'fcm_tokens': tokens}, status=200)
 
     def post(self, request):
-        token = request.data.get('fcm_token')
-        if not token:
-            return Response({'error': 'fcm_token is required.'}, status=400)
         user = request.user
-        tokens = []
+        tokens_payload = request.data.get('fcm_tokens')
+        single_token = request.data.get('fcm_token')
+        
+        # If client sends authoritative list, REPLACE stored tokens with provided list (deduplicated)
+        if isinstance(tokens_payload, list):
+            cleaned = []
+            for t in tokens_payload:
+                if isinstance(t, str) and t.strip():
+                    if t not in cleaned:
+                        cleaned.append(t)
+            user.fcm_token = json.dumps(cleaned)
+            user.save(update_fields=['fcm_token'])
+            return Response({'success': True, 'fcm_tokens': cleaned}, status=200)
+
+        # Backward-compat: accept single token and APPEND if not present (multi-device)
+        if not single_token or not isinstance(single_token, str) or not single_token.strip():
+            return Response({'error': 'fcm_token or fcm_tokens is required.'}, status=400)
+        # Load existing list
+        existing = []
         if user.fcm_token:
             try:
-                tokens = json.loads(user.fcm_token)
-                if isinstance(tokens, str):
-                    tokens = [tokens]
+                parsed = json.loads(user.fcm_token)
+                if isinstance(parsed, list):
+                    existing = parsed
+                elif isinstance(parsed, str):
+                    existing = [parsed]
             except Exception:
-                tokens = [user.fcm_token]
-        # Add new token if not already present (multi-device support)
-        if token not in tokens:
-            tokens.append(token)
-            user.fcm_token = json.dumps(tokens)
+                existing = [user.fcm_token]
+        if single_token not in existing:
+            existing.append(single_token)
+            user.fcm_token = json.dumps(existing)
             user.save(update_fields=['fcm_token'])
-            return Response({'success': True, 'fcm_tokens': tokens}, status=200)
-        return Response({'success': True, 'fcm_tokens': tokens, 'message': 'Token already exists'}, status=200)
+        return Response({'success': True, 'fcm_tokens': existing}, status=200)
 
     def delete(self, request):
         token = request.data.get('fcm_token')

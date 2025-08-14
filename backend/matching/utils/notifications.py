@@ -83,6 +83,32 @@ def send_fcm_push_notification(token, title, body, data=None):
         logging.info(f"[FCM][send_fcm_push_notification] Sending request to FCM: url={FCM_SEND_URL}, headers={headers}, payload={message}")
         response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
         logging.info(f"[FCM][send_fcm_push_notification] FCM response status: {response.status_code}, body: {response.text}")
+        # If FCM returns UNREGISTERED, prune the token from DB to avoid future errors
+        if response.status_code == 404:
+            try:
+                from users.models import CustomUser
+                owners = CustomUser.objects.filter(fcm_token__isnull=False)
+                for owner in owners:
+                    try:
+                        tokens = owner.fcm_token
+                        # tokens may be JSON list or single string
+                        if isinstance(tokens, str):
+                            try:
+                                parsed = json.loads(tokens)
+                                tokens_list = parsed if isinstance(parsed, list) else [parsed]
+                            except Exception:
+                                tokens_list = [tokens]
+                        else:
+                            tokens_list = []
+                        if token in tokens_list:
+                            tokens_list = [t for t in tokens_list if t != token]
+                            owner.fcm_token = json.dumps(tokens_list) if tokens_list else None
+                            owner.save(update_fields=['fcm_token'])
+                            logger.info(f"[FCM][prune] Removed UNREGISTERED token for user_id={owner.id}")
+                    except Exception as e:
+                        logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}")
+            except Exception as e:
+                logger.error(f"[FCM][prune] Error locating token owner: {e}")
         response.raise_for_status()
         result = response.json()
         logging.info(f"[FCM][send_fcm_push_notification] FCM response JSON: {result}")
