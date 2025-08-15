@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions, ScrollView } from 'react-native';
+import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
 import PhotoGallery from './PhotoGallery';
 import ImageModal from './ImageModal';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +15,7 @@ export interface User {
   college: string;
   year?: string;
   branch?: string;
+  isVerified?: boolean;
   intent: {
     type: 'Dating' | 'Friend' | 'Study';
     emoji: string;
@@ -59,74 +60,36 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
 
   return (
     <View style={[themedStyles.card, { opacity: isVisible ? 1 : 0, zIndex }]}> 
-      {/* Main Photo (large, rectangular, edge-to-edge, rounded corners) */}
+      {/* Main Photo */}
       <View style={themedStyles.mainPhotoWrap}>
         <TouchableOpacity onPress={() => openModal(0)} activeOpacity={0.95} style={{flex: 1}}>
           <Image source={getProfileImageSource(mainPhoto) || require('../assets/placeholder-profile.png')} style={styles.mainPhoto} />
-          {/* Overlay username and college at bottom of photo */}
-          <View style={themedStyles.photoOverlay}>
-            <Text style={themedStyles.overlayName}>{user.name}</Text>
-            <Text style={themedStyles.overlayCollege}>{user.college}</Text>
-          </View>
         </TouchableOpacity>
       </View>
-      {/* User Info */}
-      <View style={themedStyles.infoWrap}>
-        {/* Intent Badge */}
-        <View style={[themedStyles.intentBadge, { backgroundColor: getIntentColor(user.intent.type)[0] }]}> 
-          <Text style={themedStyles.intentEmoji}>{user.intent.emoji || (user.intent.type === 'Dating' ? '💘' : user.intent.type === 'Friend' ? '🧑🤝🧑' : '📚')}</Text>
-          <Text style={themedStyles.intentText}>{user.intent.type}</Text>
-        </View>
-        {/* Year and Branch */}
-        <View style={themedStyles.yearBranchRow}>
-          {user.year ? (
-            <Text style={themedStyles.yearBranchBadge}>Year: {user.year}</Text>
+
+      {/* Content block matching the provided design */}
+      <View style={themedStyles.contentBlock}>
+        {/* Name + verified */}
+        <View style={themedStyles.nameRowExact}>
+          <Text numberOfLines={1} style={themedStyles.nameExact}>{user.name}</Text>
+          {/** Verified badge removed per request
+          {user.isVerified ? (
+            <Ionicons name="checkmark-circle" size={18} color="#22c55e" />
           ) : null}
-          {user.branch ? (
-            <Text style={[themedStyles.yearBranchBadge, { backgroundColor: theme === 'dark' ? '#23232b' : '#ede9fe', color: theme === 'dark' ? '#a5b4fc' : '#7c3aed' }]}>Branch: {user.branch}</Text>
-          ) : null}
+          **/}
         </View>
-        {/* About Me */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeaderRow}>
-            <Ionicons name="person" size={18} color="#ec4899" />
-            <Text style={themedStyles.sectionHeader}>About Me</Text>
-          </View>
-          <Text style={themedStyles.bio}>{user.bio}</Text>
+        {/* College */}
+        <Text numberOfLines={1} style={themedStyles.collegeExact}>{user.college}</Text>
+        {/* Intent chip */}
+        <View style={[themedStyles.intentChip, { backgroundColor: theme === 'dark' ? '#23232b' : '#f1f5f9' }] }>
+          <Text style={themedStyles.intentChipText}>{user.intent.type}</Text>
         </View>
-        {/* First Gallery Photo (after About Me) */}
-        {firstGalleryPhoto && (
-          <TouchableOpacity onPress={() => openModal(1)} activeOpacity={0.95} style={themedStyles.galleryPhotoWrap}>
-            <Image source={getProfileImageSource(firstGalleryPhoto) || require('../assets/placeholder-profile.png')} style={themedStyles.galleryPhoto} />
-          </TouchableOpacity>
-        )}
-        {/* Interests */}
-        {user.interests && user.interests.length > 0 && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeaderRow}>
-              <Ionicons name="heart" size={18} color="#a78bfa" />
-              <Text style={themedStyles.sectionHeader}>Interests</Text>
-            </View>
-            <View style={themedStyles.interestsRow}>
-              {user.interests.map((interest, idx) => (
-                <Text key={idx} style={themedStyles.interestBadge}>{interest}</Text>
-              ))}
-            </View>
-          </View>
-        )}
-        {/* Remaining Gallery Photos (vertical) */}
-        {remainingGalleryPhotos.length > 0 && (
-          <View style={themedStyles.verticalGalleryWrap}>
-            {remainingGalleryPhotos.map((photo, idx) => (
-              <TouchableOpacity key={idx} onPress={() => openModal(idx + 2)} activeOpacity={0.95} style={themedStyles.galleryPhotoWrap}>
-                <Image source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')} style={themedStyles.galleryPhoto} />
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-        {/* Add extra bottom margin for action buttons spacing */}
-        <View style={{ height: 100 }} />
+        {/* About (one-liner like subtitle) */}
+        <Text numberOfLines={2} style={themedStyles.subtitleExact}>{user.bio}</Text>
       </View>
+
+      {/* Keep spacer for action buttons */}
+      <View style={{ height: 24 }} />
       {/* Image Modal */}
       {showModal && (
         <ImageModal
@@ -151,7 +114,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 24,
     elevation: 12,
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   mainPhotoWrap: {
     width: '100%',
@@ -165,108 +128,23 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.12,
     shadowRadius: 16,
     elevation: 8,
-    marginBottom: 0,
+    marginBottom: 12,
   },
   mainPhoto: {
     width: '100%',
     height: '100%',
     resizeMode: 'cover',
   },
-  photoOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingVertical: 18,
+  contentBlock: {
     paddingHorizontal: 18,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    alignItems: 'flex-start',
+    paddingTop: 6,
   },
-  overlayName: {
-    color: '#fff',
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 2,
-    textShadowColor: 'rgba(0,0,0,0.25)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  overlayCollege: {
-    color: '#f3f4f6',
-    fontSize: 15,
-    fontWeight: '500',
-    textShadowColor: 'rgba(0,0,0,0.18)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  infoWrap: {
-    paddingHorizontal: 24,
-    paddingBottom: 12,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  name: { fontSize: 26, fontWeight: 'bold', color: '#1e293b', marginRight: 8 },
-  age: { fontSize: 26, color: '#a21caf', fontWeight: '600' },
-  college: { color: '#475569', fontWeight: '500', marginBottom: 8, fontSize: 16 },
-  intentBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    borderRadius: 16,
-    marginBottom: 10,
-    marginTop: 18, // increased for more space below photo
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  intentEmoji: { fontSize: 18, marginRight: 2 },
-  intentText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  yearBranchRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  yearBranchBadge: {
-    backgroundColor: '#dbeafe',
-    color: '#2563eb',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  section: { marginBottom: 18 },
-  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  sectionHeader: { fontSize: 17, fontWeight: '600', color: '#334155' },
-  bio: { color: '#334155', fontSize: 16, marginTop: 2, lineHeight: 22 },
-  interestsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  interestBadge: {
-    backgroundColor: '#f3e8ff',
-    color: '#a21caf',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  galleryPhotoWrap: {
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-  galleryPhoto: {
-    width: width * 0.8,
-    height: width * 0.5,
-    borderRadius: 18,
-    backgroundColor: '#f1f5f9',
-  },
-  verticalGalleryWrap: {
-    marginTop: 10,
-    marginBottom: 10,
-    gap: 10,
-  },
+  nameRowExact: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  nameExact: { fontSize: 20, fontWeight: '700', color: '#111827' },
+  collegeExact: { color: '#6b7280', fontSize: 14, marginBottom: 8 },
+  intentChip: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 10 },
+  intentChipText: { color: '#111827', fontWeight: '600', fontSize: 13 },
+  subtitleExact: { color: '#374151', fontSize: 14 },
 });
 
 const stylesDark = StyleSheet.create({
@@ -280,7 +158,7 @@ const stylesDark = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 24,
     elevation: 12,
-    paddingBottom: 24,
+    paddingBottom: 16,
   },
   mainPhotoWrap: {
     width: '100%',
@@ -294,103 +172,15 @@ const stylesDark = StyleSheet.create({
     shadowOpacity: 0.18,
     shadowRadius: 16,
     elevation: 8,
-    marginBottom: 0,
+    marginBottom: 12,
   },
-  photoOverlay: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingVertical: 18,
-    paddingHorizontal: 18,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    alignItems: 'flex-start',
-  },
-  overlayName: {
-    color: '#f3f4f6',
-    fontSize: 24,
-    fontWeight: 'bold',
-    marginBottom: 2,
-    textShadowColor: 'rgba(0,0,0,0.35)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  overlayCollege: {
-    color: '#a1a1aa',
-    fontSize: 15,
-    fontWeight: '500',
-    textShadowColor: 'rgba(0,0,0,0.24)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-  },
-  infoWrap: {
-    paddingHorizontal: 24,
-    paddingBottom: 12,
-  },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  name: { fontSize: 26, fontWeight: 'bold', color: '#f3f4f6', marginRight: 8 },
-  age: { fontSize: 26, color: '#a5b4fc', fontWeight: '600' },
-  college: { color: '#a1a1aa', fontWeight: '500', marginBottom: 8, fontSize: 16 },
-  intentBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 5,
-    borderRadius: 16,
-    marginBottom: 10,
-    marginTop: 18,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  intentEmoji: { fontSize: 18, marginRight: 2 },
-  intentText: { color: '#f3f4f6', fontWeight: '600', fontSize: 15 },
-  yearBranchRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
-  yearBranchBadge: {
-    backgroundColor: '#23232b',
-    color: '#a5b4fc',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  section: { marginBottom: 18 },
-  sectionHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
-  sectionHeader: { fontSize: 17, fontWeight: '600', color: '#f3f4f6' },
-  bio: { color: '#a1a1aa', fontSize: 16, marginTop: 2, lineHeight: 22 },
-  interestsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  interestBadge: {
-    backgroundColor: '#3730a3',
-    color: '#f3f4f6',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 2,
-  },
-  galleryPhotoWrap: {
-    alignItems: 'center',
-    marginVertical: 10,
-  },
-  galleryPhoto: {
-    width: width * 0.8,
-    height: width * 0.5,
-    borderRadius: 18,
-    backgroundColor: '#23232b',
-  },
-  verticalGalleryWrap: {
-    marginTop: 10,
-    marginBottom: 10,
-    gap: 10,
-  },
+  contentBlock: { paddingHorizontal: 18, paddingTop: 6 },
+  nameRowExact: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
+  nameExact: { fontSize: 20, fontWeight: '700', color: '#f3f4f6' },
+  collegeExact: { color: '#a1a1aa', fontSize: 14, marginBottom: 8 },
+  intentChip: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 10, backgroundColor: '#23232b' },
+  intentChipText: { color: '#f3f4f6', fontWeight: '600', fontSize: 13 },
+  subtitleExact: { color: '#a1a1aa', fontSize: 14 },
 });
 
 export default SwipeCard; 

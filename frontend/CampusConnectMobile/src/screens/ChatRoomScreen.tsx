@@ -72,6 +72,10 @@ const ChatRoomScreen: React.FC = () => {
       try {
         const res = await api.get(`/users/profile/${userId}/`);
         console.log('[ChatRoomScreen][DEBUG] Fetched user profile:', res.data);
+        // Update local header identity state using tolerant fallbacks
+        const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
+        if (nameFromApi) setOtherUsername(nameFromApi);
+        if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
         console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
       }
@@ -108,6 +112,10 @@ const ChatRoomScreen: React.FC = () => {
   const flatListRef = useRef<FlatList<any>>(null);
 // Track if we've auto-scrolled to end on initial load
 const hasScrolledToEndInitially = useRef(false);
+
+  // Local header state for other user's identity, so we can refresh after unblock
+  const [otherUsername, setOtherUsername] = useState<string | undefined>(username ?? undefined);
+  const [otherPhoto, setOtherPhoto] = useState<string | undefined>(photo ?? undefined);
 
 const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -223,6 +231,10 @@ useEffect(() => {
         const res = await api.get(`/users/profile/${userId}/`);
         setIsBlockedByMe(res.data.is_blocked_by_me || false);
         setHasBlockedMe(res.data.has_blocked_me || false);
+        // Also keep header identity fresh
+        const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
+        if (nameFromApi) setOtherUsername(nameFromApi);
+        if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
@@ -716,7 +728,21 @@ useEffect(() => {
   const handleUnblock = async () => {
     try {
       await api.post('/users/unblock/', { blocked_user_id: userId });
-      setIsBlockedByMe(false);
+      // Immediately refresh block status and user identity so header updates
+      try {
+        const res = await api.get(`/users/profile/${userId}/`);
+        setIsBlockedByMe(res.data.is_blocked_by_me || false);
+        setHasBlockedMe(res.data.has_blocked_me || false);
+        const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
+        if (nameFromApi) setOtherUsername(nameFromApi);
+        setOtherPhoto(res.data?.photo);
+      } catch (refreshErr) {
+        // If refresh fails, at least unblock locally
+        setIsBlockedByMe(false);
+      }
+      // Inform other parts of app to refresh lists
+      DeviceEventEmitter.emit('refreshAfterBlock');
+      DeviceEventEmitter.emit('refreshAfterUnblock');
       Alert.alert('Unblocked', 'User has been unblocked. You can now chat.');
     } catch (err) {
       Alert.alert('Error', 'Failed to unblock user.');
@@ -1080,18 +1106,18 @@ useEffect(() => {
             <Ionicons name="arrow-back" size={26} color={'#6C63FF'} />
         </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => navigation.navigate('UserProfileDetail', { userId, username })}
+            onPress={() => navigation.navigate('UserProfileDetail', { userId, username: otherUsername })}
             style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}
           >
             <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center', marginRight: 12 }}>
-              {photo ? (
-                <Image source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')} style={{ width: 44, height: 44, borderRadius: 22 }} />
+              {otherPhoto ? (
+                <Image source={getProfileImageSource(otherPhoto) || require('../assets/placeholder-profile.png')} style={{ width: 44, height: 44, borderRadius: 22 }} />
               ) : (
-                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 20 }}>{username?.[0]?.toUpperCase() || '?'}</Text>
+                <Text style={{ color: '#fff', fontWeight: 'bold', fontSize: 20 }}>{otherUsername?.[0]?.toUpperCase() || '?'}</Text>
               )}
             </View>
         <View style={{ flex: 1 }}>
-              <Text style={[{ fontSize: 17, fontWeight: 'bold' }, themeClasses.text]}>{username}</Text>
+              <Text style={[{ fontSize: 17, fontWeight: 'bold' }, themeClasses.text]}>{otherUsername}</Text>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isUserOnline ? '#10b981' : '#A1A1AA', marginRight: 6 }} />
                 <Text style={{ color: isUserOnline ? '#10b981' : '#A1A1AA', fontSize: 13, fontWeight: '500' }}>{isUserOnline ? 'Online' : 'Offline'}</Text>
@@ -1233,7 +1259,7 @@ useEffect(() => {
         )}
         {isTyping && typingUserId && typingUserId !== currentUserId && (
           <View style={{ paddingLeft: 24, paddingBottom: 2 }}>
-              <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{username} is typing...</Text>
+              <Text style={{ color: '#6C63FF', fontSize: 14, fontStyle: 'italic' }}>{otherUsername || 'User'} is typing...</Text>
           </View>
         )}
       </View>
