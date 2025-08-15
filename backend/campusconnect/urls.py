@@ -108,16 +108,7 @@ logger.info(f"URL Debug - Total patterns: {len(urlpatterns)}")
 for i, pattern in enumerate(urlpatterns):
     logger.debug(f"Pattern {i+1}: {pattern.pattern} -> {pattern.callback}")
 
-# Serve media files in both development and production
+# Serve static and media files only in development
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
     urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
-else:
-    # Only serve local media files if Cloudinary is not configured
-    if not hasattr(settings, 'CLOUDINARY_STORAGE') or not settings.CLOUDINARY_STORAGE:
-        # Custom media serving for production (local storage only)
-        urlpatterns += [
-            path('media/<path:path>', serve_media_file, name='media_file'),
-        ]
-    else:
-        logger.info("Cloudinary configured - media files will be served from Cloudinary")

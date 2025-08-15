@@ -50,9 +50,10 @@ fi
 echo "🔧 Initializing XP configurations..."
 python manage.py initialize_xp_configs
 
-# Generate fake users for testing (only if no fake users exist)
-echo "🎭 Checking for fake users..."
-FAKE_USER_COUNT=$(python -c "
+# Generate fake users for testing (disabled by default in production)
+if [ "${ENABLE_FAKE_USERS}" = "true" ]; then
+    echo "🎭 Checking for fake users..."
+    FAKE_USER_COUNT=$(python -c "
 import os
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'campusconnect.settings_prod')
 import django
@@ -61,11 +62,14 @@ from users.models import CustomUser
 print(CustomUser.objects.filter(email__endswith='@test.com').count())
 " 2>/dev/null || echo "0")
 
-if [ "$FAKE_USER_COUNT" -eq 0 ]; then
-    echo "🎭 No fake users found, generating test users..."
-    python manage.py populate_fake_users
+    if [ "$FAKE_USER_COUNT" -eq 0 ]; then
+        echo "🎭 No fake users found, generating test users..."
+        python manage.py populate_fake_users
+    else
+        echo "✅ Found $FAKE_USER_COUNT fake users, skipping generation"
+    fi
 else
-    echo "✅ Found $FAKE_USER_COUNT fake users, skipping generation"
+    echo "⏭️ Skipping fake user generation (ENABLE_FAKE_USERS not true)"
 fi
 
 # Start the server
