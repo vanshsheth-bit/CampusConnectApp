@@ -9,16 +9,18 @@ load_dotenv()
 DODO_API_KEY = os.environ.get("DODO_API_KEY")
 from pathlib import Path
 import logging
+from django.core.exceptions import ImproperlyConfigured
 
 logger = logging.getLogger(__name__)
 from .settings import *  # Import base settings
 
 # Explicitly set MIDDLEWARE for production to ensure RateLimitMiddleware is enabled
 MIDDLEWARE = [
+    'django.middleware.security.SecurityMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'users.middleware.rate_limit_middleware.RateLimitMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # Add this at the top (after SecurityMiddleware)
-    'django.middleware.security.SecurityMiddleware',
+    
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -52,7 +54,9 @@ else:
     logger.debug(f"Admin email: {ADMIN_EMAIL}, Password: {'*' * 8 if ADMIN_PASSWORD else 'Not set'}")
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get('SECRET_KEY', 'your-secret-key-here-change-this')
+SECRET_KEY = os.environ.get('SECRET_KEY')
+if not SECRET_KEY:
+    raise ImproperlyConfigured("SECRET_KEY is not set in environment.")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = False
@@ -88,6 +92,10 @@ SECURE_HSTS_SECONDS = 31536000
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
 SECURE_HSTS_PRELOAD = True
 
+# When running behind a reverse proxy (e.g., Render), trust the X-Forwarded-Proto header
+# so Django knows the original request scheme is HTTPS.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 # CORS settings for production
 CORS_ALLOWED_ORIGINS = [
     "https://campusconnect.com",
@@ -111,9 +119,8 @@ CORS_ALLOW_CREDENTIALS = True
 try:
     import dj_database_url
 
-    # Debug database connection
+    # Database connection
     DATABASE_URL = os.environ.get('DATABASE_URL')
-    print("🔍 DEBUG: DATABASE_URL:", DATABASE_URL)
 
     if DATABASE_URL:
         # Use Neon PostgreSQL (FREE forever, persistent data)
@@ -125,8 +132,7 @@ try:
                 ssl_require=True,
             )
         }
-        logger.info("Using Neon PostgreSQL database (FREE forever, persistent)")
-        print("🔍 DEBUG: Using PostgreSQL database")
+        logger.info("Using PostgreSQL database")
     else:
         # Fallback to SQLite (development only)
         DATABASES = {
@@ -136,7 +142,6 @@ try:
             }
         }
         logger.warning("Using SQLite database (development only - data will be lost on restart)")
-        print("⚠️ WARNING: Using SQLite database (not suitable for production)")
 
 except ImportError:
     # Fallback to SQLite if dj_database_url is not available
@@ -156,31 +161,29 @@ except ImportError:
     logger.warning("Using SQLite database (dj_database_url not available and no DATABASE_URL set)")
 
 
-# Channel layers - Use Redis for production or fallback to InMemory
-REDIS_URL = os.environ.get('REDIS_URL', 'redis://localhost:6379')
+# Channel layers - Require Redis in production (no fallback)
+REDIS_URL = os.environ.get('REDIS_URL')
+if not REDIS_URL:
+    raise ImproperlyConfigured("REDIS_URL is not set. Redis is required for Channels in production.")
 
-# Check if Redis is available, otherwise use InMemory
 try:
     import redis
-    # Test Redis connection
-    r = redis.from_url(REDIS_URL)
+    # Validate connection at startup
+    r = redis.from_url(REDIS_URL, decode_responses=False)
     r.ping()
     logger.info("Redis connection successful, using Redis for channels")
-    CHANNEL_LAYERS = {
-        'default': {
-            'BACKEND': 'channels_redis.core.RedisChannelLayer',
-            'CONFIG': {
-                "hosts": [REDIS_URL],
-            },
-        },
-    }
 except Exception as e:
-    logger.warning(f"Redis not available ({e}), using InMemory channel layer")
-    CHANNEL_LAYERS = {
-        'default': {
-            'BACKEND': 'channels.layers.InMemoryChannelLayer'
-        }
-    }
+    raise ImproperlyConfigured(f"Cannot connect to Redis at REDIS_URL. Error: {e}")
+
+# Configure Channels to use Redis (supports redis:// and rediss://)
+CHANNEL_LAYERS = {
+    'default': {
+        'BACKEND': 'channels_redis.core.RedisChannelLayer',
+        'CONFIG': {
+            'hosts': [REDIS_URL],
+        },
+    },
+}
 
 # Static files
 STATIC_ROOT = BASE_DIR / "staticfiles"

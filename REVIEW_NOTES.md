@@ -3,8 +3,8 @@
 Last updated: 2025-08-15
 
 ## Test Account
-- Email: shethvansh4@gmail.com
-- Password: Vvjv@12345
+- Email: test@gmail.com
+- Password: test12345
 
 Please use the test account above. If sign-up is needed, you can also sign up with any email domain allowed by the app.
 
