@@ -164,20 +164,43 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   };
 
   const [deleting, setDeleting] = useState(false);
-  const handleDeleteAccount = async () => {
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [otp, setOtp] = useState('');
+  const [requestingOtp, setRequestingOtp] = useState(false);
+  const handleRequestDeleteOtp = async () => {
+    if (requestingOtp) return;
+    setRequestingOtp(true);
+    try {
+      await api.post('/users/request-delete-account-otp/');
+      Alert.alert('OTP Sent', 'We have emailed a 6-digit OTP to your registered email.');
+    } catch (e: any) {
+      const msg = e?.response?.data?.error || 'Failed to request OTP. Please try again.';
+      Alert.alert('Error', msg);
+    } finally {
+      setRequestingOtp(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!otp || otp.length < 4) {
+      Alert.alert('Missing OTP', 'Please enter the OTP sent to your email.');
+      return;
+    }
     if (deleting) return;
     setDeleting(true);
     try {
       await removeFcmTokenFromBackend();
-      await api.delete('/users/delete-account/');
+      await api.delete('/users/delete-account/', { data: { otp } });
       await AsyncStorage.removeItem('@jwt_access');
       await AsyncStorage.removeItem('@jwt_refresh');
       await AsyncStorage.removeItem('@auth_token');
       await AsyncStorage.removeItem('user_id');
+      setShowDeleteModal(false);
       Alert.alert('Account Deleted', 'Your account has been deleted.');
       navigation.reset({ index: 0, routes: [{ name: 'Login' }] });
-    } catch (err) {
-      Alert.alert('Error', 'Failed to delete account. Please try again.');
+    } catch (err: any) {
+      const msg = err?.response?.data?.error || 'Failed to delete account. Please check your OTP and try again.';
+      Alert.alert('Error', msg);
     } finally {
       setDeleting(false);
     }
@@ -577,15 +600,52 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
               'Are you sure you want to delete your account? This action cannot be undone.',
               [
                 { text: 'Cancel', style: 'cancel' },
-                { text: deleting ? 'Deleting...' : 'Delete', style: 'destructive', onPress: handleDeleteAccount },
+                { text: 'Proceed', style: 'destructive', onPress: () => setShowDeleteModal(true) },
               ]
             );
           }}
         >
           <MaterialIcons name="delete" size={22} color="#ef4444" style={themedStyles.icon} />
-          <Text style={[themedStyles.rowText, { color: '#ef4444' }]}>{deleting ? 'Deleting...' : 'Delete Account'}</Text>
+          <Text style={[themedStyles.rowText, { color: '#ef4444' }]}>Delete Account</Text>
         </TouchableOpacity>
       </Section>
+
+      {/* Delete Account OTP Modal */}
+      <Modal visible={showDeleteModal} animationType="slide" transparent>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.3)', justifyContent: 'center', alignItems: 'center' }}>
+          <View style={{ backgroundColor: theme === 'dark' ? '#18181b' : '#fff', borderRadius: 16, padding: 24, width: '85%' }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 8, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Confirm Account Deletion</Text>
+            <Text style={{ marginBottom: 16, color: theme === 'dark' ? '#a1a1aa' : '#6b7280' }}>
+              Tap "Send OTP" to receive a 6-digit code on your registered email. Enter it below to permanently delete your account.
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <TouchableOpacity onPress={handleRequestDeleteOtp} disabled={requestingOtp} style={{ paddingVertical: 10 }}>
+                {requestingOtp ? (
+                  <ActivityIndicator color="#4f46e5" />
+                ) : (
+                  <Text style={{ color: '#4f46e5', fontWeight: 'bold' }}>Send OTP</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              placeholder="Enter 6-digit OTP"
+              value={otp}
+              onChangeText={setOtp}
+              keyboardType="number-pad"
+              maxLength={6}
+              style={[themedStyles.input, { marginTop: 12 }]}
+            />
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+              <TouchableOpacity onPress={() => { setShowDeleteModal(false); setOtp(''); }} style={{ marginRight: 16 }}>
+                <Text style={{ color: '#6b7280', fontWeight: 'bold' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={handleConfirmDelete} disabled={deleting}>
+                {deleting ? <ActivityIndicator color="#ef4444" /> : <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>Confirm Delete</Text>}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 };

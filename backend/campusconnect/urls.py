@@ -3,6 +3,7 @@ from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
 from django.http import FileResponse, Http404
+from django.views.generic import TemplateView
 from rest_framework.authtoken.views import obtain_auth_token
 from rest_framework_simplejwt.views import (
     TokenObtainPairView,
@@ -96,6 +97,10 @@ urlpatterns = [
     path('api/jwt/token/refresh/', TokenRefreshView.as_view(), name='jwt_token_refresh'),
     path('api/jwt/token/verify/', TokenVerifyView.as_view(), name='jwt_token_verify'),
     path('api-auth/', include('rest_framework.urls')),
+    # Public legal pages (required for app store compliance)
+    path('legal/privacy/', TemplateView.as_view(template_name='legal/privacy.html'), name='legal_privacy'),
+    path('legal/terms/', TemplateView.as_view(template_name='legal/terms.html'), name='legal_terms'),
+    path('legal/support/', TemplateView.as_view(template_name='legal/support.html'), name='legal_support'),
 ]
 
 # Debug: Print URL patterns for troubleshooting
