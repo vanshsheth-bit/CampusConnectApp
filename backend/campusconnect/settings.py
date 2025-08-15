@@ -110,7 +110,11 @@ ROOT_URLCONF = 'campusconnect.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / 'templates'],
+        # Support templates in both backend/templates and project_root/templates
+        'DIRS': [
+            BASE_DIR / 'templates',
+            (BASE_DIR.parent / 'templates'),
+        ],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
