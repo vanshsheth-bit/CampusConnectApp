@@ -115,50 +115,29 @@ CSRF_TRUSTED_ORIGINS = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# Database - Use Neon PostgreSQL (FREE forever) or fallback to SQLite
+# Database - Require PostgreSQL via DATABASE_URL (no SQLite fallback in production)
+DATABASE_URL = os.environ.get('DATABASE_URL')
+if not DATABASE_URL:
+    raise ImproperlyConfigured(
+        "DATABASE_URL is not set. A production PostgreSQL database is required."
+    )
+
 try:
     import dj_database_url
-
-    # Database connection
-    DATABASE_URL = os.environ.get('DATABASE_URL')
-
-    if DATABASE_URL:
-        # Use Neon PostgreSQL (FREE forever, persistent data)
-        DATABASES = {
-            'default': dj_database_url.config(
-                default=DATABASE_URL,
-                conn_max_age=600,
-                conn_health_checks=True,
-                ssl_require=True,
-            )
-        }
-        logger.info("Using PostgreSQL database")
-    else:
-        # Fallback to SQLite (development only)
-        DATABASES = {
-            'default': {
-                'ENGINE': 'django.db.backends.sqlite3',
-                'NAME': BASE_DIR / 'db_prod.sqlite3',
-            }
-        }
-        logger.warning("Using SQLite database (development only - data will be lost on restart)")
-
 except ImportError:
-    # Fallback to SQLite if dj_database_url is not available
-    # If a DATABASE_URL is set but dj_database_url cannot be imported, fail fast
-    if os.environ.get('DATABASE_URL'):
-        raise ImportError(
-            "dj_database_url is required to parse DATABASE_URL in production. "
-            "Install dj-database-url in your production requirements."
-        )
-    # Otherwise, fall back to SQLite for local/dev environments
-    DATABASES = {
-        'default': {
-            'ENGINE': 'django.db.backends.sqlite3',
-            'NAME': BASE_DIR / 'db_prod.sqlite3',
-        }
-    }
-    logger.warning("Using SQLite database (dj_database_url not available and no DATABASE_URL set)")
+    raise ImproperlyConfigured(
+        "dj-database-url must be installed in production to parse DATABASE_URL."
+    )
+
+DATABASES = {
+    'default': dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=600,
+        conn_health_checks=True,
+        ssl_require=True,
+    )
+}
+logger.info("Using PostgreSQL database")
 
 
 # Channel layers - Require Redis in production (no fallback)
