@@ -250,7 +250,7 @@ const SwipeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   header: {
-    paddingTop: 36,
+    paddingTop: 10,
     paddingBottom: 12,
     paddingHorizontal: 18,
     borderBottomWidth: 1,

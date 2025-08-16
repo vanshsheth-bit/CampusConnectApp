@@ -802,7 +802,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingTop: 10,
+    paddingTop: 7,
     paddingBottom: 16,
     paddingHorizontal: 24,
     marginTop: 30,
