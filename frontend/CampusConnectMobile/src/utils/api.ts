@@ -20,6 +20,26 @@ console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
 const api = axios.create({
   baseURL: BASE_URL,
   timeout: 10000,
+  // Safely parse JSON responses; if parsing fails, return raw data to avoid crashes
+  transformResponse: [function (data, headers) {
+    try {
+      // Axios may pass data as a string; only attempt JSON parse when it looks like JSON
+      if (typeof data === 'string') {
+        const s = data.trim();
+        const contentType = (headers && (headers['content-type'] || headers['Content-Type'])) || '';
+        const looksJson = (s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'));
+        const isJsonHeader = typeof contentType === 'string' && contentType.includes('application/json');
+        if (looksJson || isJsonHeader) {
+          return JSON.parse(s);
+        }
+        return data; // plain string response
+      }
+      return data;
+    } catch (e) {
+      // If JSON.parse fails, return the original data string instead of throwing
+      return data;
+    }
+  }]
 });
 
 api.interceptors.request.use(async (config) => {

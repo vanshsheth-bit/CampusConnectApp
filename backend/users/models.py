@@ -364,7 +364,8 @@ class CustomCollegeSubmission(models.Model):
             college_name__iexact=normalized_name
         ).count()
         
-        return submission_count >= 2
+        # Promote to College only after 3 or more unique submissions
+        return submission_count >= 3
 
     @classmethod
     def approve_college(cls, college_name):
