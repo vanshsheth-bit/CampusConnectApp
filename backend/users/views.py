@@ -135,36 +135,41 @@ class RegisterView(APIView):
         serializer_data = request.data.copy()
         
         # Handle college field properly
-        logger.debug(f"College value received: type={type(college_value)}")
-        
-        if college_value == "other":
-            # For "other", we need college_name from frontend
-            college_name = request.data.get("college_name", "").strip()
-            logger.debug("Custom college name received (value redacted for privacy)")
-            
-            if not college_name:
+        logger.debug(f"College value received: {college_value} (type: {type(college_value)})")
+        college_name_custom = request.data.get("college_name", "").strip()
+
+        # If college_value is a non-numeric string, treat it as a custom college name.
+        if college_value and isinstance(college_value, str) and not college_value.isdigit():
+            # This happens when user types in dropdown but doesn't select.
+            # The typed text becomes the college_value.
+            logger.debug(f"Treating string college value as custom college name: {college_value}")
+            serializer_data['college_name'] = college_value
+            serializer_data.pop('college', None) # Remove invalid college field
+
+        elif college_value == "other":
+            if not college_name_custom:
                 return Response({"error": "College name is required when selecting 'Other'."}, status=400)
-            
-            # Remove college ID, keep college_name
+            serializer_data['college_name'] = college_name_custom
             serializer_data.pop('college', None)
-            serializer_data['college_name'] = college_name
-            logger.debug("Using custom college (name redacted for privacy)")
-        else:
-            # For college ID, validate it exists
+            logger.debug(f"Using custom college (from other): {college_name_custom}")
+
+        elif college_value and str(college_value).isdigit():
             try:
-                if college_value:
-                    logger.debug(f"Attempting to find college with provided ID.")
-                    college_obj = College.objects.get(id=int(college_value))
-                    serializer_data['college'] = college_value
-                    logger.debug(f"Using existing college: ID={college_obj.id}")
-                else:
-                    logger.debug("No college value provided.")
-                    return Response({"error": "College selection is required."}, status=400)
-            except (College.DoesNotExist, ValueError, TypeError) as e:
-                logger.warning(f"College validation error: {e}")
-                logger.warning("Invalid college value received (value redacted for privacy)")
-                logger.debug("Available colleges list output (omitted for privacy)")
+                college_obj = College.objects.get(id=int(college_value))
+                serializer_data['college'] = college_obj.id
+                logger.debug(f"Using existing college: ID={college_obj.id}")
+            except College.DoesNotExist:
+                logger.warning(f"College with ID {college_value} does not exist.")
                 return Response({"error": "Invalid college selection."}, status=400)
+        else:
+            # Handles case where college is null/empty but a custom name might have been provided
+            if college_name_custom:
+                 serializer_data['college_name'] = college_name_custom
+                 serializer_data.pop('college', None)
+                 logger.debug(f"Using custom college name from separate field: {college_name_custom}")
+            else:
+                logger.warning("No college ID or custom name provided.")
+                return Response({"error": "College selection is required."}, status=400)
         
         # Validate and create user
         serializer = UserRegisterSerializer(data=serializer_data)
