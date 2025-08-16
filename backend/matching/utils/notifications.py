@@ -38,84 +38,110 @@ def get_fcm_access_token():
 def send_fcm_push_notification(token, title, body, data=None):
     """
     Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
+    Multi-device safe: if multiple tokens are provided (list or stringified list),
+    send to each token and prune any UNREGISTERED tokens.
     Args:
-        token (str or list): FCM device token or list of tokens (should be string)
+        token (str or list): FCM device token, list of tokens, or JSON-stringified list
         title (str): Notification title
         body (str): Notification body
         data (dict, optional): Custom data payload
     Returns:
-        dict: FCM response JSON
+        dict: Aggregated results
     """
     # Ensure all data values are strings for FCM compliance
     if data:
         data = {k: str(v) for k, v in data.items()}
-    # --- FIX: Always use a single string token ---
-    if isinstance(token, list):
-        if len(token) > 0:
-            token = token[0]
-        else:
-            raise ValueError("No FCM token provided.")
-    if isinstance(token, str) and token.startswith('[') and token.endswith(']'):
-        # Try to parse stringified list
-        try:
-            parsed = json.loads(token)
-            if isinstance(parsed, list) and len(parsed) > 0:
-                token = parsed[0]
-        except Exception:
-            pass
-    logging.info(f"[FCM][send_fcm_push_notification] Called with token={token}, title={title}, body={body}, data={data}")
+
+    # Normalize to a list of tokens
+    tokens_list = []
+    try:
+        if isinstance(token, list):
+            tokens_list = [t.strip() for t in token if isinstance(t, str) and t.strip()]
+        elif isinstance(token, str):
+            s = token.strip()
+            if s.startswith('[') and s.endswith(']'):
+                try:
+                    parsed = json.loads(s)
+                    if isinstance(parsed, list):
+                        tokens_list = [t.strip() for t in parsed if isinstance(t, str) and t.strip()]
+                except Exception:
+                    if s:
+                        tokens_list = [s]
+            elif s:
+                tokens_list = [s]
+    except Exception:
+        tokens_list = []
+
+    # Guard
+    if not tokens_list:
+        logging.warning(f"[FCM][send_fcm_push_notification] Skipping send: no valid FCM token (received: {token})")
+        return {"error": "No valid FCM token", "results": []}
+
     access_token = get_fcm_access_token()
     headers = {
         "Authorization": f"Bearer {access_token}",
         "Content-Type": "application/json; UTF-8",
     }
-    message = {
-        "message": {
-            "token": token,
-            "notification": {
-                "title": title,
-                "body": body,
-            },
-            "data": data or {},
+
+    aggregated = {"sent": 0, "results": []}
+    for tok in tokens_list:
+        message = {
+            "message": {
+                "token": tok,
+                "notification": {"title": title, "body": body},
+                "data": data or {},
+            }
         }
-    }
-    try:
-        logging.info(f"[FCM][send_fcm_push_notification] Sending request to FCM: url={FCM_SEND_URL}, headers={headers}, payload={message}")
-        response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
-        logging.info(f"[FCM][send_fcm_push_notification] FCM response status: {response.status_code}, body: {response.text}")
-        # If FCM returns UNREGISTERED, prune the token from DB to avoid future errors
-        if response.status_code == 404:
+        try:
+            logging.info(f"[FCM][send_fcm_push_notification] Sending to token={tok} | payload={message}")
+            response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
+            logging.info(f"[FCM][send_fcm_push_notification] Response for token={tok}: {response.status_code} {response.text}")
+
+            # If UNREGISTERED (often 404 in HTTP v1), prune this token
+            if response.status_code == 404:
+                try:
+                    from users.models import CustomUser
+                    owners = CustomUser.objects.filter(fcm_token__isnull=False)
+                    for owner in owners:
+                        try:
+                            raw = owner.fcm_token
+                            if isinstance(raw, str):
+                                try:
+                                    parsed = json.loads(raw)
+                                    owner_tokens = parsed if isinstance(parsed, list) else [parsed]
+                                except Exception:
+                                    owner_tokens = [raw]
+                            else:
+                                owner_tokens = []
+                            if tok in owner_tokens:
+                                owner_tokens = [t for t in owner_tokens if t != tok]
+                                owner.fcm_token = json.dumps(owner_tokens) if owner_tokens else None
+                                owner.save(update_fields=['fcm_token'])
+                                logger.info(f"[FCM][prune] Removed UNREGISTERED token for user_id={owner.id}")
+                        except Exception as e:
+                            logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}
+")
+                except Exception as e:
+                    logger.error(f"[FCM][prune] Error locating token owner: {e}")
+
+            response.raise_for_status()
+            result_json = {}
             try:
-                from users.models import CustomUser
-                owners = CustomUser.objects.filter(fcm_token__isnull=False)
-                for owner in owners:
-                    try:
-                        tokens = owner.fcm_token
-                        # tokens may be JSON list or single string
-                        if isinstance(tokens, str):
-                            try:
-                                parsed = json.loads(tokens)
-                                tokens_list = parsed if isinstance(parsed, list) else [parsed]
-                            except Exception:
-                                tokens_list = [tokens]
-                        else:
-                            tokens_list = []
-                        if token in tokens_list:
-                            tokens_list = [t for t in tokens_list if t != token]
-                            owner.fcm_token = json.dumps(tokens_list) if tokens_list else None
-                            owner.save(update_fields=['fcm_token'])
-                            logger.info(f"[FCM][prune] Removed UNREGISTERED token for user_id={owner.id}")
-                    except Exception as e:
-                        logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}")
-            except Exception as e:
-                logger.error(f"[FCM][prune] Error locating token owner: {e}")
-        response.raise_for_status()
-        result = response.json()
-        logging.info(f"[FCM][send_fcm_push_notification] FCM response JSON: {result}")
-        return result
-    except Exception as e:
-        logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={token}, title={title}, body={body}, data={data}")
-        return {"error": str(e)}
+                result_json = response.json()
+            except Exception:
+                result_json = {"raw": response.text}
+            aggregated["sent"] += 1
+            aggregated["results"].append({"token": tok, "status": response.status_code, "response": result_json})
+        except Exception as e:
+            logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={tok}, title={title}, body={body}, data={data}")
+            aggregated["results"].append({"token": tok, "error": str(e)})
+
+    # Backward-compat: if only one token, try to return the single result value when available
+    if len(tokens_list) == 1 and aggregated["results"]:
+        single = aggregated["results"][0]
+        return single.get("response", single)
+
+    return aggregated
     """
     Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
     Args:

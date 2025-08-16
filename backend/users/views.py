@@ -1297,14 +1297,20 @@ class FCMTokenView(APIView):
                 if isinstance(t, str) and t.strip():
                     if t not in cleaned:
                         cleaned.append(t)
+            # If cleaned list is empty, clear tokens (store None to avoid '[]')
+            if not cleaned:
+                user.fcm_token = None
+                user.save(update_fields=['fcm_token'])
+                return Response({'success': True, 'fcm_tokens': []}, status=200)
             user.fcm_token = json.dumps(cleaned)
             user.save(update_fields=['fcm_token'])
             return Response({'success': True, 'fcm_tokens': cleaned}, status=200)
 
-        # Backward-compat: accept single token and APPEND if not present (multi-device)
+        # Backward-compat: accept single token and APPEND (deduped) to support multi-device
         if not single_token or not isinstance(single_token, str) or not single_token.strip():
             return Response({'error': 'fcm_token or fcm_tokens is required.'}, status=400)
-        # Load existing list
+        cleaned_token = single_token.strip()
+        # Load existing tokens (list or single string)
         existing = []
         if user.fcm_token:
             try:
@@ -1315,17 +1321,17 @@ class FCMTokenView(APIView):
                     existing = [parsed]
             except Exception:
                 existing = [user.fcm_token]
-        if single_token not in existing:
-            existing.append(single_token)
-            user.fcm_token = json.dumps(existing)
-            user.save(update_fields=['fcm_token'])
+        if cleaned_token not in existing:
+            existing.append(cleaned_token)
+        user.fcm_token = json.dumps(existing) if existing else None
+        user.save(update_fields=['fcm_token'])
         return Response({'success': True, 'fcm_tokens': existing}, status=200)
 
     def delete(self, request):
         token = request.data.get('fcm_token')
         # If no token provided, clear ALL tokens for convenience (e.g., simple logout flow)
         if not token:
-            request.user.fcm_token = json.dumps([])
+            request.user.fcm_token = None
             request.user.save(update_fields=['fcm_token'])
             return Response({'success': True, 'fcm_tokens': []}, status=200)
         user = request.user
