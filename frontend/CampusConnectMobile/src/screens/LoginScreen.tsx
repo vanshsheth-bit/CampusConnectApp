@@ -11,7 +11,6 @@ import {
   Alert,
   ScrollView,
 } from "react-native";
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { Feather, Ionicons } from "@expo/vector-icons";
@@ -213,59 +212,72 @@ export default function LoginScreen() {
     >
       <View style={styles.bgShapeBlue} />
       <View style={styles.bgShapePurple} />
-      <ScrollView
-        contentContainerStyle={styles.container}
-        contentInsetAdjustmentBehavior="always"
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Top area pinned to Safe Area */}
-        <SafeAreaView edges={['top']} style={styles.topWrap}>
-          <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>CampusConnect</Text>
-          <Text style={[styles.subtitle, isDark && { color: "#94a3b8" }]}>Find friends, study partners or love — all on campus</Text>
-        </SafeAreaView>
-        {/* Centered form card */}
-        <View style={styles.centerWrap}>
-          <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.formCard}>
-            {/* Username */}
-            <View style={styles.inputWrapper}>
-              <Feather name="mail" size={18} color="#475569" style={styles.icon} />
-              <TextInput
-                placeholder="username"
-                placeholderTextColor="#94a3b8"
-                value={form.username}
-                onChangeText={(text) => setForm({ ...form, username: text })}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                style={[styles.input, isDark && styles.inputDark]}
-              />
-            </View>
-            {/* Password */}
-            <View style={styles.inputWrapper}>
-              <Feather name="lock" size={18} color="#475569" style={styles.icon} />
-              <TextInput
-                placeholder="Enter your password"
-                placeholderTextColor="#94a3b8"
-                secureTextEntry={!showPassword}
-                value={form.password}
-                onChangeText={(text) => setForm({ ...form, password: text })}
-                style={[styles.input, isDark && styles.inputDark]}
-              />
-              <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eye}>
-                <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#475569" />
-              </TouchableOpacity>
-            </View>
-            {/* Login Button */}
-            <LinearGradient
-              colors={["#3b82f6", "#8b5cf6"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.submitBtnBox}
-            >
-              <TouchableOpacity style={styles.submitBtn} onPress={handleLogin} disabled={loading}>
-                <Text style={styles.submitText}>{loading ? "Logging in..." : "Login"}</Text>
-              </TouchableOpacity>
-            </LinearGradient>
-          </BlurView>
+
+      <ScrollView contentContainerStyle={styles.container}>
+        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>CampusConnect</Text>
+        <Text style={[styles.subtitle, isDark && { color: "#94a3b8" }]}>
+          Find friends, study partners or love — all on campus
+        </Text>
+
+        <BlurView intensity={80} tint={isDark ? "dark" : "light"} style={styles.formCard}>
+          {/* Email */}
+          <View style={styles.inputWrapper}>
+            <Feather name="mail" size={18} color="#475569" style={styles.icon} />
+            <TextInput
+              placeholder="username"
+              placeholderTextColor="#94a3b8"
+              value={form.username}
+              onChangeText={(text) => setForm({ ...form, username: text })}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              style={[styles.input, isDark && styles.inputDark]}
+            />
+          </View>
+
+          {/* Password */}
+          <View style={styles.inputWrapper}>
+            <Feather name="lock" size={18} color="#475569" style={styles.icon} />
+            <TextInput
+              placeholder="Enter your password"
+              placeholderTextColor="#94a3b8"
+              secureTextEntry={showPassword}
+              value={form.password}
+              onChangeText={(text) => setForm({ ...form, password: text })}
+              style={[styles.input, isDark && styles.inputDark]}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eye}>
+              <Feather name={showPassword ? "eye-off" : "eye"} size={18} color="#475569" />
+            </TouchableOpacity>
+          </View>
+
+          {/* Login Button */}
+          <LinearGradient
+            colors={["#3b82f6", "#8b5cf6"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.submitBtnBox}
+          >
+            <TouchableOpacity style={styles.submitBtn} onPress={handleLogin} disabled={loading}>
+              <Text style={styles.submitText}>{loading ? "Logging in..." : "Login"}</Text>
+            </TouchableOpacity>
+          </LinearGradient>
+
+          {/* Signup Link */}
+          <TouchableOpacity onPress={() => navigation.navigate("Signup")} style={styles.switchLink}>
+            <Text style={{ color: "#6366f1" }}>Don't have an account? Register</Text>
+          </TouchableOpacity>
+        </BlurView>
+
+        {/* Dark Mode Toggle */}
+        <View style={styles.darkToggle}>
+          <Ionicons name="sunny" size={18} color={isDark ? "#94a3b8" : "#facc15"} />
+          <Switch
+            value={isDark}
+            onValueChange={setIsDark}
+            trackColor={{ true: "#8b5cf6", false: "#94a3b8" }}
+            thumbColor={isDark ? "#7c3aed" : "#f1f5f9"}
+          />
+          <Ionicons name="moon" size={18} color={isDark ? "#60a5fa" : "#475569"} />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -273,57 +285,51 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flexGrow: 1, padding: 24 },
-  topWrap: { paddingTop: 8, marginBottom: 12 },
-  centerWrap: { flexGrow: 1, justifyContent: 'center' },
-  title: {
-    fontSize: 32,
-    fontWeight: '900',
-    textAlign: 'center',
-    color: '#1e3a8a',
-    marginBottom: 6,
-  },
-  subtitle: { textAlign: 'center', color: '#475569', marginBottom: 12 },
+  container: { flexGrow: 1, padding: 24, justifyContent: "center" },
+  title: { fontSize: 32, fontWeight: "900", textAlign: "center", color: "#1e3a8a", marginBottom: 6 , justifyContent: "flex-start"},
+  subtitle: { textAlign: "center", color: "#475569", marginBottom: 24 },
   bgShapeBlue: {
-    position: 'absolute',
+    position: "absolute",
     width: 150,
     height: 150,
-    backgroundColor: '#93c5fd',
+    backgroundColor: "#93c5fd",
     borderRadius: 999,
     top: -50,
     left: -50,
     opacity: 0.3,
   },
   bgShapePurple: {
-    position: 'absolute',
+    position: "absolute",
     width: 200,
     height: 200,
-    backgroundColor: '#c4b5fd',
+    backgroundColor: "#c4b5fd",
     borderRadius: 999,
     bottom: -60,
     right: -60,
     opacity: 0.3,
   },
   formCard: {
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    backgroundColor: "rgba(255,255,255,0.3)",
     borderRadius: 24,
     padding: 24,
     marginBottom: 16,
   },
-  inputWrapper: { position: 'relative', marginBottom: 16 },
-  icon: { position: 'absolute', left: 16, top: 16 },
+  inputWrapper: { position: "relative", marginBottom: 16 },
+  icon: { position: "absolute", left: 16, top: 16 },
   input: {
     height: 52,
     paddingLeft: 48,
     paddingRight: 48,
     borderRadius: 16,
-    backgroundColor: '#ffffff',
+    backgroundColor: "#ffffff",
     fontSize: 15,
-    color: '#0f172a',
+    color: "#0f172a",
   },
-  inputDark: { backgroundColor: '#1e293b', color: '#e2e8f0' },
-  eye: { position: 'absolute', right: 16, top: 16 },
-  submitBtnBox: { borderRadius: 20, overflow: 'hidden', marginTop: 10 },
-  submitBtn: { paddingVertical: 14, alignItems: 'center' },
-  submitText: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
+  inputDark: { backgroundColor: "#1e293b", color: "#e2e8f0" },
+  eye: { position: "absolute", right: 16, top: 16 },
+  submitBtnBox: { borderRadius: 20, overflow: "hidden", marginTop: 10 },
+  submitBtn: { paddingVertical: 14, alignItems: "center" },
+  submitText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  switchLink: { marginTop: 16, alignItems: "center" },
+  darkToggle: { flexDirection: "row", justifyContent: "center", alignItems: "center", marginTop: 24, gap: 12 },
 });

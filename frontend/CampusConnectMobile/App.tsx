@@ -14,15 +14,16 @@ import { useNavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import notifee, { EventType } from '@notifee/react-native';
 import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { StatusBar } from 'react-native';
 import { useTheme, ThemeContext } from './src/context/ThemeContext';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
-  const [initialRouteName, setInitialRouteName] = React.useState<'Login' | 'Tabs' | null>(null);
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const [bootstrapping, setBootstrapping] = React.useState(true);
+  const [initialRouteName, setInitialRouteName] = React.useState<keyof RootStackParamList>('Login');
   
   // Initialize Google Mobile Ads SDK
   useEffect(() => {
@@ -45,26 +46,9 @@ export default function App() {
 
   React.useEffect(() => {
     console.log('[App][DEBUG] App component mounted');
-
+    
     // Share the navigation ref with the notification navigation utility
     setNavigationRef(navigationRef);
-
-    // Bootstrap auth to decide initial route
-    const bootstrap = async () => {
-      try {
-        const [jwtAccess, legacyToken] = await Promise.all([
-          AsyncStorage.getItem('@jwt_access'),
-          AsyncStorage.getItem('@auth_token'),
-        ]);
-        const hasAuth = !!(jwtAccess || legacyToken);
-        setInitialRouteName(hasAuth ? 'Tabs' : 'Login');
-        console.log('[App][AuthBootstrap] initialRouteName =', hasAuth ? 'Tabs' : 'Login');
-      } catch (e) {
-        console.warn('[App][AuthBootstrap] Failed to read tokens, defaulting to Login', e);
-        setInitialRouteName('Login');
-      }
-    };
-    bootstrap();
     
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
@@ -104,6 +88,24 @@ export default function App() {
       }
     });
 
+    // Bootstrap auth state to pick initial route
+    (async () => {
+      try {
+        const access = await AsyncStorage.getItem('@jwt_access');
+        const legacy = await AsyncStorage.getItem('@auth_token');
+        if (access || legacy) {
+          setInitialRouteName('Tabs');
+        } else {
+          setInitialRouteName('Login');
+        }
+      } catch (e) {
+        console.log('[App][DEBUG] Bootstrap auth read failed, defaulting to Login', e);
+        setInitialRouteName('Login');
+      } finally {
+        setBootstrapping(false);
+      }
+    })();
+
     return () => {
       console.log('[App][DEBUG] Cleaning up event listeners');
       bannerSub.remove();
@@ -112,8 +114,8 @@ export default function App() {
     };
   }, [navigationRef]);
 
-  // Avoid rendering NavigationContainer until we know the initial route
-  if (!initialRouteName) {
+  // Avoid flicker while deciding initial route
+  if (bootstrapping) {
     return null;
   }
 
