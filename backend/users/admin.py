@@ -7,6 +7,7 @@ from .models import (
 from django.contrib.auth.admin import UserAdmin
 from django.core.files.base import ContentFile
 import random, requests
+from django.core.cache import cache
 
 
 
@@ -100,6 +101,36 @@ class CustomCollegeSubmissionAdmin(admin.ModelAdmin):
     list_filter = ('is_approved', 'submitted_at')
     search_fields = ('college_name', 'submitted_by__username')
     ordering = ['-submitted_at']
+
+    actions = ['promote_selected_to_college']
+
+    def promote_selected_to_college(self, request, queryset):
+        """Promote selected submissions into College and approve them."""
+        # Group submissions by canonicalized name (Title Case)
+        from collections import defaultdict
+        groups = defaultdict(list)
+        for sub in queryset:
+            if not sub.college_name:
+                continue
+            canonical = sub.college_name.strip().title()
+            groups[canonical].append(sub.id)
+
+        created_count = 0
+        approved_count = 0
+        for canonical_name, ids in groups.items():
+            # Create College if it doesn't exist
+            college, created = College.objects.get_or_create(name__iexact=canonical_name, defaults={'name': canonical_name})
+            if created:
+                created_count += 1
+            # Approve selected submissions for this name
+            updated = CustomCollegeSubmission.objects.filter(id__in=ids).update(is_approved=True)
+            approved_count += updated
+
+        # Clear cache so clients see the new colleges
+        cache.delete('college_list')
+
+        self.message_user(request, f"Promoted: {created_count} college(s). Approved submissions: {approved_count}.")
+    promote_selected_to_college.short_description = "Promote selected to College and approve"
 
 # Register all models
 admin.site.register(XPHistory, XPHistoryAdmin)
