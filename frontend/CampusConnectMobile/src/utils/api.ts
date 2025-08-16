@@ -35,6 +35,27 @@ api.interceptors.request.use(async (config) => {
     }
     // Construct the full URL for logging
     const fullUrl = `${BASE_URL}${config.url}`;
+
+    // Safe preview for data without risking JSON.parse errors or leaking FormData
+    let dataPreview: any = null;
+    try {
+      const isFormData = typeof FormData !== 'undefined' && config.data instanceof FormData;
+      if (isFormData) {
+        dataPreview = '[FormData]';
+      } else if (typeof config.data === 'string') {
+        const s = config.data.trim();
+        if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+          dataPreview = JSON.parse(s);
+        } else {
+          dataPreview = '[string]';
+        }
+      } else if (config.data && typeof config.data === 'object') {
+        dataPreview = config.data;
+      }
+    } catch {
+      dataPreview = '[unserializable]';
+    }
+
     console.log("🚀 API Request:", {
       url: config.url,
       fullUrl: fullUrl,
@@ -42,7 +63,7 @@ api.interceptors.request.use(async (config) => {
       hasAuth: Boolean(access || legacyToken),
       authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
       headers: config.headers,
-      data: config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : null
+      data: dataPreview
     });
   }
 
@@ -97,6 +118,26 @@ api.interceptors.response.use(
       error.config?.url;
       
     // Enhanced error logging with more details
+    // Build a safe preview for request data in error logs
+    let reqDataPreview: any = null;
+    try {
+      const isFormData = typeof FormData !== 'undefined' && error.config?.data instanceof FormData;
+      if (isFormData) {
+        reqDataPreview = '[FormData]';
+      } else if (typeof error.config?.data === 'string') {
+        const s = (error.config?.data as string).trim();
+        if ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+          reqDataPreview = JSON.parse(s);
+        } else {
+          reqDataPreview = '[string]';
+        }
+      } else if (error.config?.data && typeof error.config?.data === 'object') {
+        reqDataPreview = error.config?.data;
+      }
+    } catch {
+      reqDataPreview = '[unserializable]';
+    }
+
     console.error("❌ API Response Error:", {
       message: error.message,
       status: error.response?.status,
@@ -107,7 +148,7 @@ api.interceptors.response.use(
       method: error.config?.method,
       // For payment endpoints, log additional details
       isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
-      requestData: error.config?.data ? JSON.parse(error.config.data) : null
+      requestData: reqDataPreview
     });
     
     // Log stack trace for network errors
