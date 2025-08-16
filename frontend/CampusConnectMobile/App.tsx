@@ -14,12 +14,14 @@ import { useNavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import notifee, { EventType } from '@notifee/react-native';
 import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { StatusBar } from 'react-native';
 import { useTheme, ThemeContext } from './src/context/ThemeContext';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
+  const [initialRouteName, setInitialRouteName] = React.useState<'Login' | 'Tabs' | null>(null);
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   
   // Initialize Google Mobile Ads SDK
@@ -43,9 +45,26 @@ export default function App() {
 
   React.useEffect(() => {
     console.log('[App][DEBUG] App component mounted');
-    
+
     // Share the navigation ref with the notification navigation utility
     setNavigationRef(navigationRef);
+
+    // Bootstrap auth to decide initial route
+    const bootstrap = async () => {
+      try {
+        const [jwtAccess, legacyToken] = await Promise.all([
+          AsyncStorage.getItem('@jwt_access'),
+          AsyncStorage.getItem('@auth_token'),
+        ]);
+        const hasAuth = !!(jwtAccess || legacyToken);
+        setInitialRouteName(hasAuth ? 'Tabs' : 'Login');
+        console.log('[App][AuthBootstrap] initialRouteName =', hasAuth ? 'Tabs' : 'Login');
+      } catch (e) {
+        console.warn('[App][AuthBootstrap] Failed to read tokens, defaulting to Login', e);
+        setInitialRouteName('Login');
+      }
+    };
+    bootstrap();
     
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
@@ -93,6 +112,11 @@ export default function App() {
     };
   }, [navigationRef]);
 
+  // Avoid rendering NavigationContainer until we know the initial route
+  if (!initialRouteName) {
+    return null;
+  }
+
   return (
     <NotificationsProvider>
       <ThemeProvider>
@@ -113,7 +137,7 @@ export default function App() {
               processPendingNotificationNavigation();
             }}
           >
-            <AppNavigator />
+            <AppNavigator initialRouteName={initialRouteName} />
             <InAppNotificationBanner
               visible={!!banner?.visible}
               title={banner?.title || ''}

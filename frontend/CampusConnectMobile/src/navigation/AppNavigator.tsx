@@ -45,7 +45,11 @@ export type RootStackParamList = {
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-export default function AppNavigator() {
+type AppNavigatorProps = {
+  initialRouteName?: keyof RootStackParamList;
+};
+
+export default function AppNavigator({ initialRouteName = 'Login' }: AppNavigatorProps) {
   const { theme } = useTheme();
   const headerCommon = {
     headerStyle: {
@@ -57,7 +61,7 @@ export default function AppNavigator() {
     headerTintColor: theme === 'dark' ? '#f3f4f6' : '#1f2937',
   };
   return (
-    <Stack.Navigator initialRouteName="Login">
+    <Stack.Navigator initialRouteName={initialRouteName}>
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: true, ...headerCommon }} />
       <Stack.Screen name="Signup" component={SignupScreen} options={{ headerShown: true, ...headerCommon }} />
       <Stack.Screen name="Profile" component={YourProfileScreen} options={{ headerShown: true, title: "Your Profile", ...headerCommon }} />
