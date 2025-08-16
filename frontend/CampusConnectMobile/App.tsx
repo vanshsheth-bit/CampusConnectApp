@@ -83,9 +83,20 @@ export default function App() {
     
     // Listen for forced logout event
     const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
-      if (navigationRef.isReady()) {
-        navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
-      }
+      (async () => {
+        try {
+          await AsyncStorage.removeItem('@jwt_access');
+          await AsyncStorage.removeItem('@jwt_refresh');
+          await AsyncStorage.removeItem('@auth_token');
+          await AsyncStorage.removeItem('user_id');
+        } catch (e) {
+          console.log('[App][DEBUG] forceLogout storage cleanup error', e);
+        } finally {
+          if (navigationRef.isReady()) {
+            navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
+          }
+        }
+      })();
     });
 
     // Bootstrap auth state to pick initial route

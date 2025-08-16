@@ -13,8 +13,8 @@ import os
 
 logger = logging.getLogger(__name__)
 
-# Load from environment variables for security
-FCM_SERVICE_ACCOUNT_FILE = os.environ['GOOGLE_APPLICATION_CREDENTIALS']
+# Load from environment variables for security (guard at runtime)
+FCM_SERVICE_ACCOUNT_FILE = os.environ.get('GOOGLE_APPLICATION_CREDENTIALS')
 FCM_PROJECT_ID = os.environ.get('FIREBASE_PROJECT_ID', 'your-firebase-project-id')
 FCM_SEND_URL = f'https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send'
 
@@ -23,6 +23,8 @@ def get_fcm_access_token():
     Returns a valid access token for FCM HTTP v1 API using service account credentials.
     """
     import os
+    if not FCM_SERVICE_ACCOUNT_FILE:
+        raise RuntimeError("GOOGLE_APPLICATION_CREDENTIALS environment variable is not set for FCM.")
     abs_path = os.path.abspath(FCM_SERVICE_ACCOUNT_FILE)
     logger.debug("Looking for FCM service account file")
     logger.debug(f"FCM service account file exists: {os.path.exists(abs_path)}")
@@ -84,6 +86,41 @@ def send_fcm_push_notification(token, title, body, data=None):
     }
 
     aggregated = {"sent": 0, "results": []}
+
+    def _redact(tok: str):
+        try:
+            return f"***{tok[-6:]}" if tok and len(tok) > 6 else "***"
+        except Exception:
+            return "***"
+
+    def _prune_unregistered_token(bad_token: str):
+        """Remove the specified token from any user who has it, using a filtered query.
+        Avoids scanning all users.
+        """
+        try:
+            from users.models import CustomUser
+            # Since tokens are stored as JSON string in a text field, use contains to narrow down
+            candidates = CustomUser.objects.filter(fcm_token__isnull=False, fcm_token__contains=bad_token[:8])
+            for owner in candidates:
+                try:
+                    raw = owner.fcm_token
+                    if isinstance(raw, str):
+                        try:
+                            parsed = json.loads(raw)
+                            owner_tokens = parsed if isinstance(parsed, list) else [parsed]
+                        except Exception:
+                            owner_tokens = [raw]
+                    else:
+                        owner_tokens = []
+                    if bad_token in owner_tokens:
+                        owner_tokens = [t for t in owner_tokens if t != bad_token]
+                        owner.fcm_token = json.dumps(owner_tokens) if owner_tokens else None
+                        owner.save(update_fields=['fcm_token'])
+                        logger.info(f"[FCM][prune] Removed UNREGISTERED token suffix={_redact(bad_token)} for user_id={owner.id}")
+                except Exception as e:
+                    logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}")
+        except Exception as e:
+            logger.error(f"[FCM][prune] Error locating token owner: {e}")
     for tok in tokens_list:
         message = {
             "message": {
@@ -93,35 +130,13 @@ def send_fcm_push_notification(token, title, body, data=None):
             }
         }
         try:
-            logging.info(f"[FCM][send_fcm_push_notification] Sending to token={tok} | payload={message}")
+            logging.info(f"[FCM][send_fcm_push_notification] Sending to token={_redact(tok)}")
             response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
             logging.info(f"[FCM][send_fcm_push_notification] Response for token={tok}: {response.status_code} {response.text}")
 
             # If UNREGISTERED (often 404 in HTTP v1), prune this token
             if response.status_code == 404:
-                try:
-                    from users.models import CustomUser
-                    owners = CustomUser.objects.filter(fcm_token__isnull=False)
-                    for owner in owners:
-                        try:
-                            raw = owner.fcm_token
-                            if isinstance(raw, str):
-                                try:
-                                    parsed = json.loads(raw)
-                                    owner_tokens = parsed if isinstance(parsed, list) else [parsed]
-                                except Exception:
-                                    owner_tokens = [raw]
-                            else:
-                                owner_tokens = []
-                            if tok in owner_tokens:
-                                owner_tokens = [t for t in owner_tokens if t != tok]
-                                owner.fcm_token = json.dumps(owner_tokens) if owner_tokens else None
-                                owner.save(update_fields=['fcm_token'])
-                                logger.info(f"[FCM][prune] Removed UNREGISTERED token for user_id={owner.id}")
-                        except Exception as e:
-                            logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}")
-                except Exception as e:
-                    logger.error(f"[FCM][prune] Error locating token owner: {e}")
+                _prune_unregistered_token(tok)
 
             response.raise_for_status()
             result_json = {}
@@ -130,10 +145,10 @@ def send_fcm_push_notification(token, title, body, data=None):
             except Exception:
                 result_json = {"raw": response.text}
             aggregated["sent"] += 1
-            aggregated["results"].append({"token": tok, "status": response.status_code, "response": result_json})
+            aggregated["results"].append({"token": _redact(tok), "status": response.status_code, "response": result_json})
         except Exception as e:
             logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={tok}, title={title}, body={body}, data={data}")
-            aggregated["results"].append({"token": tok, "error": str(e)})
+            aggregated["results"].append({"token": _redact(tok), "error": str(e)})
 
     # Backward-compat: if only one token, try to return the single result value when available
     if len(tokens_list) == 1 and aggregated["results"]:
@@ -141,46 +156,6 @@ def send_fcm_push_notification(token, title, body, data=None):
         return single.get("response", single)
 
     return aggregated
-    """
-    Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
-    Args:
-        token (str): FCM device token
-        title (str): Notification title
-        body (str): Notification body
-        data (dict, optional): Custom data payload
-    Returns:
-        dict: FCM response JSON
-    """
-    # Ensure all data values are strings for FCM compliance
-    if data:
-        data = {k: str(v) for k, v in data.items()}
-    logging.info(f"[FCM][send_fcm_push_notification] Called with token={token}, title={title}, body={body}, data={data}")
-    access_token = get_fcm_access_token()
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json; UTF-8",
-    }
-    message = {
-        "message": {
-            "token": token,
-            "notification": {
-                "title": title,
-                "body": body,
-            },
-            "data": data or {},
-        }
-    }
-    try:
-        logging.info(f"[FCM][send_fcm_push_notification] Sending request to FCM: url={FCM_SEND_URL}, headers={headers}, payload={message}")
-        response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
-        logging.info(f"[FCM][send_fcm_push_notification] FCM response status: {response.status_code}, body: {response.text}")
-        response.raise_for_status()
-        result = response.json()
-        logging.info(f"[FCM][send_fcm_push_notification] FCM response JSON: {result}")
-        return result
-    except Exception as e:
-        logging.error(f"[FCM][send_fcm_push_notification][Error] {str(e)} | token={token}, title={title}, body={body}, data={data}")
-        return {"error": str(e)}
 
 
 def notify_match(user, partner, match):
@@ -205,7 +180,7 @@ def notify_match(user, partner, match):
         message = f"You matched with {partner.username} on CampusConnect!"
         send_notification(user, message)
         if getattr(user, 'fcm_token', None):
-            logger.info(f"[notify_match] Sending FCM to user={user.id} token={user.fcm_token}")
+            logger.info(f"[notify_match] Sending FCM to user={user.id}")
             send_fcm_push_notification(
                 user.fcm_token,
                 "It's a Match!",
@@ -244,7 +219,7 @@ def notify_unlock(liker, revealer):
         message = f"{revealer.username} just revealed your like!"
         send_notification(liker, message)
         if getattr(liker, 'fcm_token', None):
-            logger.info(f"[notify_unlock] Sending FCM to liker={liker.id} token={liker.fcm_token}")
+            logger.info(f"[notify_unlock] Sending FCM to liker={liker.id}")
             send_fcm_push_notification(
                 liker.fcm_token,
                 "Your like was revealed!",
@@ -316,7 +291,7 @@ def notify_half_reveal(liker, revealer):
         message = f"{revealer.username} just performed a half reveal!"
         send_notification(liker, message)
         if getattr(liker, 'fcm_token', None):
-            logger.info(f"[notify_half_reveal] Sending FCM to liker={liker.id} token={liker.fcm_token}")
+            logger.info(f"[notify_half_reveal] Sending FCM to liker={liker.id}")
             send_fcm_push_notification(
                 liker.fcm_token,
                 "A partial reveal occurred!",
