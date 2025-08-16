@@ -350,37 +350,71 @@ class CustomCollegeSubmission(models.Model):
         return f"{self.college_name} (submitted by {self.submitted_by.username})"
 
     @classmethod
-    def should_add_to_colleges(cls, college_name):
-        """Check if a college should be added to the main College model"""
-        # Normalize the college name
-        normalized_name = college_name.strip().title()
+    def get_similar_submissions(cls, college_name, threshold=90):
+        """Find submissions with similar names using fuzzy matching."""
+        from fuzzywuzzy import fuzz
         
-        # Check if it already exists in main College model
-        if College.objects.filter(name__iexact=normalized_name).exists():
-            return False
+        normalized_input = college_name.strip().title()
+        similar_submissions = []
         
-        # Count submissions for this college name (case-insensitive)
-        submission_count = cls.objects.filter(
-            college_name__iexact=normalized_name
-        ).count()
+        # Fetch all unapproved submissions to avoid re-checking approved ones
+        unapproved_submissions = cls.objects.filter(is_approved=False)
+
+        for submission in unapproved_submissions:
+            normalized_existing = submission.college_name.strip().title()
+            similarity_score = fuzz.token_set_ratio(normalized_input, normalized_existing)
+            
+            if similarity_score >= threshold:
+                similar_submissions.append(submission)
         
-        return submission_count >= 2
+        # The current submission is not in the DB yet, so we add it to the group manually for counting
+        # To do this, we create a temporary, unsaved instance
+        current_submission_obj = cls(college_name=college_name)
+        similar_submissions.append(current_submission_obj)
+
+        return similar_submissions
 
     @classmethod
-    def approve_college(cls, college_name):
-        """Add a college to the main College model and clear the cache."""
-        from django.core.cache import cache
+    def should_add_to_colleges(cls, college_name):
+        """Check if a group of similar colleges has enough submissions to be added."""
+        # First, a quick check to see if an exact match already exists in the main College table
         normalized_name = college_name.strip().title()
+        if College.objects.filter(name__iexact=normalized_name).exists():
+            return False, None # It already exists, no need to add
+
+        similar_submissions = cls.get_similar_submissions(college_name)
         
-        # Create the college
-        college, created = College.objects.get_or_create(name=normalized_name)
+        # We need at least 2 submissions to consider adding a new college
+        if len(similar_submissions) >= 2:
+            return True, similar_submissions
         
-        if created:
-            # Mark all submissions as approved
-            cls.objects.filter(college_name__iexact=normalized_name).update(is_approved=True)
-            
-            # Clear the college list cache to ensure API returns fresh data
-            cache.delete('college_list')
-            logger.info(f"Cleared college_list cache after adding {normalized_name}")
+        return False, None
+
+    @classmethod
+    def approve_college(cls, similar_submissions):
+        """Add the most common name from a group of similar submissions to the College model."""
+        from collections import Counter
+        from django.core.cache import cache
+
+        # Find the most common name in the group to use as the canonical name
+        name_counts = Counter(s.college_name.strip().title() for s in similar_submissions)
+        canonical_name = name_counts.most_common(1)[0][0]
+        
+        # Check one last time if the college was created by a parallel process
+        if College.objects.filter(name__iexact=canonical_name).exists():
+            return None
+
+        # Create the new college
+        college = College.objects.create(name=canonical_name)
+        logger.info(f"Created new college: {canonical_name}")
+
+        # Get the IDs of all similar submissions to mark them as approved
+        submission_ids_to_approve = [s.id for s in similar_submissions if s.id is not None]
+        cls.objects.filter(id__in=submission_ids_to_approve).update(is_approved=True)
+        logger.info(f"Approved {len(submission_ids_to_approve)} submissions related to {canonical_name}")
+
+        # Clear the cache to ensure the new college appears in the API
+        cache.delete('college_list')
+        logger.info(f"Cleared college_list cache after adding {canonical_name}")
 
         return college
