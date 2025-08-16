@@ -153,7 +153,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
                     
                     # Check if we should add this college to the main list
                     # Use the new fuzzy matching logic to check for similar submissions
-                    should_add, similar_submissions = CustomCollegeSubmission.should_add_to_colleges(college_name)
+                    should_add, similar_submissions = CustomCollegeSubmission.should_add_to_colleges(college_name, submitted_by=user)
                     if should_add:
                         CustomCollegeSubmission.approve_college(similar_submissions)
                         logger.info(f"Approved and added a new college based on {len(similar_submissions)} similar submissions.")

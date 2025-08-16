@@ -375,19 +375,32 @@ class CustomCollegeSubmission(models.Model):
         return similar_submissions
 
     @classmethod
-    def should_add_to_colleges(cls, college_name):
-        """Check if a group of similar colleges has enough submissions to be added."""
+    def should_add_to_colleges(cls, college_name, submitted_by=None):
+        """Check if a group of similar colleges has enough distinct submitters to be added.
+
+        Threshold is configurable via settings.CUSTOM_COLLEGE_PROMOTION_THRESHOLD (default 3).
+        """
+        from django.conf import settings
         # First, a quick check to see if an exact match already exists in the main College table
         normalized_name = college_name.strip().title()
         if College.objects.filter(name__iexact=normalized_name).exists():
-            return False, None # It already exists, no need to add
+            return False, None  # It already exists, no need to add
+
+        threshold_distinct = getattr(settings, 'CUSTOM_COLLEGE_PROMOTION_THRESHOLD', 3)
 
         similar_submissions = cls.get_similar_submissions(college_name)
-        
-        # We need at least 2 submissions to consider adding a new college
-        if len(similar_submissions) >= 2:
+
+        # Count distinct submitters among persisted similar submissions
+        submitter_ids = set(
+            s.submitted_by_id for s in similar_submissions if getattr(s, 'submitted_by_id', None)
+        )
+        # Include current submitter (not yet saved) if provided
+        if submitted_by is not None and getattr(submitted_by, 'id', None) is not None:
+            submitter_ids.add(submitted_by.id)
+
+        if len(submitter_ids) >= threshold_distinct:
             return True, similar_submissions
-        
+
         return False, None
 
     @classmethod
