@@ -1,0 +1,63 @@
+{
+  "polyfillFiles": [
+    "static/chunks/polyfills-78c92fac7aa8fdd8.js"
+  ],
+  "devFiles": [],
+  "ampDevFiles": [],
+  "lowPriorityFiles": [
+    "static/JrViuxjL5gZFLqHpL-Ij8/_buildManifest.js",
+    "static/JrViuxjL5gZFLqHpL-Ij8/_ssgManifest.js"
+  ],
+  "rootMainFiles": [],
+  "pages": {
+    "/": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/index-f6e0b0c85157561a.js"
+    ],
+    "/_app": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/css/0795d62fdb60fe06.css",
+      "static/chunks/pages/_app-57f7f4a0063db425.js"
+    ],
+    "/_error": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/pages/_error-77823ddac6993d35.js"
+    ],
+    "/deletion": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/deletion-52e71a58f6e910f5.js"
+    ],
+    "/faq": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/faq-b8e48b87edbdd96b.js"
+    ],
+    "/privacy": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/privacy-b34ef152412799c6.js"
+    ],
+    "/terms": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/terms-68e3481a89d852f0.js"
+    ]
+  },
+  "ampFirstPages": []
+}

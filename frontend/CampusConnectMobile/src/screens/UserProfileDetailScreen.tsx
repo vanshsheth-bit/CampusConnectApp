@@ -256,16 +256,6 @@ const UserProfileDetailScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={{ flex: 1 }}>
-      {/* Header */}
-      <View style={themedStyles.headerContainer}>
-        <View style={themedStyles.headerRow}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={themedStyles.headerIcon} activeOpacity={0.85}>
-            <Ionicons name="chevron-back" size={26} color={theme === 'dark' ? '#f3f4f6' : '#1f2937'} />
-          </TouchableOpacity>
-          <Text style={themedStyles.headerTitle}>Profile</Text>
-          <View style={themedStyles.headerIcon} />
-        </View>
-      </View>
       {/* Main content */}
     <ScrollView contentContainerStyle={themedStyles.container} showsVerticalScrollIndicator={false}>
       <LinearGradient colors={theme === 'dark' ? ['#23232b', '#18181b'] : ["#fff", "#f8fafc"]} style={themedStyles.gradient}>
