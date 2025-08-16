@@ -310,7 +310,9 @@ export default function SignupScreen() {
         }
       }
 
-      const response = await api.post("/users/register/", data);
+      const response = await api.post("/users/register/", data, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
 
       console.log("✅ Registration successful:", response.data);
       setLoading(false);
@@ -471,7 +473,7 @@ export default function SignupScreen() {
 
               {showCustomCollege && (
                 <TextInput
-                  placeholder="Enter your college name (FULL COLLEGE NAME)"
+                  placeholder="Enter your college name"
                   value={formData.college_name}
                   onChangeText={(text) => handleChange("college_name", text)}
                   style={styles.input}
