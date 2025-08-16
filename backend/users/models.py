@@ -368,13 +368,19 @@ class CustomCollegeSubmission(models.Model):
 
     @classmethod
     def approve_college(cls, college_name):
-        """Add a college to the main College model"""
+        """Add a college to the main College model and clear the cache."""
+        from django.core.cache import cache
         normalized_name = college_name.strip().title()
         
         # Create the college
-        college = College.objects.create(name=normalized_name)
+        college, created = College.objects.get_or_create(name=normalized_name)
         
-        # Mark all submissions as approved
-        cls.objects.filter(college_name__iexact=normalized_name).update(is_approved=True)
-        
+        if created:
+            # Mark all submissions as approved
+            cls.objects.filter(college_name__iexact=normalized_name).update(is_approved=True)
+            
+            # Clear the college list cache to ensure API returns fresh data
+            cache.delete('college_list')
+            logger.info(f"Cleared college_list cache after adding {normalized_name}")
+
         return college

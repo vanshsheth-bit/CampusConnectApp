@@ -152,9 +152,13 @@ class UserRegisterSerializer(serializers.ModelSerializer):
                     logger.debug("Recorded college submission")
                     
                     # Check if we should add this college to the main list
-                    if CustomCollegeSubmission.should_add_to_colleges(college_name):
-                        CustomCollegeSubmission.approve_college(college_name)
-                        logger.info("Added college to colleges after 2+ submissions")
+                    # The +1 accounts for the current submission which is not yet saved to the DB
+                    submission_count = CustomCollegeSubmission.objects.filter(college_name__iexact=college_name.strip().title()).count()
+                    if submission_count + 1 >= 2:
+                        # Check if it already exists to prevent race conditions
+                        if not College.objects.filter(name__iexact=college_name.strip().title()).exists():
+                            CustomCollegeSubmission.approve_college(college_name)
+                            logger.info("Added college to colleges after 2+ submissions")
             except Exception as e:
                 logger.error(f"Error recording college submission: {e}")
         
