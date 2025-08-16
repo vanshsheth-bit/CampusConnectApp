@@ -19,7 +19,7 @@ console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
 
 const api = axios.create({
   baseURL: BASE_URL,
-  timeout: 10000,
+  timeout: 30000,
   // Safely parse JSON responses; if parsing fails, return raw data to avoid crashes
   transformResponse: [function (data, headers) {
     try {
@@ -118,10 +118,13 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    // Construct the full URL for logging
-    const fullUrl = response.config.baseURL ? 
-      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
-      response.config.url;
+    // Construct the full URL for logging (preserve protocol)
+    let fullUrl: string | undefined = response.config.url;
+    try {
+      const base = response.config.baseURL || '';
+      const url = response.config.url || '';
+      fullUrl = new URL(url, base).toString();
+    } catch {}
       
     console.log("✅ API Response Success:", {
       status: response.status,
@@ -132,10 +135,13 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Construct the full URL for logging
-    const fullUrl = error.config?.baseURL ? 
-      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
-      error.config?.url;
+    // Construct the full URL for logging (preserve protocol)
+    let fullUrl: string | undefined = error.config?.url;
+    try {
+      const base = error.config?.baseURL || '';
+      const url = error.config?.url || '';
+      fullUrl = new URL(url, base).toString();
+    } catch {}
       
     // Enhanced error logging with more details
     // Build a safe preview for request data in error logs
