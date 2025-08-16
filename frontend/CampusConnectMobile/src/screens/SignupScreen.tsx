@@ -310,7 +310,11 @@ export default function SignupScreen() {
         }
       }
 
-      const response = await api.post("/users/register/", data);
+      const response = await api.post("/users/register/", data, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      });
 
       console.log("✅ Registration successful:", response.data);
       setLoading(false);
