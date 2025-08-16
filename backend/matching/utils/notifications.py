@@ -119,8 +119,7 @@ def send_fcm_push_notification(token, title, body, data=None):
                                 owner.save(update_fields=['fcm_token'])
                                 logger.info(f"[FCM][prune] Removed UNREGISTERED token for user_id={owner.id}")
                         except Exception as e:
-                            logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}
-")
+                            logger.error(f"[FCM][prune] Error pruning token for user_id={getattr(owner, 'id', None)}: {e}")
                 except Exception as e:
                     logger.error(f"[FCM][prune] Error locating token owner: {e}")
 
