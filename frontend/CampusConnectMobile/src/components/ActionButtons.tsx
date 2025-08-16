@@ -31,15 +31,11 @@ const ActionButtons: React.FC<ActionButtonsProps> = ({ onLike, onPass }) => {
 
 const styles = StyleSheet.create({
   container: {
-    position: 'absolute',
-    bottom: 48,
-    left: 0,
-    right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    zIndex: 40,
     gap: 32,
+    paddingVertical: 16,
   },
   button: {
     width: 64,

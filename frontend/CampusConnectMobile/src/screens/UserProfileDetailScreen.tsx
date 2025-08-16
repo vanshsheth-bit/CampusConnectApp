@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image, StyleSheet, ActivityIndicator, ScrollView, FlatList, Alert, TouchableOpacity, Modal, Dimensions, DeviceEventEmitter } from 'react-native';
+import { View, Text, Image, StyleSheet, ActivityIndicator, ScrollView, FlatList, Alert, TouchableOpacity, Modal, Dimensions, DeviceEventEmitter, SafeAreaView } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -255,7 +255,17 @@ const UserProfileDetailScreen: React.FC = () => {
   }
 
   return (
-    <View style={{ flex: 1 }}>
+    <SafeAreaView style={{ flex: 1 }}>
+      {/* Header */}
+      <View style={themedStyles.headerContainer}>
+        <View style={themedStyles.headerRow}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={themedStyles.headerIcon} activeOpacity={0.85}>
+            <Ionicons name="chevron-back" size={26} color={theme === 'dark' ? '#f3f4f6' : '#1f2937'} />
+          </TouchableOpacity>
+          <Text style={themedStyles.headerTitle}>Profile</Text>
+          <View style={themedStyles.headerIcon} />
+        </View>
+      </View>
       {/* Main content */}
     <ScrollView contentContainerStyle={themedStyles.container} showsVerticalScrollIndicator={false}>
       <LinearGradient colors={theme === 'dark' ? ['#23232b', '#18181b'] : ["#fff", "#f8fafc"]} style={themedStyles.gradient}>
@@ -278,15 +288,26 @@ const UserProfileDetailScreen: React.FC = () => {
             </TouchableOpacity>
           <Text style={themedStyles.name}>{profile.username}</Text>
           {profile.college_name && <Text style={themedStyles.college}>{profile.college_name}</Text>}
-          <Text style={themedStyles.meta}>{profile.gender} | {profile.intent}</Text>
-          {/* Year and Branch */}
-          {(profile.year || profile.branch) && (
-            <Text style={themedStyles.meta}>
-              {profile.year ? `Year: ${profile.year}` : ''}
-              {profile.year && profile.branch ? ' | ' : ''}
-              {profile.branch ? `Branch: ${profile.branch}` : ''}
-            </Text>
-          )}
+          {/* Meta and intent chips */}
+          <View style={themedStyles.chipsRow}>
+            {!!profile.intent && (
+              <View style={[themedStyles.pill, { borderColor: '#a21caf' }]}>
+                <Text style={[themedStyles.pillText, { color: '#a21caf' }]}>{profile.intent}</Text>
+              </View>
+            )}
+            {!!profile.gender && (
+              <View style={[themedStyles.pill, { borderColor: '#6b7280' }]}>
+                <Text style={[themedStyles.pillText, { color: theme === 'dark' ? '#a1a1aa' : '#6b7280' }]}>{profile.gender}</Text>
+              </View>
+            )}
+            {(profile.year || profile.branch) && (
+              <View style={[themedStyles.pill, { borderColor: '#a78bfa' }]}>
+                <Text style={[themedStyles.pillText, { color: '#7c3aed' }]}>
+                  {profile.year ?? ''}{profile.year && profile.branch ? ' • ' : ''}{profile.branch ?? ''}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
         {profile.bio && (
           <View style={themedStyles.section}>
@@ -306,6 +327,8 @@ const UserProfileDetailScreen: React.FC = () => {
             <FlatList
               data={profile.extra_photos}
               keyExtractor={(item) => item.image}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingVertical: 4 }}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   onPress={() => {
@@ -317,22 +340,12 @@ const UserProfileDetailScreen: React.FC = () => {
                 >
                   <Image
                     source={getImageUrl(item.image) ? { uri: getImageUrl(item.image) } : require('../assets/placeholder-profile.png')}
-                    style={{
-                      width: SCREEN_WIDTH - 48,
-                      height: (SCREEN_WIDTH - 48) * 1.25,
-                      borderRadius: 18,
-                      alignSelf: 'center',
-                      backgroundColor: theme === 'dark' ? '#23232b' : '#f3f4f6',
-                    }}
+                    style={themedStyles.galleryImageLarge}
                     defaultSource={require('../assets/placeholder-profile.png')}
                   />
                 </TouchableOpacity>
               )}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingVertical: 4, gap: 0 }}
             />
-           {/* Modal for full-size image */}
-             {/* Modal for full-size image */}
           </View>
         )}
         {/* Accept/Decline Buttons */}
@@ -426,7 +439,7 @@ const UserProfileDetailScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
       </Modal>
-    </View>
+    </SafeAreaView>
   );
 };
 
@@ -445,6 +458,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 24,
   },
+  headerContainer: {
+    paddingTop: 8,
+    paddingBottom: 12,
+    paddingHorizontal: 18,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f3e8ff',
+    backgroundColor: '#ffffff',
+  },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerTitle: { fontSize: 20, fontWeight: '700', color: '#1f2937' },
+  headerIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
+  chipsRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 },
+  pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, backgroundColor: '#fff' },
+  pillText: { fontSize: 12, fontWeight: '600' },
   avatar: {
     width: 120,
     height: 120,
@@ -480,16 +507,23 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   galleryList: {
-    gap: 16,
+    gap: 12,
     marginTop: 8,
     paddingLeft: 4,
     paddingRight: 4,
   },
-  galleryImageLarge: {
-    width: SCREEN_WIDTH * 0.38,
-    height: SCREEN_WIDTH * 0.5,
+  galleryThumb: {
+    width: SCREEN_WIDTH * 0.5,
+    height: SCREEN_WIDTH * 0.64,
     borderRadius: 16,
     marginRight: 12,
+    backgroundColor: '#f3f4f6',
+  },
+  galleryImageLarge: {
+    width: SCREEN_WIDTH - 48,
+    height: (SCREEN_WIDTH - 48) * 1.25,
+    borderRadius: 18,
+    alignSelf: 'center',
     backgroundColor: '#f3f4f6',
   },
   loadingContainer: {

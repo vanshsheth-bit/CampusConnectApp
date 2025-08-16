@@ -250,12 +250,13 @@ const SwipeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   header: {
-    paddingTop: 8,
+    paddingTop: 36,
     paddingBottom: 12,
     paddingHorizontal: 18,
     borderBottomWidth: 1,
     borderBottomColor: '#fbcfe8',
     zIndex: 10,
+    backgroundColor: '#ffffff',
   },
   headerRow: {
     flexDirection: 'row',
