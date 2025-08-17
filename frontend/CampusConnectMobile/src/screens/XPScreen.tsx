@@ -397,7 +397,8 @@ const XPScreen = () => {
     startTime: number;
     packId: number;
     xpAmount: number;
-    payment_session_id?: string;
+    payment_session_id: string;
+    initialXP: number;
   }
   
   // Reference to track if a payment is in progress
@@ -1229,12 +1230,13 @@ const handleEarnAction = async (action: any) => {
                         startTime: new Date().getTime(),
                         packId: selectedPack.id,
                         xpAmount: selectedPack.xp_amount,
-                        payment_session_id: paymentDetails.payment_session_id
+                        payment_session_id: paymentDetails.payment_session_id,
+                        initialXP: currentXP || 0
                       };
 
-                      // Start polling for payment status
+                      // Start polling for payment status with extended timeout
                       let pollCount = 0;
-                      const maxPolls = 24; // 2 minutes (24 * 5 seconds)
+                      const maxPolls = 36; // 3 minutes (36 * 5 seconds) - extended from 2 minutes
                       const pollInterval = 5000; // 5 seconds
 
                       // Clear any existing timer
@@ -1246,6 +1248,31 @@ const handleEarnAction = async (action: any) => {
                       const pollPaymentStatus = async () => {
                         try {
                           console.log(`[XP BUY][Payment] Polling payment status (${pollCount+1}/${maxPolls}) [session_id=${paymentDetails.payment_session_id}]`);
+                          
+                          // First check if XP balance has increased (faster detection)
+                          await fetchXPData();
+                          const currentXPValue = currentXP || 0;
+                          const initialXP = paymentInProgressRef.current?.initialXP || currentXPValue;
+                          
+                          // If XP increased significantly, likely payment succeeded
+                          if (currentXPValue > initialXP && (currentXPValue - initialXP) >= paymentDetails.xp_amount * 0.8) {
+                            console.log('[XP BUY][Payment] XP increase detected, payment likely successful!');
+                            
+                            // Clear timers and reset flags
+                            if (paymentPollTimerRef.current) {
+                              clearTimeout(paymentPollTimerRef.current);
+                              paymentPollTimerRef.current = null;
+                            }
+                            paymentInProgressRef.current = null;
+                            
+                            Alert.alert(
+                              'Payment Success', 
+                              `${currentXPValue - initialXP} XP has been credited to your account!`,
+                              [{ text: 'Great!', onPress: () => {} }]
+                            );
+                            return;
+                          }
+                          
                           // Use the dedicated payment API function to check status
                           const statusRes = await paymentAPI.getPaymentStatus(paymentDetails.payment_session_id);
                           console.log('[XP BUY][Payment] Status response:', statusRes.data);
@@ -1260,7 +1287,7 @@ const handleEarnAction = async (action: any) => {
                             // Reset payment in progress flag
                             paymentInProgressRef.current = null;
 
-                            console.log('[XP BUY][Payment] Payment successful!');
+                            console.log('[XP BUY][Payment] Payment confirmed via API!');
                             
                             // Get the XP amount from the response if available, otherwise use the stored value
                             const xpAmount = statusRes.data.latest_paid_xp_purchase.xp_amount || paymentDetails.xp_amount;
@@ -1283,6 +1310,32 @@ const handleEarnAction = async (action: any) => {
                         if (pollCount < maxPolls) {
                           paymentPollTimerRef.current = setTimeout(pollPaymentStatus, pollInterval);
                         } else {
+                          // Final check before showing timeout message
+                          try {
+                            console.log('[XP BUY][Payment] Final XP check before timeout...');
+                            await fetchXPData();
+                            const finalXPValue = currentXP || 0;
+                            const initialXP = paymentInProgressRef.current?.initialXP || 0;
+                            
+                            if (finalXPValue > initialXP) {
+                              // XP increased, payment was successful
+                              paymentInProgressRef.current = null;
+                              if (paymentPollTimerRef.current) {
+                                clearTimeout(paymentPollTimerRef.current);
+                                paymentPollTimerRef.current = null;
+                              }
+                              
+                              Alert.alert(
+                                'Payment Success', 
+                                `${finalXPValue - initialXP} XP has been credited to your account!`,
+                                [{ text: 'Great!', onPress: () => {} }]
+                              );
+                              return;
+                            }
+                          } catch (e) {
+                            console.error('[XP BUY][Payment] Final check error:', e);
+                          }
+
                           // Reset payment in progress flag after max polls
                           paymentInProgressRef.current = null;
 
@@ -1294,17 +1347,20 @@ const handleEarnAction = async (action: any) => {
 
                           console.log('[XP BUY][Payment] Polling timed out after', maxPolls * pollInterval / 1000, 'seconds');
                           Alert.alert(
-                            'Payment Status Unknown', 
-                            'We could not confirm your payment automatically. If you completed the payment, your XP will be credited soon. You can refresh the screen to check.',
+                            'Payment Verification Delayed', 
+                            'Your payment may still be processing. Please check your XP balance in a few minutes. If the XP was not credited after 10 minutes, contact support.',
                             [
-                              { text: 'Check Now', onPress: () => {
-                                // Manual check one more time
-                                console.log('[XP BUY][Payment] Manual check initiated by user');
-                                checkPendingPayment();
-                                fetchXPData();
+                              { text: 'Check XP Now', onPress: async () => {
+                                console.log('[XP BUY][Payment] Manual XP check initiated by user');
+                                await fetchXPData();
+                                const latestXPValue = currentXP || 0;
+                                const initialXP = paymentInProgressRef.current?.initialXP || 0;
+                                if (latestXPValue > initialXP) {
+                                  Alert.alert('Payment Found!', `${latestXPValue - initialXP} XP has been credited!`);
+                                } else {
+                                  Alert.alert('Still Processing', 'Payment may still be processing. Please wait a few more minutes.');
+                                }
                               }},
-                              { text: 'Try Again', onPress: () => handlePaymentRetry(paymentDetails.xp_pack_id) },
-                              { text: 'Cancel Payment', onPress: () => handlePaymentCancel() },
                               { text: 'OK', style: 'cancel' }
                             ]
                           );
