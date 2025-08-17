@@ -1,7 +1,7 @@
 // =========================
 // Modern YourProfileScreen.tsx (single file, new UI, backend logic preserved)
 // =========================
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Alert,
@@ -9,7 +9,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,13 +17,14 @@ import {
   Share,
   ActivityIndicator,
 } from 'react-native';
+import { TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
 import DropDownPicker from 'react-native-dropdown-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
 import { API_BASE_URL } from '../utils/api';
 import { getImageUrl, getProfileImageSource } from '../utils/imageUtils';
-import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
+import DraggableFlatList, { RenderItemParams, NestableScrollContainer, NestableDraggableFlatList } from 'react-native-draggable-flatlist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -86,6 +86,14 @@ export default function YourProfileScreen() {
   const [genderOpen, setGenderOpen] = useState(false);
   const [genderOptions, setGenderOptions] = useState<{ label: string; value: string }[]>([]);
   const [missingFields, setMissingFields] = useState<{ [key: string]: boolean }>({});
+
+// Additional minimal styles for draggable container
+const additionalStyles = StyleSheet.create({
+  draggableContainer: {
+    flex: 1,
+    zIndex: 1,
+  },
+});
   const [referralCopied, setReferralCopied] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -294,14 +302,23 @@ export default function YourProfileScreen() {
   // Render draggable photo item
   const renderPhotoItem = ({ item, drag, isActive }: RenderItemParams<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
     return (
-      <TouchableOpacity 
+      <GHTouchableOpacity 
         style={[
           stylesRef.galleryThumbWrap, 
-          isActive && { opacity: 0.7, transform: [{ scale: 1.05 }], zIndex: 999 }
+          isActive && { 
+            opacity: 0.9, 
+            transform: [{ scale: 1.1 }], 
+            zIndex: 1000,
+            elevation: 8,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: 4 },
+            shadowOpacity: 0.3,
+            shadowRadius: 8,
+          }
         ]}
         onPressIn={drag}
         onLongPress={drag}
-        delayLongPress={120}
+        delayLongPress={150}
         activeOpacity={0.8}
       >
         {item.image.startsWith('file://') ? (
@@ -331,7 +348,7 @@ export default function YourProfileScreen() {
         >
           <Ionicons name="close-circle" size={20} color="#ef4444" />
         </TouchableOpacity>
-      </TouchableOpacity>
+      </GHTouchableOpacity>
     );
   };
 
@@ -439,7 +456,7 @@ export default function YourProfileScreen() {
   }
   return (
     <SafeAreaView style={[{ flex: 1 }, themedStyles.bg]}>
-      <ScrollView style={themedStyles.bg} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <NestableScrollContainer style={themedStyles.bg} contentContainerStyle={{ paddingBottom: 40 }}>
         {/* Gradient Header with Profile Photo and Settings */}
         <View style={themedStyles.headerGradientWrap}>
           <LinearGradient colors={["#ff6ea1", "#ffb86c"]} style={stylesRef.headerGradient}>
@@ -605,7 +622,7 @@ export default function YourProfileScreen() {
               </TouchableOpacity>
             )}
           </View>
-          <DraggableFlatList
+          <NestableDraggableFlatList
             data={allPhotos}
             onDragBegin={(index) => {
               if (DEBUG_PHOTOS) {
@@ -623,8 +640,11 @@ export default function YourProfileScreen() {
             renderItem={renderPhotoItem}
             numColumns={3}
             scrollEnabled={false}
-            activationDistance={1}
+            activationDistance={10}
             dragItemOverflow
+            autoscrollSpeed={Platform.OS === 'ios' ? 200 : 150}
+            autoscrollThreshold={Platform.OS === 'ios' ? 50 : 30}
+            containerStyle={additionalStyles.draggableContainer}
             style={{ minHeight: 150 }}
             columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 8 }}
           />
@@ -669,7 +689,7 @@ export default function YourProfileScreen() {
             </LinearGradient>
           </TouchableOpacity>
         )}
-      </ScrollView>
+      </NestableScrollContainer>
     </SafeAreaView>
   );
 }
