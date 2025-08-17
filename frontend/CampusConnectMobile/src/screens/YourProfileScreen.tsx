@@ -282,28 +282,34 @@ export default function YourProfileScreen() {
   // Render draggable photo item
   const renderPhotoItem = ({ item, drag, isActive }: RenderItemParams<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
     return (
-      <View style={[stylesRef.galleryThumbWrap, isActive && { opacity: 0.7, transform: [{ scale: 1.05 }] }]}>
+      <TouchableOpacity 
+        style={[
+          stylesRef.galleryThumbWrap, 
+          isActive && { opacity: 0.7, transform: [{ scale: 1.05 }], zIndex: 999 }
+        ]}
+        onLongPress={drag}
+        delayLongPress={200}
+        activeOpacity={0.8}
+      >
         {item.image.startsWith('file://') ? (
           <Image source={{ uri: item.image }} style={stylesRef.galleryThumb} />
         ) : (
           <Image source={getProfileImageSource(item.image) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
         )}
         
-        {/* Drag handle */}
-        <TouchableOpacity 
+        {/* Drag handle - more prominent */}
+        <View 
           style={{
             position: 'absolute',
             top: 4,
             left: 4,
-            backgroundColor: 'rgba(255,255,255,0.8)',
-            borderRadius: 12,
-            padding: 4,
+            backgroundColor: 'rgba(0,0,0,0.6)',
+            borderRadius: 8,
+            padding: 3,
           }}
-          onLongPress={drag}
-          delayLongPress={150}
         >
-          <Ionicons name="reorder-three" size={16} color="#666" />
-        </TouchableOpacity>
+          <Ionicons name="reorder-three" size={14} color="#fff" />
+        </View>
         
         {/* Remove button */}
         <TouchableOpacity 
@@ -312,7 +318,7 @@ export default function YourProfileScreen() {
         >
           <Ionicons name="close-circle" size={20} color="#ef4444" />
         </TouchableOpacity>
-      </View>
+      </TouchableOpacity>
     );
   };
 
@@ -579,7 +585,9 @@ export default function YourProfileScreen() {
             keyExtractor={(item) => item.id}
             renderItem={renderPhotoItem}
             numColumns={3}
-            contentContainerStyle={stylesRef.galleryGrid}
+            scrollEnabled={false}
+            style={{ minHeight: 150 }}
+            columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 8 }}
           />
         </View>
 
@@ -843,9 +851,8 @@ const stylesRef = StyleSheet.create({
     marginTop: 0,
   },
   galleryThumbWrap: {
-    width: '30%',
+    width: '32%',
     aspectRatio: 1,
-    margin: '1.5%',
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',
