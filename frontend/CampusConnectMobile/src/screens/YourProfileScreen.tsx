@@ -370,6 +370,16 @@ export default function YourProfileScreen() {
         } as any);
       }
 
+      // Send deleted existing photo ids so backend can remove them
+      if (deletedPhotoIds && deletedPhotoIds.length > 0) {
+        if (DEBUG_PHOTOS) {
+          console.log('🗑️ Submitting delete_photo_ids ->', deletedPhotoIds);
+        }
+        for (const id of deletedPhotoIds) {
+          form.append('delete_photo_ids', String(id));
+        }
+      }
+
       // Send photo order updates for existing photos
       const photoOrderUpdates = uploadedPhotos.map(photo => ({
         id: photo.id,
