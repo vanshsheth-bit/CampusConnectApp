@@ -45,6 +45,15 @@ export const getImageUrl = (imagePath: string | null | undefined): string | null
     return url;
   }
 
+  // If we reach here, it's likely a Cloudinary path that wasn't caught above
+  // This handles edge cases where Cloudinary paths don't match the exact pattern
+  if (imagePath.includes('image/upload/')) {
+    const cloudName = 'dla3j8msj';
+    const url = `https://res.cloudinary.com/${cloudName}/${imagePath}`;
+    console.log('[getImageUrl] Fallback Cloudinary detection, constructed URL:', url);
+    return url;
+  }
+
   // Otherwise, treat as relative path (legacy)
   const url = `${API_BASE_URL}/media/${imagePath}`;
   console.log('[getImageUrl] Legacy path, constructed URL:', url);
