@@ -14,6 +14,16 @@ export const getImageUrl = (imagePath: string | null | undefined): string | null
     return imagePath;
   }
 
+  // Check if this is a Cloudinary URL pattern that was incorrectly stored
+  // Pattern: image/upload/v{version}/{folder}/{public_id}.{ext}
+  if (imagePath.includes('image/upload/v') && (imagePath.includes('profile_photos') || imagePath.includes('college_id_photos') || imagePath.includes('extra_photos'))) {
+    // This is a Cloudinary path, construct the proper URL
+    const cloudName = 'dla3j8msj'; // Your actual cloud name
+    const url = `https://res.cloudinary.com/${cloudName}/${imagePath}`;
+    console.log('[getImageUrl] Cloudinary path detected, constructed URL:', url);
+    return url;
+  }
+
   // Cloudinary public_id (no extension, not a URL, but may be valid for backend)
   if (!imagePath.includes('.') && !imagePath.startsWith('/media/')) {
     // Try to detect Cloudinary format (e.g. chat_media/abc123)
@@ -28,8 +38,8 @@ export const getImageUrl = (imagePath: string | null | undefined): string | null
     return null;
   }
 
-  // If it starts with /media/, prepend the API base URL
-  if (imagePath.startsWith('/media/')) {
+  // If it starts with /media/ but is NOT a Cloudinary path, prepend the API base URL
+  if (imagePath.startsWith('/media/') && !imagePath.includes('image/upload/v')) {
     const url = `${API_BASE_URL}${imagePath}`;
     console.log('[getImageUrl] Prepending API_BASE_URL for /media/:', url);
     return url;
