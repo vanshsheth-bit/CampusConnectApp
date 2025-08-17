@@ -177,7 +177,7 @@ const SwipeScreen: React.FC = () => {
   return (
     <SafeAreaView style={themedStyles.safe} edges={['top']}> 
       {/* Header */}
-      <View style={[themedStyles.header, { paddingTop: insets.top + 12 }]}> 
+      <View style={[themedStyles.header, { paddingTop: insets.top + 4 }]}> 
         <View style={themedStyles.headerRow}>
           <Text style={themedStyles.headerTitle}>Campus Connect</Text>
           <TouchableOpacity style={themedStyles.headerIcon} onPress={() => navigation.navigate('Notifications')}>

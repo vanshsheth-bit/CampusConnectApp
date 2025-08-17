@@ -117,19 +117,30 @@ class CustomCollegeSubmissionAdmin(admin.ModelAdmin):
 
         created_count = 0
         approved_count = 0
+        updated_users_count = 0
+        
         for canonical_name, ids in groups.items():
             # Create College if it doesn't exist
             college, created = College.objects.get_or_create(name__iexact=canonical_name, defaults={'name': canonical_name})
             if created:
                 created_count += 1
+            
+            # Get the submissions for this college name
+            submissions = CustomCollegeSubmission.objects.filter(id__in=ids)
+            
+            # Update users' college field to point to the new college
+            user_ids = list(submissions.values_list('submitted_by_id', flat=True))
+            users_updated = CustomUser.objects.filter(id__in=user_ids).update(college=college)
+            updated_users_count += users_updated
+            
             # Approve selected submissions for this name
-            updated = CustomCollegeSubmission.objects.filter(id__in=ids).update(is_approved=True)
+            updated = submissions.update(is_approved=True)
             approved_count += updated
 
         # Clear cache so clients see the new colleges
         cache.delete('college_list')
 
-        self.message_user(request, f"Promoted: {created_count} college(s). Approved submissions: {approved_count}.")
+        self.message_user(request, f"Promoted: {created_count} college(s). Approved submissions: {approved_count}. Updated {updated_users_count} user(s) college field.")
     promote_selected_to_college.short_description = "Promote selected to College and approve"
 
 # Register all models
