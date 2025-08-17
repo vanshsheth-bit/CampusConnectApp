@@ -1,7 +1,7 @@
 // =========================
 // Modern YourProfileScreen.tsx (single file, new UI, backend logic preserved)
 // =========================
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Alert,
@@ -9,6 +9,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -17,14 +18,12 @@ import {
   Share,
   ActivityIndicator,
 } from 'react-native';
-import { TouchableOpacity as GHTouchableOpacity } from 'react-native-gesture-handler';
 import * as ImagePicker from 'expo-image-picker';
 import DropDownPicker from 'react-native-dropdown-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
 import { API_BASE_URL } from '../utils/api';
 import { getImageUrl, getProfileImageSource } from '../utils/imageUtils';
-import DraggableFlatList, { RenderItemParams, NestableScrollContainer, NestableDraggableFlatList } from 'react-native-draggable-flatlist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -32,9 +31,6 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import ProfileSkeleton from '../components/ProfileSkeleton';
-
-// Toggle verbose debugging for photo drag-and-drop
-const DEBUG_PHOTOS = true;
 
 interface ProfileResponse {
   id: number;
@@ -68,10 +64,9 @@ export default function YourProfileScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
-  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string, order: number}>>([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string}>>([]);
   const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
-  const [photoData, setPhotoData] = useState<Array<{id: number, image: string, order: number}>>([]);
-  const [allPhotos, setAllPhotos] = useState<Array<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>>([]);
+  const [photoData, setPhotoData] = useState<Array<{id: number, image: string}>>([]);
   const [deletedPhotoIds, setDeletedPhotoIds] = useState<number[]>([]);
   const [fullName, setFullName] = useState('');
   const [bio, setBio] = useState('');
@@ -86,38 +81,8 @@ export default function YourProfileScreen() {
   const [genderOpen, setGenderOpen] = useState(false);
   const [genderOptions, setGenderOptions] = useState<{ label: string; value: string }[]>([]);
   const [missingFields, setMissingFields] = useState<{ [key: string]: boolean }>({});
-
-// Additional minimal styles for draggable container
-const additionalStyles = StyleSheet.create({
-  draggableContainer: {
-    flex: 1,
-    zIndex: 1,
-  },
-});
   const [referralCopied, setReferralCopied] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  // Update combined photo list whenever uploadedPhotos or pendingPhotos change
-  useEffect(() => {
-    const combined = [
-      ...uploadedPhotos.map((photo, index) => ({
-        id: `uploaded-${photo.id}`,
-        image: photo.image,
-        isPending: false,
-        order: photo.order || index,
-        originalId: photo.id
-      })),
-      ...pendingPhotos.map((photo, index) => ({
-        id: `pending-${index}`,
-        image: photo,
-        isPending: true,
-        order: uploadedPhotos.length + index,
-        originalId: null
-      }))
-    ].sort((a, b) => a.order - b.order);
-    
-    setAllPhotos(combined);
-  }, [uploadedPhotos, pendingPhotos, loading]);
+  const [loading, setLoading] = useState(true); // <-- add loading state
 
   // Load cached profile for instant render
   useEffect(() => {
@@ -138,7 +103,7 @@ const additionalStyles = StyleSheet.create({
           setReferralCode(data.referral_code ?? null);
           setIsVerified(data.is_verified);
           setProfilePhoto(data.profile_photo || '');
-          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image, order: photo.order || 0 })).filter((photo: any) => photo.image);
+          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image })).filter((photo: any) => photo.image);
           setUploadedPhotos(photos.slice(0, 6));
         }
       } catch (e) {
@@ -189,8 +154,7 @@ const additionalStyles = StyleSheet.create({
       setProfilePhoto(profilePhotoUrl);
       const photos = (data.extra_photos || []).map((photo: any) => ({
         id: photo.id,
-        image: photo.image,
-        order: photo.order || 0
+        image: photo.image
       })).filter((photo: any) => photo.image);
       setUploadedPhotos(photos.slice(0, 6));
       setPendingPhotos([]);
@@ -255,101 +219,18 @@ const additionalStyles = StyleSheet.create({
     }
   };
 
-  const removePhoto = (uri: string) => {
-    if (uri.startsWith('file://')) {
-      setPendingPhotos(prev => prev.filter(p => p !== uri));
-    } else {
-      const photoToDelete = uploadedPhotos.find(p => p.image === uri);
-      if (photoToDelete) {
-        setDeletedPhotoIds(prev => [...prev, photoToDelete.id]);
-        setUploadedPhotos(prev => prev.filter(p => p.image !== uri));
-      }
+  const removePhoto = (photoUrl: string) => {
+    // Remove from pendingPhotos if local
+    if (photoUrl.startsWith('file://')) {
+      setPendingPhotos(pendingPhotos.filter(u => u !== photoUrl));
+      return;
     }
-  };
-
-  // Handle photo reordering
-  const handlePhotoReorder = (data: Array<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
-    if (DEBUG_PHOTOS) {
-      console.log('🟡 onDragEnd data order (all):', data.map((d, i) => ({ idx: i, id: d.id, pending: d.isPending, orig: d.originalId })));
+    // Remove from uploadedPhotos if server
+    const photoToRemove = uploadedPhotos.find(photo => photo.image === photoUrl);
+    if (photoToRemove) {
+      setDeletedPhotoIds(prev => [...prev, photoToRemove.id]);
+      setUploadedPhotos(uploadedPhotos.filter(photo => photo.image !== photoUrl));
     }
-    setAllPhotos(data);
-    
-    // Update the order for uploaded photos
-    const reorderedUploaded = data
-      .filter(item => !item.isPending && item.originalId)
-      .map((item, index) => ({
-        id: item.originalId!,
-        image: item.image,
-        order: index
-      }));
-    
-    if (DEBUG_PHOTOS) {
-      console.log('🟢 Uploaded reorder ->', reorderedUploaded);
-    }
-    setUploadedPhotos(reorderedUploaded);
-    
-    // Update pending photos order
-    const reorderedPending = data
-      .filter(item => item.isPending)
-      .map(item => item.image);
-    
-    if (DEBUG_PHOTOS) {
-      console.log('🔵 Pending reorder ->', reorderedPending);
-    }
-    setPendingPhotos(reorderedPending);
-  };
-
-  // Render draggable photo item
-  const renderPhotoItem = ({ item, drag, isActive }: RenderItemParams<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
-    return (
-      <GHTouchableOpacity 
-        style={[
-          stylesRef.galleryThumbWrap, 
-          isActive && { 
-            opacity: 0.9, 
-            transform: [{ scale: 1.1 }], 
-            zIndex: 1000,
-            elevation: 8,
-            shadowColor: '#000',
-            shadowOffset: { width: 0, height: 4 },
-            shadowOpacity: 0.3,
-            shadowRadius: 8,
-          }
-        ]}
-        onPressIn={drag}
-        onLongPress={drag}
-        delayLongPress={150}
-        activeOpacity={0.8}
-      >
-        {item.image.startsWith('file://') ? (
-          <Image source={{ uri: item.image }} style={stylesRef.galleryThumb} />
-        ) : (
-          <Image source={getProfileImageSource(item.image) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
-        )}
-        
-        {/* Drag handle - more prominent */}
-        <View 
-          style={{
-            position: 'absolute',
-            top: 4,
-            left: 4,
-            backgroundColor: 'rgba(0,0,0,0.6)',
-            borderRadius: 8,
-            padding: 3,
-          }}
-        >
-          <Ionicons name="reorder-three" size={14} color="#fff" />
-        </View>
-        
-        {/* Remove button */}
-        <TouchableOpacity 
-          style={stylesRef.galleryRemoveBtn} 
-          onPress={() => removePhoto(item.image)}
-        >
-          <Ionicons name="close-circle" size={20} color="#ef4444" />
-        </TouchableOpacity>
-      </GHTouchableOpacity>
-    );
   };
 
   // Save profile
@@ -379,35 +260,18 @@ const additionalStyles = StyleSheet.create({
           type: 'image/jpeg',
         } as any);
       }
-      for (let i = 0; i < pendingPhotos.length; i++) {
-        form.append('extra_photos', {
-          uri: pendingPhotos[i],
-          type: 'image/jpeg',
-          name: `photo_${Date.now()}_${i}.jpg`,
-        } as any);
-      }
-
-      // Send deleted existing photo ids so backend can remove them
-      if (deletedPhotoIds && deletedPhotoIds.length > 0) {
-        if (DEBUG_PHOTOS) {
-          console.log('🗑️ Submitting delete_photo_ids ->', deletedPhotoIds);
+      pendingPhotos.forEach((uri) => {
+        if (uri.startsWith('file://')) {
+          form.append('extra_photos', {
+            uri,
+            name: `photo.jpg`,
+            type: 'image/jpeg',
+          } as any);
         }
-        for (const id of deletedPhotoIds) {
-          form.append('delete_photo_ids', String(id));
-        }
-      }
-
-      // Send photo order updates for existing photos
-      const photoOrderUpdates = uploadedPhotos.map(photo => ({
-        id: photo.id,
-        order: photo.order
-      }));
-      if (photoOrderUpdates.length > 0) {
-        if (DEBUG_PHOTOS) {
-          console.log('📤 Submitting photo_order_updates ->', photoOrderUpdates);
-        }
-        form.append('photo_order_updates', JSON.stringify(photoOrderUpdates));
-      }
+      });
+      deletedPhotoIds.forEach(photoId => {
+        form.append('delete_photo_ids', photoId.toString());
+      });
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -456,7 +320,7 @@ const additionalStyles = StyleSheet.create({
   }
   return (
     <SafeAreaView style={[{ flex: 1 }, themedStyles.bg]}>
-      <NestableScrollContainer style={themedStyles.bg} contentContainerStyle={{ paddingBottom: 40 }}>
+      <ScrollView style={themedStyles.bg} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         {/* Gradient Header with Profile Photo and Settings */}
         <View style={themedStyles.headerGradientWrap}>
           <LinearGradient colors={["#ff6ea1", "#ffb86c"]} style={stylesRef.headerGradient}>
@@ -492,7 +356,7 @@ const additionalStyles = StyleSheet.create({
 
         {/* Personal Info Card */}
         <View style={themedStyles.card}>
-          <Text style={stylesRef.cardTitle}>Personal Information</Text>
+          <Text style={themedStyles.cardTitle}>Personal Information</Text>
           <View style={stylesRef.infoRow}>
             <Text style={stylesRef.infoLabel}>Username</Text>
             <TextInput
@@ -622,32 +486,20 @@ const additionalStyles = StyleSheet.create({
               </TouchableOpacity>
             )}
           </View>
-          <NestableDraggableFlatList
-            data={allPhotos}
-            onDragBegin={(index) => {
-              if (DEBUG_PHOTOS) {
-                const itm = allPhotos[index];
-                console.log('⛳ Drag begin:', { index, id: itm?.id, pending: itm?.isPending, orig: itm?.originalId });
-              }
-            }}
-            onDragEnd={({ data, from, to }) => {
-              if (DEBUG_PHOTOS) {
-                console.log('🏁 Drag end:', { from, to });
-              }
-              handlePhotoReorder(data);
-            }}
-            keyExtractor={(item) => item.id}
-            renderItem={renderPhotoItem}
-            numColumns={3}
-            scrollEnabled={false}
-            activationDistance={10}
-            dragItemOverflow
-            autoscrollSpeed={Platform.OS === 'ios' ? 200 : 150}
-            autoscrollThreshold={Platform.OS === 'ios' ? 50 : 30}
-            containerStyle={additionalStyles.draggableContainer}
-            style={{ minHeight: 150 }}
-            columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 8 }}
-          />
+          <View style={stylesRef.galleryGrid}>
+  {[...uploadedPhotos.map(p => p.image), ...pendingPhotos].map((uri, idx) => (
+    <View key={uri + idx} style={stylesRef.galleryThumbWrap}>
+      {uri.startsWith('file://') ? (
+        <Image source={{ uri }} style={stylesRef.galleryThumb} />
+      ) : (
+        <Image source={getProfileImageSource(uri) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
+      )}
+      <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
+        <Ionicons name="close-circle" size={20} color="#ef4444" />
+      </TouchableOpacity>
+    </View>
+  ))}
+</View>
         </View>
 
         {/* Save Button */}
@@ -689,7 +541,7 @@ const additionalStyles = StyleSheet.create({
             </LinearGradient>
           </TouchableOpacity>
         )}
-      </NestableScrollContainer>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -910,8 +762,9 @@ const stylesRef = StyleSheet.create({
     marginTop: 0,
   },
   galleryThumbWrap: {
-    width: '32%',
+    width: '30%',
     aspectRatio: 1,
+    margin: '1.5%',
     borderRadius: 12,
     overflow: 'hidden',
     position: 'relative',

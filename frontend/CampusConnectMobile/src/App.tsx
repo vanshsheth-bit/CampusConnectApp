@@ -1,4 +1,3 @@
-import 'react-native-gesture-handler';
 import React from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import AppNavigator from './navigation/AppNavigator';
@@ -12,7 +11,6 @@ import { useEffect, useRef } from 'react';
 import type { RootStackParamList } from './navigation/AppNavigator';
 
 import { DeviceEventEmitter, StatusBar } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
@@ -72,8 +70,7 @@ export default function App() {
   }, [navigationRef]);
 
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider>
+    <ThemeProvider>
   <NotificationsProvider>
     <SafeAreaProvider>
       {/* Theme-aware StatusBar to avoid translucent overlay and match headers */}
@@ -129,7 +126,6 @@ export default function App() {
     </SafeAreaProvider>
   </NotificationsProvider>
 </ThemeProvider>
-    </GestureHandlerRootView>
   );
 }
 
