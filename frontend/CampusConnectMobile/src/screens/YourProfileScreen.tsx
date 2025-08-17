@@ -23,7 +23,7 @@ import DropDownPicker from 'react-native-dropdown-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
 import { API_BASE_URL } from '../utils/api';
-import { getImageUrl } from '../utils/imageUtils';
+import { getImageUrl, getProfileImageSource } from '../utils/imageUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -102,8 +102,8 @@ export default function YourProfileScreen() {
           setCollege(data.college_name || '');
           setReferralCode(data.referral_code ?? null);
           setIsVerified(data.is_verified);
-          setProfilePhoto(data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '');
-          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image })).filter((photo: any) => photo.image && photo.image.startsWith('http'));
+          setProfilePhoto(data.profile_photo || '');
+          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image })).filter((photo: any) => photo.image);
           setUploadedPhotos(photos.slice(0, 6));
         }
       } catch (e) {
@@ -150,12 +150,12 @@ export default function YourProfileScreen() {
       setCollege(data.college_name || '');
       setReferralCode(data.referral_code ?? null);
       setIsVerified(data.is_verified);
-      const profilePhotoUrl = data.profile_photo && data.profile_photo.startsWith('http') ? data.profile_photo : '';
+      const profilePhotoUrl = data.profile_photo || '';
       setProfilePhoto(profilePhotoUrl);
       const photos = (data.extra_photos || []).map((photo: any) => ({
         id: photo.id,
         image: photo.image
-      })).filter((photo: any) => photo.image && photo.image.startsWith('http'));
+      })).filter((photo: any) => photo.image);
       setUploadedPhotos(photos.slice(0, 6));
       setPendingPhotos([]);
       setDeletedPhotoIds([]);
@@ -334,7 +334,7 @@ export default function YourProfileScreen() {
             <View style={stylesRef.headerPhotoWrap}>
               <View style={stylesRef.profilePhotoShadow}>
                 <Image
-                  source={profilePhoto && profilePhoto.startsWith('http') ? { uri: profilePhoto } : require('../assets/placeholder-profile.png')}
+                  source={getProfileImageSource(profilePhoto) || require('../assets/placeholder-profile.png')}
                   style={stylesRef.profilePhoto}
                   defaultSource={require('../assets/placeholder-profile.png')}
                   onLoad={() => console.log('✅ Profile photo loaded successfully:', profilePhoto)}
@@ -491,10 +491,8 @@ export default function YourProfileScreen() {
     <View key={uri + idx} style={stylesRef.galleryThumbWrap}>
       {uri.startsWith('file://') ? (
         <Image source={{ uri }} style={stylesRef.galleryThumb} />
-      ) : uri.startsWith('http') ? (
-        <Image source={{ uri }} style={stylesRef.galleryThumb} />
       ) : (
-        <Image source={require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
+        <Image source={getProfileImageSource(uri) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
       )}
       <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
         <Ionicons name="close-circle" size={20} color="#ef4444" />
