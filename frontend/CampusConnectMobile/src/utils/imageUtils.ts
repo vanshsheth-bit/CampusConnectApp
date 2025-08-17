@@ -14,6 +14,12 @@ export const getImageUrl = (imagePath: string | null | undefined): string | null
     return imagePath;
   }
 
+  // If it's a local file URI (file://), return as-is for local display
+  if (imagePath.startsWith('file://')) {
+    console.log('[getImageUrl] Returning local file URI:', imagePath);
+    return imagePath;
+  }
+
   // Check if this is a Cloudinary URL pattern that was incorrectly stored
   // Pattern: image/upload/v{version}/{folder}/{public_id}.{ext}
   if (imagePath.includes('image/upload/v') && (imagePath.includes('profile_photos') || imagePath.includes('college_id_photos') || imagePath.includes('extra_photos'))) {

@@ -275,7 +275,8 @@ export default function YourProfileScreen() {
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      // After upload, refresh profile state from server
+      // Clear cache and refresh profile state from server
+      await AsyncStorage.removeItem('profile_cache');
       await fetchProfile();
       Alert.alert(
         'Profile Updated! 🎉', 
