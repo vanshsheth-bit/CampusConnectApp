@@ -10,11 +10,13 @@ import { useEffect, useRef } from 'react';
 
 import type { RootStackParamList } from './navigation/AppNavigator';
 
-import { DeviceEventEmitter } from 'react-native';
+import { DeviceEventEmitter, StatusBar } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './utils/api';
+import { useTheme } from './context/ThemeContext';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
@@ -70,9 +72,12 @@ export default function App() {
   return (
     <ThemeProvider>
   <NotificationsProvider>
-    <NavigationContainer ref={navigationRef}>
-      <AppNavigator />
-      <InAppNotificationBanner
+    <SafeAreaProvider>
+      {/* Theme-aware StatusBar to avoid translucent overlay and match headers */}
+      <ThemedStatusBar />
+      <NavigationContainer ref={navigationRef}>
+        <AppNavigator />
+        <InAppNotificationBanner
         visible={!!banner?.visible}
         title={banner?.title || ''}
         message={banner?.message || ''}
@@ -116,9 +121,22 @@ export default function App() {
           setBanner(null);
         }}
         onHide={() => setBanner(null)}
-      />
-    </NavigationContainer>
+        />
+      </NavigationContainer>
+    </SafeAreaProvider>
   </NotificationsProvider>
 </ThemeProvider>
+  );
+}
+
+function ThemedStatusBar() {
+  const { theme } = useTheme();
+  const isDark = theme === 'dark';
+  return (
+    <StatusBar
+      translucent={false}
+      backgroundColor={isDark ? '#18181b' : '#ffffff'}
+      barStyle={isDark ? 'light-content' : 'dark-content'}
+    />
   );
 }

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, Dimensions, TouchableOpacity, Alert, Switch, Animated, PanResponder, DeviceEventEmitter, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Dimensions, TouchableOpacity, Alert, Switch, Animated, PanResponder, DeviceEventEmitter, ScrollView } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import SwipeCard from '../components/SwipeCard';
 import ActionButtons from '../components/ActionButtons';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -18,6 +19,7 @@ const { width } = Dimensions.get('window');
 
 const SwipeScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const insets = useSafeAreaInsets();
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
   const { unreadCount } = useNotifications();
@@ -173,9 +175,9 @@ const SwipeScreen: React.FC = () => {
   });
 
   return (
-    <SafeAreaView style={themedStyles.safe}> 
+    <SafeAreaView style={themedStyles.safe} edges={['top']}> 
       {/* Header */}
-      <View style={themedStyles.header}> 
+      <View style={[themedStyles.header, { paddingTop: insets.top + 12 }]}> 
         <View style={themedStyles.headerRow}>
           <Text style={themedStyles.headerTitle}>Campus Connect</Text>
           <TouchableOpacity style={themedStyles.headerIcon} onPress={() => navigation.navigate('Notifications')}>
@@ -250,7 +252,6 @@ const SwipeScreen: React.FC = () => {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   header: {
-    paddingTop: 10,
     paddingBottom: 12,
     paddingHorizontal: 18,
     borderBottomWidth: 1,
@@ -371,7 +372,6 @@ const styles = StyleSheet.create({
 const stylesDark = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#18181b' },
   header: {
-    paddingTop: 36,
     paddingBottom: 12,
     paddingHorizontal: 18,
     borderBottomWidth: 1,
