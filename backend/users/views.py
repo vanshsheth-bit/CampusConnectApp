@@ -1088,6 +1088,25 @@ class UserProfileView(APIView):
                     'details': upload_errors
                 }, status=status.HTTP_400_BAD_REQUEST)
         
+        # Handle photo order updates
+        photo_order_updates = request.data.get('photo_order_updates')
+        if photo_order_updates:
+            try:
+                import json
+                order_updates = json.loads(photo_order_updates)
+                logger.debug(f"Processing photo order updates for {len(order_updates)} photos")
+                
+                for update in order_updates:
+                    photo_id = update.get('id')
+                    new_order = update.get('order')
+                    if photo_id and new_order is not None:
+                        Photo.objects.filter(user=user, id=photo_id).update(order=new_order)
+                        logger.debug(f"Updated photo {photo_id} order to {new_order}")
+                        
+            except (json.JSONDecodeError, KeyError, ValueError) as e:
+                logger.warning(f"Error processing photo order updates: {e}")
+                return Response({'error': 'Invalid photo order updates format'}, status=status.HTTP_400_BAD_REQUEST)
+
         # Handle photo deletion
         delete_photo_ids = request.data.getlist('delete_photo_ids')
         if delete_photo_ids:

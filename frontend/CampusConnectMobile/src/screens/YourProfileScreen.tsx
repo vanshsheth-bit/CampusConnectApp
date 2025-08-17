@@ -24,6 +24,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import api from '../utils/api';
 import { API_BASE_URL } from '../utils/api';
 import { getImageUrl, getProfileImageSource } from '../utils/imageUtils';
+import DraggableFlatList, { RenderItemParams } from 'react-native-draggable-flatlist';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -64,9 +65,10 @@ export default function YourProfileScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
-  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string}>>([]);
+  const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string, order: number}>>([]);
   const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
-  const [photoData, setPhotoData] = useState<Array<{id: number, image: string}>>([]);
+  const [photoData, setPhotoData] = useState<Array<{id: number, image: string, order: number}>>([]);
+  const [allPhotos, setAllPhotos] = useState<Array<{id: string, image: string, isPending: boolean, order: number}>>([]);
   const [deletedPhotoIds, setDeletedPhotoIds] = useState<number[]>([]);
   const [fullName, setFullName] = useState('');
   const [bio, setBio] = useState('');
@@ -82,7 +84,29 @@ export default function YourProfileScreen() {
   const [genderOptions, setGenderOptions] = useState<{ label: string; value: string }[]>([]);
   const [missingFields, setMissingFields] = useState<{ [key: string]: boolean }>({});
   const [referralCopied, setReferralCopied] = useState(false);
-  const [loading, setLoading] = useState(true); // <-- add loading state
+  const [loading, setLoading] = useState(true);
+
+  // Update combined photo list whenever uploadedPhotos or pendingPhotos change
+  useEffect(() => {
+    const combined = [
+      ...uploadedPhotos.map((photo, index) => ({
+        id: `uploaded-${photo.id}`,
+        image: photo.image,
+        isPending: false,
+        order: photo.order || index,
+        originalId: photo.id
+      })),
+      ...pendingPhotos.map((photo, index) => ({
+        id: `pending-${index}`,
+        image: photo,
+        isPending: true,
+        order: uploadedPhotos.length + index,
+        originalId: null
+      }))
+    ].sort((a, b) => a.order - b.order);
+    
+    setAllPhotos(combined);
+  }, [uploadedPhotos, pendingPhotos, loading]);
 
   // Load cached profile for instant render
   useEffect(() => {
@@ -103,7 +127,7 @@ export default function YourProfileScreen() {
           setReferralCode(data.referral_code ?? null);
           setIsVerified(data.is_verified);
           setProfilePhoto(data.profile_photo || '');
-          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image })).filter((photo: any) => photo.image);
+          const photos = (data.extra_photos || []).map((photo: any) => ({ id: photo.id, image: photo.image, order: photo.order || 0 })).filter((photo: any) => photo.image);
           setUploadedPhotos(photos.slice(0, 6));
         }
       } catch (e) {
@@ -154,7 +178,8 @@ export default function YourProfileScreen() {
       setProfilePhoto(profilePhotoUrl);
       const photos = (data.extra_photos || []).map((photo: any) => ({
         id: photo.id,
-        image: photo.image
+        image: photo.image,
+        order: photo.order || 0
       })).filter((photo: any) => photo.image);
       setUploadedPhotos(photos.slice(0, 6));
       setPendingPhotos([]);
@@ -219,18 +244,76 @@ export default function YourProfileScreen() {
     }
   };
 
-  const removePhoto = (photoUrl: string) => {
-    // Remove from pendingPhotos if local
-    if (photoUrl.startsWith('file://')) {
-      setPendingPhotos(pendingPhotos.filter(u => u !== photoUrl));
-      return;
+  const removePhoto = (uri: string) => {
+    if (uri.startsWith('file://')) {
+      setPendingPhotos(prev => prev.filter(p => p !== uri));
+    } else {
+      const photoToDelete = uploadedPhotos.find(p => p.image === uri);
+      if (photoToDelete) {
+        setDeletedPhotoIds(prev => [...prev, photoToDelete.id]);
+        setUploadedPhotos(prev => prev.filter(p => p.image !== uri));
+      }
     }
-    // Remove from uploadedPhotos if server
-    const photoToRemove = uploadedPhotos.find(photo => photo.image === photoUrl);
-    if (photoToRemove) {
-      setDeletedPhotoIds(prev => [...prev, photoToRemove.id]);
-      setUploadedPhotos(uploadedPhotos.filter(photo => photo.image !== photoUrl));
-    }
+  };
+
+  // Handle photo reordering
+  const handlePhotoReorder = (data: Array<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
+    setAllPhotos(data);
+    
+    // Update the order for uploaded photos
+    const reorderedUploaded = data
+      .filter(item => !item.isPending && item.originalId)
+      .map((item, index) => ({
+        id: item.originalId!,
+        image: item.image,
+        order: index
+      }));
+    
+    setUploadedPhotos(reorderedUploaded);
+    
+    // Update pending photos order
+    const reorderedPending = data
+      .filter(item => item.isPending)
+      .map(item => item.image);
+    
+    setPendingPhotos(reorderedPending);
+  };
+
+  // Render draggable photo item
+  const renderPhotoItem = ({ item, drag, isActive }: RenderItemParams<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
+    return (
+      <View style={[stylesRef.galleryThumbWrap, isActive && { opacity: 0.7, transform: [{ scale: 1.05 }] }]}>
+        {item.image.startsWith('file://') ? (
+          <Image source={{ uri: item.image }} style={stylesRef.galleryThumb} />
+        ) : (
+          <Image source={getProfileImageSource(item.image) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
+        )}
+        
+        {/* Drag handle */}
+        <TouchableOpacity 
+          style={{
+            position: 'absolute',
+            top: 4,
+            left: 4,
+            backgroundColor: 'rgba(255,255,255,0.8)',
+            borderRadius: 12,
+            padding: 4,
+          }}
+          onLongPress={drag}
+          delayLongPress={150}
+        >
+          <Ionicons name="reorder-three" size={16} color="#666" />
+        </TouchableOpacity>
+        
+        {/* Remove button */}
+        <TouchableOpacity 
+          style={stylesRef.galleryRemoveBtn} 
+          onPress={() => removePhoto(item.image)}
+        >
+          <Ionicons name="close-circle" size={20} color="#ef4444" />
+        </TouchableOpacity>
+      </View>
+    );
   };
 
   // Save profile
@@ -260,18 +343,22 @@ export default function YourProfileScreen() {
           type: 'image/jpeg',
         } as any);
       }
-      pendingPhotos.forEach((uri) => {
-        if (uri.startsWith('file://')) {
-          form.append('extra_photos', {
-            uri,
-            name: `photo.jpg`,
-            type: 'image/jpeg',
-          } as any);
-        }
-      });
-      deletedPhotoIds.forEach(photoId => {
-        form.append('delete_photo_ids', photoId.toString());
-      });
+      for (let i = 0; i < pendingPhotos.length; i++) {
+        form.append('extra_photos', {
+          uri: pendingPhotos[i],
+          type: 'image/jpeg',
+          name: `photo_${Date.now()}_${i}.jpg`,
+        } as any);
+      }
+
+      // Send photo order updates for existing photos
+      const photoOrderUpdates = uploadedPhotos.map(photo => ({
+        id: photo.id,
+        order: photo.order
+      }));
+      if (photoOrderUpdates.length > 0) {
+        form.append('photo_order_updates', JSON.stringify(photoOrderUpdates));
+      }
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
@@ -486,20 +573,14 @@ export default function YourProfileScreen() {
               </TouchableOpacity>
             )}
           </View>
-          <View style={stylesRef.galleryGrid}>
-  {[...uploadedPhotos.map(p => p.image), ...pendingPhotos].map((uri, idx) => (
-    <View key={uri + idx} style={stylesRef.galleryThumbWrap}>
-      {uri.startsWith('file://') ? (
-        <Image source={{ uri }} style={stylesRef.galleryThumb} />
-      ) : (
-        <Image source={getProfileImageSource(uri) || require('../assets/placeholder-profile.png')} style={stylesRef.galleryThumb} />
-      )}
-      <TouchableOpacity style={stylesRef.galleryRemoveBtn} onPress={() => removePhoto(uri)}>
-        <Ionicons name="close-circle" size={20} color="#ef4444" />
-      </TouchableOpacity>
-    </View>
-  ))}
-</View>
+          <DraggableFlatList
+            data={allPhotos}
+            onDragEnd={({ data }) => handlePhotoReorder(data)}
+            keyExtractor={(item) => item.id}
+            renderItem={renderPhotoItem}
+            numColumns={3}
+            contentContainerStyle={stylesRef.galleryGrid}
+          />
         </View>
 
         {/* Save Button */}
