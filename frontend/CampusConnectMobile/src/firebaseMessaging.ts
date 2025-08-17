@@ -48,6 +48,12 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
 // Register FCM token with backend at startup
 export async function registerFCMTokenWithBackend() {
   try {
+    // Ensure permissions (Android 13+ requires runtime notif permission)
+    const enabled = await requestUserPermission();
+    if (!enabled) {
+      console.log('[FCM][WARN] Notification permission not granted; skipping token registration');
+      return;
+    }
     const token = await messaging().getToken();
     if (token) {
       await api.post('/users/fcm-token/', { fcm_token: token });
@@ -70,6 +76,19 @@ messaging().onTokenRefresh(async (token) => {
 
 export const setupNotificationListeners = (onMessage: (remoteMessage: any) => void) => {
   console.log('[FCM][DEBUG] Setting up notification listeners');
+  // Ensure auto init is on
+  messaging().setAutoInitEnabled(true);
+  // Android 13+ permission (Notifee) to ensure notifications can display when needed
+  try {
+    if (Platform.OS === 'android') {
+      // No-op on <13; on 13+ this requests POST_NOTIFICATIONS
+      // It is safe to call; it resolves immediately if already granted
+      // @ts-ignore
+      notifee.requestPermission?.();
+    }
+  } catch (e) {
+    console.log('[FCM][WARN] Notifee requestPermission failed or unavailable:', e);
+  }
   
   // Foreground messages
   const unsubscribe = messaging().onMessage(async (remoteMessage) => {

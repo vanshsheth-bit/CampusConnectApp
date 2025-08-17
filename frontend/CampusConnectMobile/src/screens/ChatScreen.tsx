@@ -1,5 +1,5 @@
 // ChatScreen.tsx
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView, Modal } from "react-native";
 import api, { fetchBlockedUsers, clearChat, unmatch as unmatchApi, blockUser } from "../utils/api";
@@ -37,7 +37,47 @@ const ChatScreen = () => {
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
-  const handleDeleteChat = async (match_id: number) => {
+  // Debounce scheduling for refresh to avoid storms
+  const lastFetchAtRef = useRef<number>(0);
+  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const fetchMatches = useCallback(async () => {
+    console.log('[ChatScreen] fetchMatches called');
+    // Only show full-screen loader if we don't have any data yet
+    setLoading(prev => (matches.length === 0));
+    try {
+      const res = await api.get("/matching/matches/");
+      console.log('API /matching/matches/ response:', res.data.matches);
+      const matchesList = (res.data.matches || []).slice();
+      // Sort by last_message_time desc to guarantee newest at top
+      matchesList.sort((a: any, b: any) => {
+        const ta = a?.last_message_time ? new Date(a.last_message_time).getTime() : 0;
+        const tb = b?.last_message_time ? new Date(b.last_message_time).getTime() : 0;
+        return tb - ta;
+      });
+      setMatches(matchesList);
+      console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
+      // Calculate unreadChatUsersCount and update context
+      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
+      setUnreadChatUsersCount(unreadUsers);
+      console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
+      lastFetchAtRef.current = Date.now();
+    } catch (err) {
+      setMatches([]);
+    } finally {
+      setLoading(false);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matches.length, setUnreadChatUsersCount]);
+
+  const scheduleFetchMatches = useCallback(() => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      fetchMatches();
+    }, 400);
+  }, [fetchMatches]);
+
+  const handleDeleteChat = useCallback(async (match_id: number) => {
     try {
       await clearChat(match_id);
       Alert.alert('Chat cleared');
@@ -45,9 +85,9 @@ const ChatScreen = () => {
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.error || 'Failed to clear chat');
     }
-  };
+  }, [fetchMatches]);
 
-  const handleUnmatch = async (match_id: number, partner_user_id: number) => {
+  const handleUnmatch = useCallback(async (match_id: number, partner_user_id: number) => {
     try {
       await unmatchApi({ match_id, partner_user_id });
       Alert.alert('Unmatched');
@@ -56,7 +96,7 @@ const ChatScreen = () => {
     } catch (e: any) {
       Alert.alert('Error', e?.response?.data?.error || 'Failed to unmatch');
     }
-  };
+  }, [fetchMatches]);
 
   const handleBlock = async (blocked_user_id: number) => {
     try {
@@ -110,34 +150,24 @@ const ChatScreen = () => {
     return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
   }, []);
 
+
   // Refetch matches when ChatScreen gains focus (to update badges/previews)
   useFocusEffect(
     React.useCallback(() => {
-      console.log('[ChatScreen] useFocusEffect: screen focused, refreshing matches');
-      fetchMatches();
-    }, [])
+      const now = Date.now();
+      if (now - lastFetchAtRef.current > 10000) {
+        console.log('[ChatScreen] useFocusEffect: stale (>10s), refreshing matches');
+        scheduleFetchMatches();
+      } else {
+        console.log('[ChatScreen] useFocusEffect: fresh, skipping refresh');
+      }
+    }, [scheduleFetchMatches])
   );
 
-  const fetchMatches = async () => {
-    console.log('[ChatScreen] fetchMatches called');
-    setLoading(true);
-    try {
-      const res = await api.get("/matching/matches/");
-      console.log('API /matching/matches/ response:', res.data.matches);
-      const matchesList = res.data.matches || [];
-      setMatches(matchesList);
-console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
-      setLoading(false);
-      // Calculate unreadChatUsersCount and update context
-      const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
-      setUnreadChatUsersCount(unreadUsers);
-      console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
-    } catch (err) {
-      setMatches([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // Initial fetch on mount
+  useEffect(() => {
+    fetchMatches();
+  }, [fetchMatches]);
 
   const fetchBlocked = async () => {
     try {
@@ -157,7 +187,7 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
     return <Text style={{ color, fontSize: 15, marginRight: 2 }}>{double ? '✓✓' : '✓'}</Text>;
   };
 
-  const renderItem = ({ item }: { item: any }) => {
+  const renderItem = useCallback(({ item }: { item: any }) => {
     if (!item.match_id) {
       Alert.alert('Error', 'This match does not have a valid match_id. Cannot open chat.');
       return null;
@@ -230,7 +260,7 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
         </View>
       </TouchableOpacity>
     );
-  };
+  }, [blockedUsers, myUserId, navigation, themedStyles]);
 
   const renderMenu = () => (
     <Modal
@@ -287,7 +317,7 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
     </Modal>
   );
 
-  if (loading) {
+  if (loading && matches.length === 0) {
     return (
       <View style={themedStyles.centered}>
         <Text style={themedStyles.heading}>Chats</Text>
@@ -312,13 +342,18 @@ console.log('[ChatScreen] setMatches called, matches length:', matchesList.lengt
       <Text style={themedStyles.heading}>Chats</Text>
       <FlatList
         data={matches}
-        keyExtractor={(item) => item.user_id?.toString() || item.name}
+        keyExtractor={(item) => item.match_id?.toString()}
         renderItem={renderItem}
         contentContainerStyle={[
           themedStyles.list,
           { marginTop: 0, paddingBottom: 80 } // Increased padding for tab bar
         ]}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={8}
+        windowSize={7}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={16}
+        removeClippedSubviews
       />
       {renderMenu()}
     </SafeAreaView>

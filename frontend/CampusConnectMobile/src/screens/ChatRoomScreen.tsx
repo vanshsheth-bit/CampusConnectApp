@@ -80,17 +80,7 @@ const ChatRoomScreen: React.FC = () => {
         console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
       }
     };
-    const fetchChatHistory = async () => {
-      console.log('[ChatRoomScreen][DEBUG] Fetching chat history from:', `/chat/history/${userId}/`);
-      try {
-        const res = await api.get(`/chat/history/${userId}/`);
-        console.log('[ChatRoomScreen][DEBUG] Fetched chat history:', res.data);
-      } catch (err: any) {
-        console.log('[ChatRoomScreen][DEBUG] Error fetching chat history:', err);
-      }
-    };
     fetchUserProfile();
-    fetchChatHistory();
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
