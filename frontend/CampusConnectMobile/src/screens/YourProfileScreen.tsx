@@ -33,6 +33,9 @@ import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import ProfileSkeleton from '../components/ProfileSkeleton';
 
+// Toggle verbose debugging for photo drag-and-drop
+const DEBUG_PHOTOS = true;
+
 interface ProfileResponse {
   id: number;
   username: string;
@@ -68,7 +71,7 @@ export default function YourProfileScreen() {
   const [uploadedPhotos, setUploadedPhotos] = useState<Array<{id: number, image: string, order: number}>>([]);
   const [pendingPhotos, setPendingPhotos] = useState<string[]>([]);
   const [photoData, setPhotoData] = useState<Array<{id: number, image: string, order: number}>>([]);
-  const [allPhotos, setAllPhotos] = useState<Array<{id: string, image: string, isPending: boolean, order: number}>>([]);
+  const [allPhotos, setAllPhotos] = useState<Array<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>>([]);
   const [deletedPhotoIds, setDeletedPhotoIds] = useState<number[]>([]);
   const [fullName, setFullName] = useState('');
   const [bio, setBio] = useState('');
@@ -258,6 +261,9 @@ export default function YourProfileScreen() {
 
   // Handle photo reordering
   const handlePhotoReorder = (data: Array<{id: string, image: string, isPending: boolean, order: number, originalId?: number | null}>) => {
+    if (DEBUG_PHOTOS) {
+      console.log('🟡 onDragEnd data order (all):', data.map((d, i) => ({ idx: i, id: d.id, pending: d.isPending, orig: d.originalId })));
+    }
     setAllPhotos(data);
     
     // Update the order for uploaded photos
@@ -269,6 +275,9 @@ export default function YourProfileScreen() {
         order: index
       }));
     
+    if (DEBUG_PHOTOS) {
+      console.log('🟢 Uploaded reorder ->', reorderedUploaded);
+    }
     setUploadedPhotos(reorderedUploaded);
     
     // Update pending photos order
@@ -276,6 +285,9 @@ export default function YourProfileScreen() {
       .filter(item => item.isPending)
       .map(item => item.image);
     
+    if (DEBUG_PHOTOS) {
+      console.log('🔵 Pending reorder ->', reorderedPending);
+    }
     setPendingPhotos(reorderedPending);
   };
 
@@ -287,8 +299,9 @@ export default function YourProfileScreen() {
           stylesRef.galleryThumbWrap, 
           isActive && { opacity: 0.7, transform: [{ scale: 1.05 }], zIndex: 999 }
         ]}
+        onPressIn={drag}
         onLongPress={drag}
-        delayLongPress={200}
+        delayLongPress={120}
         activeOpacity={0.8}
       >
         {item.image.startsWith('file://') ? (
@@ -363,6 +376,9 @@ export default function YourProfileScreen() {
         order: photo.order
       }));
       if (photoOrderUpdates.length > 0) {
+        if (DEBUG_PHOTOS) {
+          console.log('📤 Submitting photo_order_updates ->', photoOrderUpdates);
+        }
         form.append('photo_order_updates', JSON.stringify(photoOrderUpdates));
       }
       await api.put('/users/profile/', form, {
@@ -449,7 +465,7 @@ export default function YourProfileScreen() {
 
         {/* Personal Info Card */}
         <View style={themedStyles.card}>
-          <Text style={themedStyles.cardTitle}>Personal Information</Text>
+          <Text style={stylesRef.cardTitle}>Personal Information</Text>
           <View style={stylesRef.infoRow}>
             <Text style={stylesRef.infoLabel}>Username</Text>
             <TextInput
@@ -581,11 +597,24 @@ export default function YourProfileScreen() {
           </View>
           <DraggableFlatList
             data={allPhotos}
-            onDragEnd={({ data }) => handlePhotoReorder(data)}
+            onDragBegin={(index) => {
+              if (DEBUG_PHOTOS) {
+                const itm = allPhotos[index];
+                console.log('⛳ Drag begin:', { index, id: itm?.id, pending: itm?.isPending, orig: itm?.originalId });
+              }
+            }}
+            onDragEnd={({ data, from, to }) => {
+              if (DEBUG_PHOTOS) {
+                console.log('🏁 Drag end:', { from, to });
+              }
+              handlePhotoReorder(data);
+            }}
             keyExtractor={(item) => item.id}
             renderItem={renderPhotoItem}
             numColumns={3}
             scrollEnabled={false}
+            activationDistance={1}
+            dragItemOverflow
             style={{ minHeight: 150 }}
             columnWrapperStyle={{ justifyContent: 'space-between', marginBottom: 8 }}
           />

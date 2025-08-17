@@ -2,7 +2,7 @@ export default function Trust() {
   const items = [
     { title: 'Privacy-first profiles', desc: 'Only share what you want. Control visibility, and delete your data anytime.' },
     { title: 'Block & report', desc: 'One-tap block and report with moderation to keep the community safe.' },
-    { title: '16+ only', desc: 'Age-gated experience designed for adult students. Respectful community guidelines.' },
+    { title: '17+ only', desc: 'Age-gated experience designed for adult students. Respectful community guidelines.' },
     { title: 'Verified students', desc: 'Optional college email verification to reduce spam and fake profiles.' },
   ];
   return (
