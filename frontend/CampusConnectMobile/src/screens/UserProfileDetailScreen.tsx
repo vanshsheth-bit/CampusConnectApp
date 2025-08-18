@@ -59,6 +59,7 @@ const UserProfileDetailScreen: React.FC = () => {
   const [hasBlockedMe, setHasBlockedMe] = useState(false);
   const [isRevealedLiker, setIsRevealedLiker] = useState(false);
   const [isMatched, setIsMatched] = useState(false);
+  const [statusLoaded, setStatusLoaded] = useState(false);
   const { state: blockState, dispatch } = useBlock();
   const blockStatus = blockState[String(userId)] || { isBlockedByMe: false, hasBlockedMe: false };
   const { theme } = useTheme();
@@ -130,6 +131,7 @@ const UserProfileDetailScreen: React.FC = () => {
     setIsBlocked(false);
     // Fetch revealed likers and matches
     const fetchRevealAndMatchStatus = async () => {
+      setStatusLoaded(false);
       try {
         // Get revealed likers
         const detailRes = await swipeAPI.getWhoLikedYouDetail();
@@ -141,6 +143,8 @@ const UserProfileDetailScreen: React.FC = () => {
       } catch (e) {
         setIsRevealedLiker(false);
         setIsMatched(false);
+      } finally {
+        setStatusLoaded(true);
       }
     };
     fetchRevealAndMatchStatus();
@@ -245,7 +249,8 @@ const UserProfileDetailScreen: React.FC = () => {
   }
 
   // Accept/Decline only if user is a revealed liker and not matched, and not blocked
-  const showAcceptDecline = isRevealedLiker && !isMatched && !blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe;
+  // Also require statusLoaded to avoid initial flicker before async checks resolve
+  const showAcceptDecline = statusLoaded && isRevealedLiker && !isMatched && !blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe;
 
   if (!profile) {
     return (
@@ -259,23 +264,7 @@ const UserProfileDetailScreen: React.FC = () => {
     <SafeAreaView style={themedStyles.container}>
       <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
       
-      {/* Header with back button */}
-      <View style={themedStyles.header}>
-        <TouchableOpacity 
-          style={themedStyles.backButton} 
-          onPress={() => navigation.goBack()}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="chevron-back" size={24} color={theme === 'dark' ? '#fff' : '#000'} />
-        </TouchableOpacity>
-        <TouchableOpacity 
-          style={themedStyles.moreButton}
-          onPress={() => {}}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="ellipsis-horizontal" size={24} color={theme === 'dark' ? '#fff' : '#000'} />
-        </TouchableOpacity>
-      </View>
+      {/* Removed header back and menu buttons as requested */}
 
       <ScrollView 
         style={themedStyles.scrollView}
@@ -394,6 +383,33 @@ const UserProfileDetailScreen: React.FC = () => {
         </View>
       </ScrollView>
 
+      {/* Floating Block/Unblock button above system nav */}
+      {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
+        <View style={themedStyles.floatingBlockButtonContainer}>
+          {blockStatus.isBlockedByMe ? (
+            <TouchableOpacity 
+              style={[themedStyles.secondaryButton, themedStyles.unblockButton]} 
+              onPress={handleUnblock} 
+              disabled={blockLoading}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="remove-circle-outline" size={18} color="#fbbf24" />
+              <Text style={[themedStyles.secondaryButtonText, { color: '#fbbf24' }]}>Unblock</Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity 
+              style={[themedStyles.secondaryButton, themedStyles.blockButton]} 
+              onPress={handleBlock} 
+              disabled={blockLoading}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="ban-outline" size={18} color="#ef4444" />
+              <Text style={[themedStyles.secondaryButtonText, { color: '#ef4444' }]}>Block</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
       {/* Fixed Bottom Actions */}
       <View style={themedStyles.bottomActions}>
         {/* Accept/Decline Buttons */}
@@ -417,31 +433,6 @@ const UserProfileDetailScreen: React.FC = () => {
               <Ionicons name="heart" size={24} color="#fff" />
               <Text style={themedStyles.primaryButtonText}>Like</Text>
             </TouchableOpacity>
-          </View>
-        )}
-        
-        {/* Block/Unblock Actions */}
-        {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
-          <View style={themedStyles.secondaryButtonRow}>
-            {blockStatus.isBlockedByMe ? (
-              <TouchableOpacity 
-                style={[themedStyles.secondaryButton, themedStyles.unblockButton]} 
-                onPress={handleUnblock} 
-                disabled={blockLoading}
-              >
-                <Ionicons name="remove-circle-outline" size={18} color="#fbbf24" />
-                <Text style={[themedStyles.secondaryButtonText, { color: '#fbbf24' }]}>Unblock</Text>
-              </TouchableOpacity>
-            ) : (
-              <TouchableOpacity 
-                style={[themedStyles.secondaryButton, themedStyles.blockButton]} 
-                onPress={handleBlock} 
-                disabled={blockLoading}
-              >
-                <Ionicons name="ban-outline" size={18} color="#ef4444" />
-                <Text style={[themedStyles.secondaryButtonText, { color: '#ef4444' }]}>Block</Text>
-              </TouchableOpacity>
-            )}
           </View>
         )}
       </View>
@@ -740,6 +731,16 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontSize: 14,
     fontWeight: '700',
+  },
+  // Floating Block/Unblock container centered above system nav
+  floatingBlockButtonContainer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 96,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 20,
   },
   loadingContainer: {
     flex: 1,
