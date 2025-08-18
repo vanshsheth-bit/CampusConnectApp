@@ -381,22 +381,10 @@ const UserProfileDetailScreen: React.FC = () => {
             </View>
           )}
         </View>
-      </ScrollView>
 
-      {/* Floating Block/Unblock button above system nav */}
-      {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
-        <View style={themedStyles.floatingBlockButtonContainer}>
-          {blockStatus.isBlockedByMe ? (
-            <TouchableOpacity 
-              style={[themedStyles.secondaryButton, themedStyles.unblockButton]} 
-              onPress={handleUnblock} 
-              disabled={blockLoading}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="remove-circle-outline" size={18} color="#fbbf24" />
-              <Text style={[themedStyles.secondaryButtonText, { color: '#fbbf24' }]}>Unblock</Text>
-            </TouchableOpacity>
-          ) : (
+        {/* Block/Unblock Section at the end of content */}
+        {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
+          <View style={themedStyles.blockSection}>
             <TouchableOpacity 
               style={[themedStyles.secondaryButton, themedStyles.blockButton]} 
               onPress={handleBlock} 
@@ -406,9 +394,12 @@ const UserProfileDetailScreen: React.FC = () => {
               <Ionicons name="ban-outline" size={18} color="#ef4444" />
               <Text style={[themedStyles.secondaryButtonText, { color: '#ef4444' }]}>Block</Text>
             </TouchableOpacity>
-          )}
-        </View>
-      )}
+          </View>
+        )}
+
+        {/* Spacer to ensure content clears system nav */}
+        <View style={themedStyles.bottomSpacer} />
+      </ScrollView>
 
       {/* Fixed Bottom Actions */}
       <View style={themedStyles.bottomActions}>
@@ -732,15 +723,14 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
-  // Floating Block/Unblock container centered above system nav
-  floatingBlockButtonContainer: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 96,
+  // Block section at end of scroll content
+  blockSection: {
+    paddingTop: 8,
     alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 20,
+  },
+  // Spacer to avoid overlap with system nav / bottom actions
+  bottomSpacer: {
+    height: 120,
   },
   loadingContainer: {
     flex: 1,
