@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Image, StyleSheet, ActivityIndicator, ScrollView, FlatList, Alert, TouchableOpacity, Modal, Dimensions, DeviceEventEmitter, SafeAreaView } from 'react-native';
+import { View, Text, Image, StyleSheet, ActivityIndicator, ScrollView, FlatList, Alert, TouchableOpacity, Modal, Dimensions, DeviceEventEmitter, SafeAreaView, StatusBar } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { RouteProp, useRoute, useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -11,6 +11,7 @@ import { swipeAPI } from '../utils/swipe-api';
 import { Ionicons } from '@expo/vector-icons';
 import { useBlock } from '../context/BlockContext';
 import { useTheme } from '../context/ThemeContext';
+// import { BlurView } from 'expo-blur';
 
 interface PublicProfile {
   id: number;
@@ -255,134 +256,195 @@ const UserProfileDetailScreen: React.FC = () => {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1 }}>
-      {/* Main content */}
-    <ScrollView contentContainerStyle={themedStyles.container} showsVerticalScrollIndicator={false}>
-      <LinearGradient colors={theme === 'dark' ? ['#23232b', '#18181b'] : ["#fff", "#f8fafc"]} style={themedStyles.gradient}>
-        <View style={themedStyles.profileHeader}>
-            <TouchableOpacity
-              onPress={() => {
-                const img = getProfileImageSource(profile.profile_photo || profile.college_id_photo);
-                const url = typeof img === 'string' ? img : (img && img.uri ? img.uri : null);
-                console.log('Profile modal image URL:', url);
-                setModalImage(url);
-                setModalVisible(true);
-              }}
-              activeOpacity={0.85}
-            >
-          <Image
-            source={getProfileImageSource(profile.profile_photo || profile.college_id_photo) || require('../assets/placeholder-profile.png')}
-            style={themedStyles.avatar}
-            defaultSource={require('../assets/placeholder-profile.png')}
-          />
-            </TouchableOpacity>
-          <Text style={themedStyles.name}>{profile.username}</Text>
-          {profile.college_name && <Text style={themedStyles.college}>{profile.college_name}</Text>}
-          {/* Meta and intent chips */}
-          <View style={themedStyles.chipsRow}>
-            {!!profile.intent && (
-              <View style={[themedStyles.pill, { borderColor: '#a21caf' }]}>
-                <Text style={[themedStyles.pillText, { color: '#a21caf' }]}>{profile.intent}</Text>
-              </View>
-            )}
-            {!!profile.gender && (
-              <View style={[themedStyles.pill, { borderColor: '#6b7280' }]}>
-                <Text style={[themedStyles.pillText, { color: theme === 'dark' ? '#a1a1aa' : '#6b7280' }]}>{profile.gender}</Text>
-              </View>
-            )}
-            {(profile.year || profile.branch) && (
-              <View style={[themedStyles.pill, { borderColor: '#a78bfa' }]}>
-                <Text style={[themedStyles.pillText, { color: '#7c3aed' }]}>
-                  {profile.year ?? ''}{profile.year && profile.branch ? ' • ' : ''}{profile.branch ?? ''}
-                </Text>
-              </View>
-            )}
-          </View>
-        </View>
-        {profile.bio && (
-          <View style={themedStyles.section}>
-            <Text style={themedStyles.sectionTitle}>Bio</Text>
-            <Text style={themedStyles.sectionText}>{profile.bio}</Text>
-          </View>
-        )}
-        {profile.hobbies && (
-          <View style={themedStyles.section}>
-            <Text style={themedStyles.sectionTitle}>Hobbies</Text>
-            <Text style={themedStyles.sectionText}>{profile.hobbies}</Text>
-          </View>
-        )}
-        {profile.extra_photos && profile.extra_photos.length > 0 && (
-          <View style={themedStyles.section}>
-            <Text style={themedStyles.sectionTitle}>Gallery</Text>
-            <FlatList
-              data={profile.extra_photos}
-              keyExtractor={(item) => item.image}
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={{ paddingVertical: 4 }}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  onPress={() => {
-                    setModalImage(getImageUrl(item.image) || null);
-                    setModalVisible(true);
-                  }}
-                  activeOpacity={0.85}
-                  style={{ marginBottom: 18 }}
-                >
-                  <Image
-                    source={getImageUrl(item.image) ? { uri: getImageUrl(item.image) } : require('../assets/placeholder-profile.png')}
-                    style={themedStyles.galleryImageLarge}
-                    defaultSource={require('../assets/placeholder-profile.png')}
-                  />
-                </TouchableOpacity>
-              )}
+    <SafeAreaView style={themedStyles.container}>
+      <StatusBar barStyle={theme === 'dark' ? 'light-content' : 'dark-content'} backgroundColor="transparent" translucent />
+      
+      {/* Header with back button */}
+      <View style={themedStyles.header}>
+        <TouchableOpacity 
+          style={themedStyles.backButton} 
+          onPress={() => navigation.goBack()}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="chevron-back" size={24} color={theme === 'dark' ? '#fff' : '#000'} />
+        </TouchableOpacity>
+        <TouchableOpacity 
+          style={themedStyles.moreButton}
+          onPress={() => {}}
+          activeOpacity={0.7}
+        >
+          <Ionicons name="ellipsis-horizontal" size={24} color={theme === 'dark' ? '#fff' : '#000'} />
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView 
+        style={themedStyles.scrollView}
+        contentContainerStyle={themedStyles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Hero Image Section */}
+        <View style={themedStyles.heroSection}>
+          <TouchableOpacity
+            onPress={() => {
+              const img = getProfileImageSource(profile.profile_photo || profile.college_id_photo);
+              const url = typeof img === 'string' ? img : (img && img.uri ? img.uri : null);
+              setModalImage(url);
+              setModalVisible(true);
+            }}
+            activeOpacity={0.9}
+          >
+            <Image
+              source={getProfileImageSource(profile.profile_photo || profile.college_id_photo) || require('../assets/placeholder-profile.png')}
+              style={themedStyles.heroImage}
+              defaultSource={require('../assets/placeholder-profile.png')}
             />
-          </View>
-        )}
+            
+            {/* Gradient overlay for text readability */}
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.7)']}
+              style={themedStyles.heroOverlay}
+            >
+              <View style={themedStyles.heroTextContainer}>
+                <Text style={themedStyles.heroName}>{profile.username}</Text>
+                {profile.college_name && (
+                  <Text style={themedStyles.heroCollege}>{profile.college_name}</Text>
+                )}
+                <View style={themedStyles.heroChips}>
+                  {!!profile.intent && (
+                    <View style={themedStyles.heroChip}>
+                      <Text style={themedStyles.heroChipText}>{profile.intent}</Text>
+                    </View>
+                  )}
+                  {!!profile.gender && (
+                    <View style={themedStyles.heroChip}>
+                      <Text style={themedStyles.heroChipText}>{profile.gender}</Text>
+                    </View>
+                  )}
+                  {(profile.year || profile.branch) && (
+                    <View style={themedStyles.heroChip}>
+                      <Text style={themedStyles.heroChipText}>
+                        {profile.year ?? ''}{profile.year && profile.branch ? ' • ' : ''}{profile.branch ?? ''}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+
+        {/* Content Card */}
+        <View style={themedStyles.contentCard}>
+          {/* Bio Section */}
+          {profile.bio && (
+            <View style={themedStyles.infoSection}>
+              <View style={themedStyles.sectionHeader}>
+                <Ionicons name="person-outline" size={20} color="#ec4899" />
+                <Text style={themedStyles.sectionTitle}>About</Text>
+              </View>
+              <Text style={themedStyles.bioText}>{profile.bio}</Text>
+            </View>
+          )}
+
+          {/* Hobbies Section */}
+          {profile.hobbies && (
+            <View style={themedStyles.infoSection}>
+              <View style={themedStyles.sectionHeader}>
+                <Ionicons name="heart-outline" size={20} color="#ec4899" />
+                <Text style={themedStyles.sectionTitle}>Interests</Text>
+              </View>
+              <View style={themedStyles.hobbiesContainer}>
+                {profile.hobbies.split(',').map((hobby, index) => (
+                  <View key={index} style={themedStyles.hobbyTag}>
+                    <Text style={themedStyles.hobbyText}>{hobby.trim()}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {/* Gallery Section */}
+          {profile.extra_photos && profile.extra_photos.length > 0 && (
+            <View style={themedStyles.infoSection}>
+              <View style={themedStyles.sectionHeader}>
+                <Ionicons name="images-outline" size={20} color="#ec4899" />
+                <Text style={themedStyles.sectionTitle}>Photos</Text>
+              </View>
+              <View style={themedStyles.galleryGrid}>
+                {profile.extra_photos.map((item, index) => (
+                  <TouchableOpacity
+                    key={index}
+                    onPress={() => {
+                      setModalImage(getImageUrl(item.image) || null);
+                      setModalVisible(true);
+                    }}
+                    activeOpacity={0.8}
+                    style={themedStyles.galleryItem}
+                  >
+                    <Image
+                      source={getImageUrl(item.image) ? { uri: getImageUrl(item.image) } : require('../assets/placeholder-profile.png')}
+                      style={themedStyles.galleryImage}
+                      defaultSource={require('../assets/placeholder-profile.png')}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+        </View>
+      </ScrollView>
+
+      {/* Fixed Bottom Actions */}
+      <View style={themedStyles.bottomActions}>
         {/* Accept/Decline Buttons */}
         {showAcceptDecline && (
-          <View style={themedStyles.buttonRow}>
+          <View style={themedStyles.primaryButtonRow}>
             <TouchableOpacity
-              style={[themedStyles.actionButton, themedStyles.declineButton]}
+              style={[themedStyles.primaryButton, themedStyles.declineButton]}
               onPress={handleDecline}
               disabled={submitting}
               activeOpacity={0.8}
             >
-              <Text style={themedStyles.buttonText}>Decline</Text>
+              <Ionicons name="close" size={24} color="#fff" />
+              <Text style={themedStyles.primaryButtonText}>Pass</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[themedStyles.actionButton, themedStyles.acceptButton]}
+              style={[themedStyles.primaryButton, themedStyles.acceptButton]}
               onPress={handleAccept}
               disabled={submitting}
               activeOpacity={0.8}
             >
-              <Text style={themedStyles.buttonText}>Accept</Text>
+              <Ionicons name="heart" size={24} color="#fff" />
+              <Text style={themedStyles.primaryButtonText}>Like</Text>
             </TouchableOpacity>
           </View>
         )}
-      </LinearGradient>
-      {/* Block/Unblock/Report Buttons */}
-      {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8, marginBottom: 24, gap: 12, paddingHorizontal: 24 }}>
-          {blockStatus.isBlockedByMe ? (
-            <TouchableOpacity style={[themedStyles.actionButton, { backgroundColor: '#fbbf24' }]} onPress={handleUnblock} disabled={blockLoading}>
-              <Ionicons name="remove-circle-outline" size={22} color="#fff" />
-              <Text style={themedStyles.buttonText}>Unblock</Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity style={[themedStyles.actionButton, { backgroundColor: '#ef4444' }]} onPress={handleBlock} disabled={blockLoading}>
-              <Ionicons name="close-circle-outline" size={22} color="#fff" />
-              <Text style={themedStyles.buttonText}>Block</Text>
-            </TouchableOpacity>
-          )}
-          {/*
-          <TouchableOpacity style={[themedStyles.actionButton, { backgroundColor: '#6366f1' }]} onPress={handleReport} disabled={reportLoading}>
-            <Ionicons name="flag-outline" size={22} color="#fff" />
-            <Text style={themedStyles.buttonText}>Report</Text>
-          </TouchableOpacity>
-          */}
-        </View>
-      )}
-    </ScrollView>
+        
+        {/* Block/Unblock Actions */}
+        {!blockStatus.isBlockedByMe && !blockStatus.hasBlockedMe && (
+          <View style={themedStyles.secondaryButtonRow}>
+            {blockStatus.isBlockedByMe ? (
+              <TouchableOpacity 
+                style={[themedStyles.secondaryButton, themedStyles.unblockButton]} 
+                onPress={handleUnblock} 
+                disabled={blockLoading}
+              >
+                <Ionicons name="remove-circle-outline" size={18} color="#fbbf24" />
+                <Text style={[themedStyles.secondaryButtonText, { color: '#fbbf24' }]}>Unblock</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity 
+                style={[themedStyles.secondaryButton, themedStyles.blockButton]} 
+                onPress={handleBlock} 
+                disabled={blockLoading}
+              >
+                <Ionicons name="ban-outline" size={18} color="#ef4444" />
+                <Text style={[themedStyles.secondaryButtonText, { color: '#ef4444' }]}>Block</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
+      </View>
       {/* Enhanced debug modal at root level */}
       <Modal 
         visible={modalVisible} 
@@ -435,18 +497,108 @@ const UserProfileDetailScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   container: {
-    flexGrow: 1,
-    backgroundColor: '#fff',
-    paddingBottom: 40,
-  },
-  gradient: {
     flex: 1,
-    padding: 24,
-    borderRadius: 0,
+    backgroundColor: '#f8fafc',
   },
-  profileHeader: {
+  header: {
+    position: 'absolute',
+    top: 50,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 24,
+    paddingHorizontal: 20,
+    zIndex: 10,
+  },
+  backButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  moreButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 140,
+  },
+  heroSection: {
+    height: SCREEN_WIDTH * 1.2,
+    position: 'relative',
+  },
+  heroImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
+  heroOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '60%',
+    justifyContent: 'flex-end',
+    paddingHorizontal: 24,
+    paddingBottom: 32,
+  },
+  heroTextContainer: {
+    alignItems: 'flex-start',
+  },
+  heroName: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#fff',
+    marginBottom: 4,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroCollege: {
+    fontSize: 16,
+    color: 'rgba(255,255,255,0.9)',
+    marginBottom: 12,
+    textShadowColor: 'rgba(0,0,0,0.5)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  heroChips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  heroChip: {
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+  },
+  heroChipText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
   },
   headerContainer: {
     paddingTop: 8,
@@ -456,65 +608,138 @@ const styles = StyleSheet.create({
     borderBottomColor: '#f3e8ff',
     backgroundColor: '#ffffff',
   },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerTitle: { fontSize: 20, fontWeight: '700', color: '#1f2937' },
-  headerIcon: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18 },
-  chipsRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 },
-  pill: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, backgroundColor: '#fff' },
-  pillText: { fontSize: 12, fontWeight: '600' },
-  avatar: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    borderWidth: 2,
-    borderColor: '#E5E7EB',
+  contentCard: {
+    backgroundColor: '#fff',
+    marginTop: -20,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingTop: 24,
+    paddingHorizontal: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 8,
+    minHeight: 300,
+  },
+  infoSection: {
+    marginBottom: 28,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 12,
-  },
-  name: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#1f2937',
-    marginBottom: 4,
-  },
-  college: {
-    fontSize: 16,
-    color: '#6b7280',
-    marginBottom: 8,
-  },
-  meta: { fontSize: 14, color: '#6b7280', marginBottom: 8 },
-  section: {
-    marginBottom: 20,
+    gap: 8,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 18,
+    fontWeight: '700',
     color: '#1f2937',
-    marginBottom: 6,
   },
-  sectionText: {
+  bioText: {
+    fontSize: 16,
+    color: '#4b5563',
+    lineHeight: 24,
+    letterSpacing: 0.2,
+  },
+  hobbiesContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  hobbyTag: {
+    backgroundColor: '#fef3f4',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#fce7e8',
+  },
+  hobbyText: {
+    color: '#ec4899',
     fontSize: 14,
-    color: '#374151',
-    lineHeight: 20,
+    fontWeight: '600',
   },
-  galleryList: {
+  galleryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
-    marginTop: 8,
-    paddingLeft: 4,
-    paddingRight: 4,
   },
-  galleryThumb: {
-    width: SCREEN_WIDTH * 0.5,
-    height: SCREEN_WIDTH * 0.64,
+  galleryItem: {
+    width: (SCREEN_WIDTH - 72) / 2,
+    aspectRatio: 0.75,
+  },
+  galleryImage: {
+    width: '100%',
+    height: '100%',
     borderRadius: 16,
-    marginRight: 12,
     backgroundColor: '#f3f4f6',
   },
-  galleryImageLarge: {
-    width: SCREEN_WIDTH - 48,
-    height: (SCREEN_WIDTH - 48) * 1.25,
-    borderRadius: 18,
-    alignSelf: 'center',
-    backgroundColor: '#f3f4f6',
+  // Fixed bottom actions container
+  bottomActions: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 24,
+    backgroundColor: 'transparent',
+  },
+  // Primary action buttons (Pass / Like)
+  primaryButtonRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  primaryButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 14,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  primaryButtonText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  // Secondary actions (Block / Unblock)
+  secondaryButtonRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    justifyContent: 'center',
+  },
+  secondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.02)',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  unblockButton: {
+    backgroundColor: 'rgba(251,191,36,0.08)',
+    borderColor: 'rgba(251,191,36,0.35)',
+  },
+  blockButton: {
+    backgroundColor: 'rgba(239,68,68,0.08)',
+    borderColor: 'rgba(239,68,68,0.35)',
+  },
+  secondaryButtonText: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '700',
   },
   loadingContainer: {
     flex: 1,
@@ -561,15 +786,16 @@ const styles = StyleSheet.create({
 const stylesDark = StyleSheet.create({
   ...styles,
   container: { ...styles.container, backgroundColor: '#18181b' },
-  gradient: { ...styles.gradient, backgroundColor: 'transparent' },
   loadingContainer: { ...styles.loadingContainer, backgroundColor: '#18181b' },
   loadingText: { ...styles.loadingText, color: '#a1a1aa' },
-  name: { ...styles.name, color: '#f3f4f6' },
-  college: { ...styles.college, color: '#a1a1aa' },
-  meta: { ...styles.meta, color: '#a1a1aa' },
   sectionTitle: { ...styles.sectionTitle, color: '#f3f4f6' },
-  sectionText: { ...styles.sectionText, color: '#a1a1aa' },
-  galleryImageLarge: { ...styles.galleryImageLarge, backgroundColor: '#23232b' },
+  bioText: { ...styles.bioText, color: '#a1a1aa' },
+  contentCard: { ...styles.contentCard, backgroundColor: '#0f172a' },
+  hobbyTag: { ...styles.hobbyTag, backgroundColor: '#27272a', borderColor: '#3f3f46' },
+  hobbyText: { ...styles.hobbyText, color: '#f472b6' },
+  galleryImage: { ...styles.galleryImage, backgroundColor: '#23232b' },
+  backButton: { ...styles.backButton, backgroundColor: 'rgba(0,0,0,0.4)' },
+  moreButton: { ...styles.moreButton, backgroundColor: 'rgba(0,0,0,0.4)' },
   modalBackdrop: { ...styles.modalBackdrop },
   modalImageContainer: { ...styles.modalImageContainer },
   modalImage: { ...styles.modalImage },
@@ -581,4 +807,4 @@ const stylesDark = StyleSheet.create({
   buttonText: { ...styles.buttonText },
 });
 
-export default UserProfileDetailScreen; 
+export default UserProfileDetailScreen;
