@@ -121,10 +121,6 @@ api.interceptors.response.use(
 
 // Payment API functions
 export const paymentAPI = {
-  // Razorpay
-  createRazorpayOrder: (amount: number) =>
-    api.post("payments/razorpay/order/", { amount }),
-
   // Payment callbacks
   confirmPayment: (target_user_id: number) =>
     api.post("payments/confirm-payment/", { target_user_id }),

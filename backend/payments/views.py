@@ -7,7 +7,6 @@ from rest_framework.authentication import TokenAuthentication
 from users.auth import DualAuthentication
 from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
-from .utils import create_razorpay_order
 from matching.models import Match
 from users.utils.xp_config import get_xp_value
 from users.models import XPTransaction, CustomUser
@@ -162,33 +161,7 @@ class DodoPaymentsInitiateView(APIView):
         }, status=200)
 
 
-class RazorpayOrderAPIView(APIView):
-    authentication_classes = [DualAuthentication]
-    permission_classes = [IsAuthenticated]
-
-    def post(self, request):
-        user = request.user
-        amount = request.data.get('amount')
-        if not amount:
-            return Response({'error': 'Amount is required.'}, status=400)
-        try:
-            amount = float(amount)
-        except ValueError:
-            return Response({'error': 'Invalid amount.'}, status=400)
-        order = create_razorpay_order(user, amount)
-        if not order:
-            return Response({'error': 'Failed to create Razorpay order.'}, status=500)
-        return Response({
-            'order_id': order['order_id'],
-            'amount': amount,
-            'currency': order['currency'],
-            'status': order['status'],
-            'user': {
-                'id': user.id,
-                'username': user.username,
-            },
-            'razorpay_key': settings.RAZORPAY_API_KEY
-        }, status=200)
+ 
 
 
 
