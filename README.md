@@ -19,9 +19,9 @@ A campus social networking app with real-time chat, profile management, and UPI 
 - **Authentication:** Token-based
 
 ## Contact
-- **Email:** vanshsheth8@gmail.com
+- **Email:** @gmail.com
 - **Business:** CampusConnect
-- **Support:** Available through in-app chat
+- **Support:** Available though mail
 
 ## Privacy & Security
 - User data is encrypted and secure
