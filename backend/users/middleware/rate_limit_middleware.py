@@ -23,7 +23,7 @@ class RateLimitMiddleware:
         endpoint_limits = {
             '/api/users/login/': 5,       # 5 requests/min for login
             '/api/users/register/': 2,    # 2 requests/min for register
-            '/api/users/profile/': 20,    # 20 requests/min for profile (example, can adjust)
+            '/api/users/profile/': 120,   # 120 requests/min for profile (raised from 20)
         }
         # Default limit
         max_requests = 100
