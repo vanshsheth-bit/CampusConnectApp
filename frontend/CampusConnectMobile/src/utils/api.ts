@@ -1,7 +1,7 @@
 // src/utils/api.ts
 
 import axios from "axios";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { SecureKV, migrateTokensToSecureStore } from "./secureStorage";
 
 // Use environment variable or fallback to production backend
 let BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://campusconnect-backend-366k.onrender.com/api";
@@ -18,6 +18,10 @@ if (__DEV__) {
   console.log("  API_BASE_URL:", API_BASE_URL);
   console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
 }
+
+// Migrate any legacy tokens from AsyncStorage to SecureStore once on module load
+// This helps keep users logged in after the upgrade
+migrateTokensToSecureStore();
 
 // Helper to safely redact sensitive fields from plain objects
 function redact(obj: any): any {
@@ -67,8 +71,8 @@ const api = axios.create({
 
 api.interceptors.request.use(async (config) => {
   // Debug: Print outgoing request
-  const legacyToken = await AsyncStorage.getItem("@auth_token");
-  const access = await AsyncStorage.getItem("@jwt_access");
+  const legacyToken = await SecureKV.get("@auth_token");
+  const access = await SecureKV.get("@jwt_access");
   
   // Ensure proper URL construction
   if (config.url) {
@@ -219,10 +223,14 @@ api.interceptors.response.use(
     const status = error.response?.status;
     if (status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-      const refresh = await AsyncStorage.getItem('@jwt_refresh');
+      const refresh = await SecureKV.get('@jwt_refresh');
       if (!refresh) {
         // No refresh token -> force logout
-        await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token','user_id']);
+        await Promise.all([
+          SecureKV.delete('@jwt_access'),
+          SecureKV.delete('@jwt_refresh'),
+          SecureKV.delete('@auth_token')
+        ]);
         if (typeof window === 'undefined') {
           const { DeviceEventEmitter } = require('react-native');
           DeviceEventEmitter.emit('forceLogout');
@@ -247,14 +255,18 @@ api.interceptors.response.use(
       try {
         const resp = await api.post('/jwt/token/refresh/', { refresh });
         const newAccess: string = resp.data.access;
-        await AsyncStorage.setItem('@jwt_access', newAccess);
+        await SecureKV.set('@jwt_access', newAccess);
         processQueue(newAccess);
         originalRequest.headers = originalRequest.headers || {};
         originalRequest.headers.Authorization = `Bearer ${newAccess}`;
         return api(originalRequest);
       } catch (e) {
         // Refresh failed -> force logout and clear tokens
-        await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token','user_id']);
+        await Promise.all([
+          SecureKV.delete('@jwt_access'),
+          SecureKV.delete('@jwt_refresh'),
+          SecureKV.delete('@auth_token')
+        ]);
         processQueue(null);
         if (typeof window === 'undefined') {
           const { DeviceEventEmitter } = require('react-native');
@@ -271,12 +283,16 @@ api.interceptors.response.use(
 
 // Helpers to set and clear JWT tokens from app code
 export async function setJwtTokens(access: string, refresh: string) {
-  await AsyncStorage.setItem('@jwt_access', access);
-  await AsyncStorage.setItem('@jwt_refresh', refresh);
+  await SecureKV.set('@jwt_access', access);
+  await SecureKV.set('@jwt_refresh', refresh);
 }
 
 export async function clearAuthTokens() {
-  await AsyncStorage.multiRemove(['@jwt_access','@jwt_refresh','@auth_token']);
+  await Promise.all([
+    SecureKV.delete('@jwt_access'),
+    SecureKV.delete('@jwt_refresh'),
+    SecureKV.delete('@auth_token')
+  ]);
 }
 
 export default api;

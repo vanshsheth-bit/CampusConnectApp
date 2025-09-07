@@ -22,6 +22,7 @@ import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import api from '../utils/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SecureKV } from '../utils/secureStorage';
 // @ts-ignore
 import { KeyboardAwareFlatList } from 'react-native-keyboard-aware-scroll-view';
 import type { KeyboardAwareFlatList as KeyboardAwareFlatListType } from 'react-native-keyboard-aware-scroll-view';
@@ -56,7 +57,7 @@ const ChatRoomScreen: React.FC = () => {
       console.log('[ChatRoom] route.params:', route.params);
       console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
       AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
-      AsyncStorage.getItem('@auth_token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
+      SecureKV.get('@auth_token').then(token => console.log('[ChatRoom] currentToken (secure):', token ? 'present' : 'no-token'));
     }
     // If you use auth context, log that too
     // console.log('[ChatRoom] currentAuth:', auth?.user?.id, auth?.token?.slice?.(0,10) ?? 'no-token');
@@ -244,8 +245,8 @@ useEffect(() => {
     if (!matchId || !currentUserId) return;
 
     const connectWebSocket = async () => {
-      const access = await AsyncStorage.getItem('@jwt_access');
-      const legacy = await AsyncStorage.getItem('@auth_token');
+      const access = await SecureKV.get('@jwt_access');
+      const legacy = await SecureKV.get('@auth_token');
       if (!access && !legacy) {
         if (__DEV__) console.log('[WebSocket] No auth available');
         setConnectionStatus('disconnected');

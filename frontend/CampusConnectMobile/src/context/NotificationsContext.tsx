@@ -4,6 +4,7 @@ import { DeviceEventEmitter } from 'react-native';
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SecureKV } from '../utils/secureStorage';
 
 interface Notification {
   id: number;
@@ -160,8 +161,8 @@ const unreadUsers = unreadUserIds.size;
     // WebSocket for real-time notifications
     let ws: WebSocket | null = null;
     (async () => {
-      const access = await AsyncStorage.getItem('@jwt_access');
-      const legacy = await AsyncStorage.getItem('@auth_token');
+      const access = await SecureKV.get('@jwt_access');
+      const legacy = await SecureKV.get('@auth_token');
       const base = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com';
       if (access || legacy) {
         const wsUrl = access
