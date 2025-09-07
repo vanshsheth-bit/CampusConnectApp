@@ -31,9 +31,10 @@ export function setNavigationRef(ref: any) {
  */
 export function handleNotificationPress(event: any) {
   // --- DEBUG LOGGING ---
-  console.log('[NOTIF] Handling notification press:', event);
-
-  console.log('[NotificationNavigation] Handling notification press:', event);
+  if (__DEV__) {
+    console.log('[NOTIF] Handling notification press');
+    console.log('[NotificationNavigation] Handling notification press');
+  }
   
   // Extract type and detail from the event object
   const type = event.type;
@@ -47,8 +48,10 @@ export function handleNotificationPress(event: any) {
   try {
     // Extract data from the notification
     const data = detail.notification?.data || {};
-  console.log('[NOTIF] tapped payload:', data);
-    console.log('[NotificationNavigation] Notification data:', data);
+    if (__DEV__) {
+      console.log('[NOTIF] tapped payload (omitted)');
+      console.log('[NotificationNavigation] Notification data (omitted)');
+    }
     
     // Extract relevant fields for navigation
     const { type: notificationType, matchId, userId } = data;
@@ -69,7 +72,7 @@ export function handleNotificationPress(event: any) {
       notificationType === 'hint_reveal' ||
       notificationType === 'half_reveal'
     ) {
-      console.log('[NotificationNavigation] Navigating to WhoLikedYou screen');
+      if (__DEV__) console.log('[NotificationNavigation] Navigating to WhoLikedYou screen');
       // If we have a specific user ID, highlight that user
       if (userId) {
         navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
@@ -81,19 +84,20 @@ export function handleNotificationPress(event: any) {
       const resolvedMatchId = data.matchId || data.matchid || data.match_id;
       // Robustly determine chat partner's ID (never own ID)
       const partnerId = data.user_id || data.partner_id || data.sender_id || data.senderId || data.id;
-  console.log('[NOTIF] extracted partnerId:', partnerId);
+      if (__DEV__) console.log('[NOTIF] extracted partnerId');
       const matchIdRaw = data.matchId || data.matchid || data.match_id;
       // Get current user ID asynchronously, then decide chat partner
       (async () => {
         const currentUserId = await getCurrentUserId();
-  console.log('[NOTIF] currentUserId (from auth):', currentUserId);
-        console.log('[NotificationNavigation][DEBUG] Notification data:', data);
-        console.log('[NotificationNavigation][DEBUG] Resolved matchId:', matchIdRaw, 'partnerId:', partnerId, 'currentUserId:', currentUserId);
+        if (__DEV__) {
+          console.log('[NOTIF] currentUserId (from auth)');
+          console.log('[NotificationNavigation][DEBUG] Resolved params for ChatRoom navigation');
+        }
         let chatPartnerId = null;
         if (partnerId && String(partnerId) !== String(currentUserId)) {
           chatPartnerId = partnerId;
         }
-        console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId:', chatPartnerId);
+        if (__DEV__) console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId');
         if (matchIdRaw && chatPartnerId) {
           const username = data.sender_username || data.title || 'Chat';
           const photo = data.sender_photo || null;
@@ -111,11 +115,11 @@ export function handleNotificationPress(event: any) {
       })();
     } else {
       // Default to notifications screen if we can't determine the type
-      console.log('[NotificationNavigation] Navigating to Notifications screen (default)');
+      if (__DEV__) console.log('[NotificationNavigation] Navigating to Notifications screen (default)');
       navigationRef.navigate('Notifications');
     }
   } catch (error) {
-    console.error('[NotificationNavigation] Error handling notification press:', error);
+    if (__DEV__) console.error('[NotificationNavigation] Error handling notification press:', error);
   }
 }
 
@@ -124,20 +128,20 @@ export function handleNotificationPress(event: any) {
  * This is called when the app is ready to navigate
  */
 export function processPendingNotificationNavigation() {
-  console.log('[NotificationNavigation] Checking for pending notification navigation');
+  if (__DEV__) console.log('[NotificationNavigation] Checking for pending notification navigation');
   
   // Listen for the one-time event with the pending navigation
   const subscription = DeviceEventEmitter.addListener(
     'pendingNotificationNavigation', 
     (data) => {
-      console.log('[NotificationNavigation] Processing pending navigation:', data);
+      if (__DEV__) console.log('[NotificationNavigation] Processing pending navigation');
       
       // Clean up the listener
       subscription.remove();
       
       // Only proceed if navigation ref is ready
       if (!navigationRef || !navigationRef.isReady()) {
-        console.log('[NotificationNavigation] Navigation ref still not ready');
+        if (__DEV__) console.log('[NotificationNavigation] Navigation ref still not ready');
         return;
       }
       

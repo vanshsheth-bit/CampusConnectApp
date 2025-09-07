@@ -268,9 +268,9 @@ class RequestOTPView(APIView):
                 
                 # If email fails, still return success but log the error
                 return Response({
-                    "message": "OTP generated successfully", 
-                    "otp": otp,  # Only for debugging - remove in production
-                    "warning": "Email delivery failed, but OTP is available"
+                    "message": "OTP generated successfully",
+                    # Removed exposing raw OTP in response for security
+                    "warning": "Email delivery failed. Please check your email or try again shortly."
                 }, status=200)
                 
         except Exception as e:

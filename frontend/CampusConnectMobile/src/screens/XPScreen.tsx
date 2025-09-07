@@ -434,19 +434,19 @@ const XPScreen = () => {
     
     // Listen for XP refresh events
     const sub = DeviceEventEmitter.addListener('refreshXPData', () => {
-      console.log('[XPScreen] refreshXPData event received, refreshing XP');
+      if (__DEV__) console.log('[XPScreen] refreshXPData event received, refreshing XP');
       fetchXPData();
     });
     
     // Listen for app foreground events to refresh XP data
     const appStateListener = AppState.addEventListener('change', nextAppState => {
       if (nextAppState === 'active') {
-        console.log('[XPScreen] App came to foreground, refreshing XP data');
+        if (__DEV__) console.log('[XPScreen] App came to foreground, refreshing XP data');
         fetchXPData();
         
         // If there was a payment in progress, check its status
         if (paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
-          console.log('[XPScreen] Payment was in progress, checking status');
+          if (__DEV__) console.log('[XPScreen] Payment was in progress, checking status');
           
           // Check if this is a long pending payment
           checkLongPendingPayment();
@@ -533,7 +533,7 @@ const XPScreen = () => {
   // Function to cancel payment polling
   const cancelPaymentPolling = () => {
     if (paymentPollTimerRef.current) {
-      console.log('[XPScreen] Cancelling payment polling');
+      if (__DEV__) console.log('[XPScreen] Cancelling payment polling');
       clearTimeout(paymentPollTimerRef.current);
       paymentPollTimerRef.current = null;
     }
@@ -542,7 +542,7 @@ const XPScreen = () => {
 
   // Function to handle payment cancellation
   const handlePaymentCancel = () => {
-    console.log('[XP BUY][Payment] Payment cancelled by user');
+    if (__DEV__) console.log('[XP BUY][Payment] Payment cancelled by user');
     
     // Cancel any ongoing polling
     cancelPaymentPolling();
@@ -585,14 +585,14 @@ const XPScreen = () => {
   const fetchXPData = async () => {
     setLoading(true);
     try {
-      console.log('[XPScreen][fetchXPData] Fetching XP data...');
+      if (__DEV__) console.log('[XPScreen][fetchXPData] Fetching XP data...');
       
       // Fetch XP packs first to ensure they're available
       try {
         const packsRes = await api.get('/xp/packs/');
-        console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE:', packsRes.data);
+        if (__DEV__) console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE');
         
-        console.log('[XPScreen][fetchXPData] XP PACKS typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array, 'value:', packsRes.data?.xp_packs);
+        if (__DEV__) console.log('[XPScreen][fetchXPData] XP PACKS typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array);
         if (Array.isArray(packsRes.data?.xp_packs)) {
           // Sort packs by display_order and then by xp_amount
           const sortedPacks = [...packsRes.data.xp_packs].sort((a, b) => {
@@ -604,26 +604,26 @@ const XPScreen = () => {
           
           setXpPacks(sortedPacks);
         } else {
-          console.error('[XPScreen][fetchXPData] Invalid XP packs data:', packsRes.data, 'typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array, 'value:', packsRes.data?.xp_packs);
+          if (__DEV__) console.error('[XPScreen][fetchXPData] Invalid XP packs data');
           setXpPacks([]);
         }
       } catch (packsError) {
-        console.error('[XPScreen][fetchXPData] Error fetching XP packs:', packsError);
+        if (__DEV__) console.error('[XPScreen][fetchXPData] Error fetching XP packs:', packsError);
         setXpPacks([]);
       }
       
       // XP balance
       const xpRes = await api.get('/users/xp/status/');
-      console.log('[XPScreen][fetchXPData] XP STATUS RESPONSE:', xpRes.data);
+      if (__DEV__) console.log('[XPScreen][fetchXPData] XP STATUS RESPONSE');
       
       // Track remaining ads today (default 3 if not present)
       setRemainingAdsToday(typeof xpRes.data.remaining_ads_today === 'number' ? xpRes.data.remaining_ads_today : 3);
       
       if (xpRes.data && typeof xpRes.data.xp === 'number') {
         setCurrentXP(xpRes.data.xp);
-        console.log('[XPScreen][fetchXPData] XP set to:', xpRes.data.xp);
+        if (__DEV__) console.log('[XPScreen][fetchXPData] XP set');
       } else {
-        console.error('[XPScreen][fetchXPData] Invalid XP data received:', xpRes.data);
+        if (__DEV__) console.error('[XPScreen][fetchXPData] Invalid XP data received');
         setCurrentXP(0); // Set to 0 instead of null
       }
       
@@ -632,7 +632,7 @@ const XPScreen = () => {
       
       // XP history
       const histRes = await api.get('/users/xp/history/');
-      console.log('[XPScreen][fetchXPData] XP HISTORY RESPONSE:', histRes.data);
+      if (__DEV__) console.log('[XPScreen][fetchXPData] XP HISTORY RESPONSE');
       
       if (histRes.data && histRes.data.history) {
         setTransactionHistory(
@@ -646,9 +646,9 @@ const XPScreen = () => {
             type: entry.change_type === 'spend' ? 'spent' : 'earned',
           }))
         );
-        console.log('✅ XP history set with', histRes.data.history.length, 'entries');
+        if (__DEV__) console.log('✅ XP history set');
       } else {
-        console.log('❌ Invalid XP history data received:', histRes.data);
+        if (__DEV__) console.log('❌ Invalid XP history data received');
         setTransactionHistory([]);
       }
       
@@ -711,22 +711,17 @@ const XPScreen = () => {
           backendAction: 'swipe_boost', // Only this uses swipe_boost
         },
       ]);
-      
-      console.log('✅ XP data fetch completed successfully');
-      
+      if (__DEV__) console.log('✅ XP data fetch completed successfully');
     } catch (err: any) {
-      console.log('XP FETCH ERROR:', err); // <-- Debug log
-      console.log('Error details:', {
-        message: err.message,
-        response: err.response?.data,
-        status: err.response?.status,
-        url: err.config?.url
-      });
-      
-      // Set default values on error
-      setCurrentXP(0);
-      setTransactionHistory([]);
-      Alert.alert('Error', 'Failed to load XP data. Please try again.');
+      if (__DEV__) {
+        console.log('XP FETCH ERROR:', err);
+        console.log('Error details:', {
+          message: err.message,
+          response: err.response?.data,
+          status: err.response?.status,
+          url: err.config?.url
+        });
+      }
     } finally {
       setLoading(false);
     }
@@ -736,14 +731,14 @@ const XPScreen = () => {
   // REWARDED_AD_UNIT_ID is already defined at the top of the file
 
   const showRewardedAdAndEarnXP = async (action: any) => {
-    console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called for action:', action);
+    if (__DEV__) console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called');
     setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
 
     try {
       const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
         requestNonPersonalizedAdsOnly: true,
       });
-      console.log('[AdMob][DEBUG] Created RewardedAd instance with unit ID:', REWARDED_AD_UNIT_ID);
+      if (__DEV__) console.log('[AdMob][DEBUG] Created RewardedAd instance');
 
       let adLoadTimeout: NodeJS.Timeout;
 
@@ -753,23 +748,23 @@ const XPScreen = () => {
       };
 
       const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
-        console.log('[AdMob][DEBUG] Ad event: LOADED');
+        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: LOADED');
         clearTimeout(adLoadTimeout);
         try {
           rewarded.show();
-          console.log('[AdMob][DEBUG] Called rewarded.show()');
+          if (__DEV__) console.log('[AdMob][DEBUG] Called rewarded.show()');
         } catch (showErr) {
-          console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
+          if (__DEV__) console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
           cleanup();
           Alert.alert('Ad Error', 'Failed to show ad. Please try again later.');
         }
       });
 
       const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async (reward?: any) => {
-        console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
+        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD');
         try {
           const res = await api.post('/users/xp/rewarded_ad/');
-          console.log('[AdMob][DEBUG] Rewarded ad API response:', res.data);
+          if (__DEV__) console.log('[AdMob][DEBUG] Rewarded ad API response');
           
           // Update XP
           setCurrentXP(res.data.new_xp);
@@ -789,7 +784,7 @@ const XPScreen = () => {
           
           Alert.alert('Success', message);
         } catch (err: any) {
-          console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
+          if (__DEV__) console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
           const errorMsg = err?.response?.data?.error;
           if (errorMsg === '3 times done. Come back tomorrow') {
             Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
@@ -800,7 +795,7 @@ const XPScreen = () => {
       });
 
       const unsubscribeClosed = rewarded.addAdEventListener(AdEventType.CLOSED, () => {
-        console.log('[AdMob][DEBUG] Ad event: CLOSED');
+        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: CLOSED');
         unsubscribeLoaded();
         unsubscribeReward();
         unsubscribeClosed();
@@ -809,7 +804,7 @@ const XPScreen = () => {
       });
 
       const unsubscribeFailed = rewarded.addAdEventListener(AdEventType.ERROR, (error: any) => {
-        console.log('[AdMob][ERROR] Ad event: ERROR', error);
+        if (__DEV__) console.log('[AdMob][ERROR] Ad event: ERROR', error);
         unsubscribeLoaded();
         unsubscribeReward();
         unsubscribeClosed();
@@ -820,7 +815,7 @@ const XPScreen = () => {
 
       // Add timeout for ad loading
       adLoadTimeout = setTimeout(() => {
-        console.log('[AdMob][ERROR] Ad load timeout after 30 seconds');
+        if (__DEV__) console.log('[AdMob][ERROR] Ad load timeout after 30 seconds');
         unsubscribeLoaded();
         unsubscribeReward();
         unsubscribeClosed();
@@ -829,12 +824,12 @@ const XPScreen = () => {
         Alert.alert('Ad Error', 'Ad loading timed out. Please try again later.');
       }, 30000);
 
-      console.log('[AdMob][DEBUG] Calling rewarded.load()');
+      if (__DEV__) console.log('[AdMob][DEBUG] Calling rewarded.load()');
       rewarded.load();
 
     } catch (err: any) {
       setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-      console.log('[AdMob][ERROR] Exception in showRewardedAdAndEarnXP:', err);
+      if (__DEV__) console.log('[AdMob][ERROR] Exception in showRewardedAdAndEarnXP:', err);
       Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
     }
   };

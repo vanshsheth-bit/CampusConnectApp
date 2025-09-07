@@ -51,16 +51,16 @@ export async function registerFCMTokenWithBackend() {
     // Ensure permissions (Android 13+ requires runtime notif permission)
     const enabled = await requestUserPermission();
     if (!enabled) {
-      console.log('[FCM][WARN] Notification permission not granted; skipping token registration');
+      if (__DEV__) console.log('[FCM][WARN] Notification permission not granted; skipping token registration');
       return;
     }
     const token = await messaging().getToken();
     if (token) {
       await api.post('/users/fcm-token/', { fcm_token: token });
-      console.log('[FCM][DEBUG] Registered FCM token with backend:', token);
+      if (__DEV__) console.log('[FCM][DEBUG] Registered FCM token with backend: [REDACTED]');
     }
   } catch (err) {
-    console.log('[FCM][ERROR] Failed to register FCM token with backend:', err);
+    if (__DEV__) console.log('[FCM][ERROR] Failed to register FCM token with backend:', err);
   }
 }
 
@@ -68,14 +68,14 @@ export async function registerFCMTokenWithBackend() {
 messaging().onTokenRefresh(async (token) => {
   try {
     await api.post('/users/fcm-token/', { fcm_token: token });
-    console.log('[FCM][DEBUG] Refreshed FCM token registered with backend:', token);
+    if (__DEV__) console.log('[FCM][DEBUG] Refreshed FCM token registered with backend: [REDACTED]');
   } catch (err) {
-    console.log('[FCM][ERROR] Failed to update refreshed FCM token with backend:', err);
+    if (__DEV__) console.log('[FCM][ERROR] Failed to update refreshed FCM token with backend:', err);
   }
 });
 
 export const setupNotificationListeners = (onMessage: (remoteMessage: any) => void) => {
-  console.log('[FCM][DEBUG] Setting up notification listeners');
+  if (__DEV__) console.log('[FCM][DEBUG] Setting up notification listeners');
   // Ensure auto init is on
   messaging().setAutoInitEnabled(true);
   // Android 13+ permission (Notifee) to ensure notifications can display when needed
@@ -87,17 +87,17 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
       notifee.requestPermission?.();
     }
   } catch (e) {
-    console.log('[FCM][WARN] Notifee requestPermission failed or unavailable:', e);
+    if (__DEV__) console.log('[FCM][WARN] Notifee requestPermission failed or unavailable:', e);
   }
   
   // Foreground messages
   const unsubscribe = messaging().onMessage(async (remoteMessage) => {
-    console.log('[FCM][FG][DEBUG] Foreground message received:', remoteMessage);
+    if (__DEV__) console.log('[FCM][FG][DEBUG] Foreground message received');
     onMessage(remoteMessage);
     
     // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
     if (remoteMessage && remoteMessage.data) {
-      console.log('[FCM][FG][DEBUG] Processing message data:', remoteMessage.data);
+      if (__DEV__) console.log('[FCM][FG][DEBUG] Processing message data');
       // Extract matchId and userId from both camelCase and snake_case variants
       const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
       const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
@@ -108,7 +108,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
           (matchId && Number(global.currentChatRoom.matchId) !== Number(matchId)) || 
           (userId && Number(global.currentChatRoom.userId) !== Number(userId))) {
         
-        console.log('[FCM][FG][DEBUG] User not in relevant chat room, showing notification');
+        if (__DEV__) console.log('[FCM][FG][DEBUG] User not in relevant chat room, showing notification');
         
         // Update chat badge (refresh badge counts)
         DeviceEventEmitter.emit('refreshChatList');
@@ -120,10 +120,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
         });
         
         // Show in-app banner
-        console.log('[FCM][FG][DEBUG] Emitting showInAppBanner with:', { 
-          title: title || sender_username || 'New Message',
-          message: body || remoteMessage.notification?.body || ''
-        });
+        if (__DEV__) console.log('[FCM][FG][DEBUG] Emitting showInAppBanner');
         
         DeviceEventEmitter.emit('showInAppBanner', {
           title: title || sender_username || 'New Message',
@@ -133,16 +130,13 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
           photo: sender_photo || null
         });
       } else {
-        console.log('[FCM][FG][DEBUG] User already in chat room, skipping notification');
+        if (__DEV__) console.log('[FCM][FG][DEBUG] User already in chat room, skipping notification');
       }
     } else if (remoteMessage && remoteMessage.notification) {
       // Handle notifications without data payload
-      console.log('[FCM][FG][DEBUG] Processing notification without data payload');
+      if (__DEV__) console.log('[FCM][FG][DEBUG] Processing notification without data payload');
       
-      console.log('[FCM][FG][DEBUG] Emitting showInAppBanner with:', { 
-        title: remoteMessage.notification.title || 'Notification',
-        message: remoteMessage.notification.body || ''
-      });
+      if (__DEV__) console.log('[FCM][FG][DEBUG] Emitting showInAppBanner');
       
       DeviceEventEmitter.emit('showInAppBanner', {
         title: remoteMessage.notification.title || 'Notification',
@@ -153,7 +147,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
 
   // Background message handling is already set up at the module level
   // No need to set it up again here
-  console.log('[FCM][DEBUG] Background message handler already configured at module level');
+  if (__DEV__) console.log('[FCM][DEBUG] Background message handler already configured at module level');
 
   return unsubscribe;
 }

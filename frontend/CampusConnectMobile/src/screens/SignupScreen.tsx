@@ -200,7 +200,6 @@ export default function SignupScreen() {
   const handleSignup = async () => {
     try {
       console.log("🚀 Starting registration process...");
-      console.log("📋 Form data:", formData);
       
       setErrors({});
 
@@ -301,15 +300,6 @@ export default function SignupScreen() {
       }
 
       console.log("🚀 Sending registration request...");
-      console.log("📋 FormData contents:");
-      for (let [key, value] of (data as any).entries()) {
-        if (key === 'college_id_photo') {
-          console.log(`  ${key}: [FILE: ${value.name}]`);
-        } else {
-          console.log(`  ${key}: ${value}`);
-        }
-      }
-
       const response = await api.post("/users/register/", data, {
         headers: { "Content-Type": "multipart/form-data" },
       });

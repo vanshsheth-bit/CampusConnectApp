@@ -52,10 +52,12 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
 const ChatRoomScreen: React.FC = () => {
   // --- DEBUG LOGGING ---
   useEffect(() => {
-    console.log('[ChatRoom] route.params:', route.params);
-    console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
-    AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
-    AsyncStorage.getItem('@auth_token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
+    if (__DEV__) {
+      console.log('[ChatRoom] route.params:', route.params);
+      console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
+      AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
+      AsyncStorage.getItem('@auth_token').then(token => console.log('[ChatRoom] currentToken (AsyncStorage):', token?.slice?.(0,10) ?? 'no-token'));
+    }
     // If you use auth context, log that too
     // console.log('[ChatRoom] currentAuth:', auth?.user?.id, auth?.token?.slice?.(0,10) ?? 'no-token');
   }, []);
@@ -63,28 +65,30 @@ const ChatRoomScreen: React.FC = () => {
   const { matchId, userId, username, photo } = route.params;
   // Debug: Track mount/unmount
   useEffect(() => {
-    console.log('ChatRoomScreen mounted');
-    // Debug: Log navigation params and trigger for every param change
-    console.log('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
+    if (__DEV__) {
+      console.log('ChatRoomScreen mounted');
+      // Debug: Log navigation params and trigger for every param change
+      console.log('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
+    }
     // Fetch user profile and chat history when userId or matchId changes
     const fetchUserProfile = async () => {
-      console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
+      if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
       try {
         const res = await api.get(`/users/profile/${userId}/`);
-        console.log('[ChatRoomScreen][DEBUG] Fetched user profile:', res.data);
+        if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetched user profile');
         // Update local header identity state using tolerant fallbacks
         const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
         if (nameFromApi) setOtherUsername(nameFromApi);
         if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
-        console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
+        if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
       }
     };
     fetchUserProfile();
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
-      console.log('ChatRoomScreen unmounted');
+      if (__DEV__) console.log('ChatRoomScreen unmounted');
       // Unset global.currentChatRoom on unmount
       global.currentChatRoom = null;
     };
@@ -184,7 +188,7 @@ useEffect(() => {
       try {
         const res = await api.get(`/chat/history/${userId}/`);
         setMessages(res.data || []);
-        console.log('Fetched messages:', res.data); // Debug log
+        if (__DEV__) console.log('Fetched messages'); // Debug log
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
@@ -243,7 +247,7 @@ useEffect(() => {
       const access = await AsyncStorage.getItem('@jwt_access');
       const legacy = await AsyncStorage.getItem('@auth_token');
       if (!access && !legacy) {
-        console.log('[WebSocket] No auth available');
+        if (__DEV__) console.log('[WebSocket] No auth available');
         setConnectionStatus('disconnected');
         return;
       }
@@ -252,18 +256,18 @@ useEffect(() => {
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      console.log('[WebSocket] Attempting to connect to:', wsUrl);
+      if (__DEV__) console.log('[WebSocket] Attempting to connect');
       
       ws.current = new WebSocket(wsUrl);
       
       ws.current.onopen = () => {
-        console.log('[WebSocket] Connected successfully');
+        if (__DEV__) console.log('[WebSocket] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
       };
       
       ws.current.onclose = (event) => {
-        console.log('[WebSocket] Disconnected:', event.code, event.reason);
+        if (__DEV__) console.log('[WebSocket] Disconnected:', event.code, event.reason);
         setWsConnected(false);
         setConnectionStatus('disconnected');
         
@@ -271,7 +275,7 @@ useEffect(() => {
           // Attempt to reconnect after 3 seconds
           setTimeout(() => {
             if (!isUnmounting.current) {
-              console.log('[WebSocket] Attempting to reconnect...');
+              if (__DEV__) console.log('[WebSocket] Attempting to reconnect...');
               setConnectionStatus('connecting');
               connectWebSocket();
             }
@@ -280,18 +284,18 @@ useEffect(() => {
       };
       
       ws.current.onerror = (e) => {
-        console.log('[WebSocket] Error:', e);
+        if (__DEV__) console.log('[WebSocket] Error:', e);
         setConnectionStatus('disconnected');
       };
       
       ws.current.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          console.log('[WebSocket] Received:', data);
+          if (__DEV__) console.log('[WebSocket] Received message');
           
           switch (data.type) {
             case 'chat_message':
-              console.log('[WebSocket] Adding new message to chat');
+              if (__DEV__) console.log('[WebSocket] Adding new message to chat');
               
               // Check if this is a response to our optimistic message
               if (data.temp_id) {
@@ -355,7 +359,7 @@ useEffect(() => {
               break;
               
             case 'message_deleted':
-              console.log('[WebSocket] Message deleted:', data.message_id);
+              if (__DEV__) console.log('[WebSocket] Message deleted');
               // Remove the deleted message from the UI
               setMessages(prev => prev.filter(msg => 
                 msg.id !== parseInt(data.message_id)
@@ -368,7 +372,7 @@ useEffect(() => {
               break;
               
             case 'messages_deleted':
-              console.log('[WebSocket] Multiple messages deleted:', data.message_ids);
+              if (__DEV__) console.log('[WebSocket] Multiple messages deleted');
               // Remove all deleted messages from the UI
               if (data.message_ids && Array.isArray(data.message_ids)) {
                 setMessages(prev => prev.filter(msg => 
@@ -390,15 +394,15 @@ useEffect(() => {
               break;
               
             case 'error':
-              console.error('[WebSocket] Server error:', data.message);
+              if (__DEV__) console.error('[WebSocket] Server error:', data.message);
               Alert.alert('Chat Error', data.message);
               break;
               
             default:
-              console.log('[WebSocket] Unknown message type:', data.type);
+              if (__DEV__) console.log('[WebSocket] Unknown message type:', data.type);
           }
         } catch (err) {
-          console.log('[WebSocket] Message parse error', err);
+          if (__DEV__) console.log('[WebSocket] Message parse error', err);
         }
       };
     };
@@ -460,7 +464,7 @@ useEffect(() => {
     try {
       await api.post('/chat/mark-delivered/', { message_id: messageId });
     } catch (err) {
-      console.log('Error marking message as delivered:', err);
+      if (__DEV__) console.log('Error marking message as delivered:', err);
     }
   };
 
@@ -491,7 +495,7 @@ useEffect(() => {
     try {
       // Check if WebSocket is connected and working
       if (ws.current && ws.current.readyState === 1) {
-        console.log('[WebSocket] Sending message via WebSocket');
+        if (__DEV__) console.log('[WebSocket] Sending message via WebSocket');
         
         // Optimistically add message to UI with a temporary ID
         const optimisticMessage = {
@@ -516,7 +520,7 @@ useEffect(() => {
         }));
         
       } else {
-        console.log('[WebSocket] WebSocket not available, using REST API fallback');
+        if (__DEV__) console.log('[WebSocket] WebSocket not available, using REST API fallback');
         // Fallback to REST API if WebSocket is not available
         const response = await api.post('/chat/send/', {
           receiver_id: userId,
@@ -524,7 +528,7 @@ useEffect(() => {
         });
         
         if (response.data) {
-          console.log('[REST] Message sent successfully via REST API');
+          if (__DEV__) console.log('[REST] Message sent successfully via REST API');
           setMessages(prev => [...prev, response.data]);
         }
       }
@@ -533,7 +537,7 @@ useEffect(() => {
       DeviceEventEmitter.emit('refreshAfterSend');
       
     } catch (error: any) {
-      console.error('Error sending message:', error);
+      if (__DEV__) console.error('Error sending message:', error);
       
       // More specific error handling
       let errorMessage = 'Failed to send message. Please try again.';
@@ -569,7 +573,7 @@ useEffect(() => {
   // Update sendMediaMessage to upload to backend
   const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
     try {
-      console.log(`Sending ${type} message with URI:`, uri);
+      if (__DEV__) console.log(`Sending ${type} message`);
       
       // Create form data for the media upload
       const form = new FormData();
@@ -586,7 +590,7 @@ useEffect(() => {
         (uri.endsWith('.mov') ? 'video/quicktime' : 'video/mp4');
       const fileName = `media_${timestamp}_${Math.floor(Math.random() * 1000)}.${fileExtension}`;
       
-      console.log(`Preparing media upload: ${fileName} (${mimeType})`);
+      if (__DEV__) console.log(`Preparing media upload: ${fileName} (${mimeType})`);
       
       // @ts-ignore - FormData typing in React Native
       form.append('media', {
@@ -595,13 +599,7 @@ useEffect(() => {
         type: mimeType
       });
       
-      console.log('Sending form data:', {
-        receiver_id: userId,
-        media_type: type,
-        fileName,
-        mimeType,
-        uri: uri.substring(0, 50) + '...' // Log truncated URI for debugging
-      });
+      if (__DEV__) console.log('Sending form data (omitted)');
       
       // Create a temporary optimistic message
       const tempMessageId = `temp-${Date.now()}`;
@@ -621,11 +619,13 @@ useEffect(() => {
       // Add optimistic message
       setMessages(prev => [...prev, tempMessage]);
       
-      console.log('Starting media upload to backend...');
+      if (__DEV__) console.log('Starting media upload to backend...');
       
       // Log the API base URL being used
-      console.log('API_BASE_URL:', API_BASE_URL);
-      console.log('Upload endpoint:', '/chat/send/');
+      if (__DEV__) {
+        console.log('API_BASE_URL:', API_BASE_URL);
+        console.log('Upload endpoint:', '/chat/send/');
+      }
       
       // Send the request with multipart/form-data content type
       const res = await api.post('/chat/send/', form, {
@@ -637,11 +637,11 @@ useEffect(() => {
         onUploadProgress: (progressEvent) => {
           const total = progressEvent.total || 0;
           const percentCompleted = total > 0 ? Math.round((progressEvent.loaded * 100) / total) : 0;
-          console.log(`Upload progress: ${percentCompleted}%`);
+          if (__DEV__) console.log(`Upload progress: ${percentCompleted}%`);
         }
       });
       
-      console.log('Media upload response:', res.data);
+      if (__DEV__) console.log('Media upload response');
       
       if (res.data) {
         // Replace the optimistic message with the real one
@@ -659,9 +659,9 @@ useEffect(() => {
               media_type: type,
               timestamp: new Date().toISOString()
             }));
-            console.log('[WebSocket] Sent media message notification');
+            if (__DEV__) console.log('[WebSocket] Sent media message notification');
           } catch (wsError) {
-            console.error('[WebSocket] Error sending media notification:', wsError);
+            if (__DEV__) console.error('[WebSocket] Error sending media notification:', wsError);
           }
         }
         
@@ -669,11 +669,11 @@ useEffect(() => {
         DeviceEventEmitter.emit('refreshAfterSend');
       }
     } catch (err: any) {
-      console.error('Error sending media message:', err);
+      if (__DEV__) console.error('Error sending media message:', err);
       let errorMessage = 'Failed to send media.';
       
       if (err.response) {
-        console.error('Error response:', err.response.data);
+        if (__DEV__) console.error('Error response:', err.response.data);
         if (err.response.data && err.response.data.error) {
           errorMessage = err.response.data.error;
         }

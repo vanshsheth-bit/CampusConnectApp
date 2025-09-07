@@ -43,19 +43,19 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     
     // Listen for refreshAfterRead event to update badge counts
     const readListener = DeviceEventEmitter.addListener('refreshAfterRead', () => {
-      console.log('[NotificationsContext] refreshAfterRead event received, refreshing badge counts');
+      if (__DEV__) console.log('[NotificationsContext] refreshAfterRead event received, refreshing badge counts');
       refreshBadgeCounts();
     });
     
     // Listen for refreshChatList event to update badge counts
     const chatListListener = DeviceEventEmitter.addListener('refreshChatList', () => {
-      console.log('[NotificationsContext] refreshChatList event received, refreshing badge counts');
+      if (__DEV__) console.log('[NotificationsContext] refreshChatList event received, refreshing badge counts');
       refreshBadgeCounts();
     });
     
     // Listen for refreshNotifications event to fetch new notifications
     const notificationsListener = DeviceEventEmitter.addListener('refreshNotifications', () => {
-      console.log('[NotificationsContext] refreshNotifications event received, fetching notifications');
+      if (__DEV__) console.log('[NotificationsContext] refreshNotifications event received, fetching notifications');
       fetchNotifications();
     });
     
@@ -69,10 +69,10 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
 
   // Debug: Log all badge state changes
   useEffect(() => {
-    console.log('[NotificationsContext] unreadChatUsersCount changed:', unreadChatUsersCount);
+    if (__DEV__) console.log('[NotificationsContext] unreadChatUsersCount changed:', unreadChatUsersCount);
   }, [unreadChatUsersCount]);
   useEffect(() => {
-    console.log('[NotificationsContext] unreadLikedByCount changed:', unreadLikedByCount);
+    if (__DEV__) console.log('[NotificationsContext] unreadLikedByCount changed:', unreadLikedByCount);
   }, [unreadLikedByCount]);
 
   // Correct function declaration
@@ -100,21 +100,21 @@ const fetchNotifications = async () => {
   // Separate function to refresh badge counts
   const refreshBadgeCounts = async () => {
     try {
-      console.log('[NotificationsContext] Refreshing badge counts...');
+      if (__DEV__) console.log('[NotificationsContext] Refreshing badge counts...');
       // WhoLikedYou badge
       const { swipeAPI } = await import('../utils/swipe-api');
       const whoLikedRes = await swipeAPI.getWhoLikedYou();
-      console.log('[NotificationsContext] whoLikedRes.data:', whoLikedRes.data);
+      if (__DEV__) console.log('[NotificationsContext] whoLikedRes.data:', whoLikedRes.data);
       const likedByCount = whoLikedRes.data?.hidden_count || 0;
       setUnreadLikedByCount((prev) => {
         if (prev !== likedByCount) {
-          console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> ${likedByCount}`);
+          if (__DEV__) console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> ${likedByCount}`);
         }
         return likedByCount;
       });
       // Chat badge
       const chatRes = await api.get('/matching/matches/');
-      console.log('[NotificationsContext] chatRes.data:', chatRes.data);
+      if (__DEV__) console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
       const unreadUserIds = new Set(
   matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
@@ -122,22 +122,22 @@ const fetchNotifications = async () => {
 const unreadUsers = unreadUserIds.size;
       setUnreadChatUsersCount((prev) => {
         if (prev !== unreadUsers) {
-          console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
+          if (__DEV__) console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
         }
         return unreadUsers;
       });
-      console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
+      if (__DEV__) console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
     } catch (err) {
-      console.error('[NotificationsContext] Error refreshing badge counts:', err);
+      if (__DEV__) console.error('[NotificationsContext] Error refreshing badge counts:', err);
       setUnreadLikedByCount((prev) => {
         if (prev !== 0) {
-          console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> 0 (error)`);
+          if (__DEV__) console.log(`[NotificationsContext] setUnreadLikedByCount: ${prev} -> 0 (error)`);
         }
         return 0;
       });
       setUnreadChatUsersCount((prev) => {
         if (prev !== 0) {
-          console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> 0 (error)`);
+          if (__DEV__) console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> 0 (error)`);
         }
         return 0;
       });
@@ -152,7 +152,7 @@ const unreadUsers = unreadUserIds.size;
     // Listen for app state changes to refresh badges when app becomes active
     const handleAppStateChange = (nextAppState: AppStateStatus) => {
       if (nextAppState === 'active') {
-        console.log('[NotificationsContext] App became active, refreshing badge counts');
+        if (__DEV__) console.log('[NotificationsContext] App became active, refreshing badge counts');
         refreshBadgeCounts();
       }
     };
@@ -169,7 +169,7 @@ const unreadUsers = unreadUserIds.size;
           : `${base}/ws/notifications/?token=${encodeURIComponent(legacy!)}`;
         ws = new WebSocket(wsUrl);
         ws.onmessage = (event) => {
-  console.log('[NotificationsContext][WebSocket] Message received:', event.data);
+          if (__DEV__) console.log('[NotificationsContext][WebSocket] Message received');
           try {
             const data = JSON.parse(event.data);
             if (data.message) {
@@ -193,7 +193,7 @@ const unreadUsers = unreadUserIds.size;
                   ) {
                     // Real-time update of unreadChatUsersCount without requiring API call
                     setUnreadChatUsersCount(prev => {
-                      console.log(`[NotificationsContext] Real-time increment of unreadChatUsersCount: ${prev} -> ${prev + 1}`);
+                      if (__DEV__) console.log(`[NotificationsContext] Real-time increment of unreadChatUsersCount: ${prev} -> ${prev + 1}`);
                       return prev + 1;
                     });
                   }
@@ -203,9 +203,9 @@ const unreadUsers = unreadUserIds.size;
                 refreshBadgeCounts();
                 
                 // Trigger chat list refresh in ChatScreen for real-time update
-                console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshAfterSend');
+                if (__DEV__) console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshAfterSend');
                 DeviceEventEmitter.emit('refreshAfterSend');
-                console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
+                if (__DEV__) console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
                 DeviceEventEmitter.emit('refreshChatList');
                 
                 // Foreground notification: Only show if not already in the relevant chat room
@@ -225,17 +225,17 @@ const unreadUsers = unreadUserIds.size;
                       userId: data.sender_id,
                       photo: data.sender_photo || null
                     };
-                    console.log('[NotificationsContext][DEBUG] Preparing to emit showInAppBanner with payload:', bannerPayload);
+                    if (__DEV__) console.log('[NotificationsContext][DEBUG] Preparing to emit showInAppBanner');
                     
                     try {
                       // Use setTimeout to ensure this runs after the current execution context
                       setTimeout(() => {
-                        console.log('[NotificationsContext][DEBUG] Emitting showInAppBanner event');
+                        if (__DEV__) console.log('[NotificationsContext][DEBUG] Emitting showInAppBanner event');
                         DeviceEventEmitter.emit('showInAppBanner', bannerPayload);
-                        console.log('[NotificationsContext][DEBUG] Successfully emitted showInAppBanner event');
+                        if (__DEV__) console.log('[NotificationsContext][DEBUG] Successfully emitted showInAppBanner event');
                       }, 0);
                     } catch (error) {
-                      console.error('[NotificationsContext][ERROR] Failed to emit showInAppBanner event:', error);
+                      if (__DEV__) console.error('[NotificationsContext][ERROR] Failed to emit showInAppBanner event:', error);
                     }
                   }
                 }

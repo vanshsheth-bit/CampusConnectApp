@@ -43,31 +43,45 @@ export default function LoginScreen() {
 
   const testApiConnection = async () => {
     try {
-      console.log("🔍 Testing API connection...");
-      console.log("  Environment variables:");
-      console.log("    EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
-      console.log("    EXPO_PUBLIC_API_BASE_URL:", process.env.EXPO_PUBLIC_API_BASE_URL);
+      if (__DEV__) {
+        console.log("🔍 Testing API connection...");
+        console.log("  Environment variables:");
+        console.log("    EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
+        console.log("    EXPO_PUBLIC_API_BASE_URL:", process.env.EXPO_PUBLIC_API_BASE_URL);
+      }
       
       // Test basic connection to Django admin
       const response = await fetch(`${API_BASE_URL}/admin/`);
-      console.log("✅ Basic connection test:", response.status);
+      if (__DEV__) {
+        console.log("✅ Basic connection test:", response.status);
+      }
       
       // Test a simple API endpoint that doesn't require authentication
       try {
         const apiResponse = await api.get("/users/colleges/");
-        console.log("✅ API connection test successful:", apiResponse.status);
+        if (__DEV__) {
+          console.log("✅ API connection test successful:", apiResponse.status);
+        }
       } catch (apiError: any) {
-        console.log("⚠️ API test failed, trying without auth...");
+        if (__DEV__) {
+          console.log("⚠️ API test failed, trying without auth...");
+        }
         // Try without authentication
         const noAuthResponse = await fetch(`${API_BASE_URL}/api/users/colleges/`);
-        console.log("✅ No-auth API test:", noAuthResponse.status);
+        if (__DEV__) {
+          console.log("✅ No-auth API test:", noAuthResponse.status);
+        }
         if (noAuthResponse.ok) {
           const data = await noAuthResponse.text();
-          console.log("✅ API response:", data.substring(0, 100) + "...");
+          if (__DEV__) {
+            console.log("✅ API response:", data.substring(0, 100) + "...");
+          }
         }
       }
     } catch (error) {
-      console.error("❌ API connection test failed:", error);
+      if (__DEV__) {
+        console.error("❌ API connection test failed:", error);
+      }
     }
   };
 
@@ -80,9 +94,11 @@ export default function LoginScreen() {
   try {
     setLoading(true);
     
-    console.log("🔍 Login attempt starting...");
-    console.log("  Username:", form.username);
-    console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
+    if (__DEV__) {
+      console.log("🔍 Login attempt starting...");
+      console.log("  Username:", form.username);
+      console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
+    }
     
     // Clear any existing token for fresh login
     await AsyncStorage.removeItem("@auth_token");
@@ -95,7 +111,9 @@ export default function LoginScreen() {
       password: form.password,
     });
 
-    console.log("✅ Login Success:", response.data);
+    if (__DEV__) {
+      console.log("✅ Login Success");
+    }
 
     const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
@@ -133,43 +151,43 @@ export default function LoginScreen() {
             if (!hasUserLoggedInBefore) {
               // First time login for this user
               await AsyncStorage.setItem(userFirstLoginKey, "true");
-              console.log("🎯 First-time user - navigating to Profile");
+              if (__DEV__) console.log("🎯 First-time user - navigating to Profile");
               navigation.reset({
                 index: 0,
                 routes: [{ name: "Profile" }],
               });
             } else {
               // Returning user
-              console.log("🎯 Returning user - navigating to Tabs");
+              if (__DEV__) console.log("🎯 Returning user - navigating to Tabs");
               
               // Send FCM token to backend after login
-              console.log('[Login][DEBUG] Starting FCM setup process');
+              if (__DEV__) console.log('[Login][DEBUG] Starting FCM setup process');
               try {
-                console.log('[Login][DEBUG] About to call getFcmToken()');
+                if (__DEV__) console.log('[Login][DEBUG] About to call getFcmToken()');
                 const fcmToken = await getFcmToken();
-                console.log('[Login][DEBUG] getFcmToken() completed, token:', fcmToken ? 'received' : 'null');
+                if (__DEV__) console.log('[Login][DEBUG] getFcmToken() completed, token:', fcmToken ? 'received' : 'null');
                 
                 if (fcmToken) {
-                  console.log('[Login][DEBUG] About to save FCM token to backend');
+                  if (__DEV__) console.log('[Login][DEBUG] About to save FCM token to backend');
                   await saveFcmTokenToBackend(fcmToken);
-                  console.log('[Login][DEBUG] FCM token saved to backend successfully');
+                  if (__DEV__) console.log('[Login][DEBUG] FCM token saved to backend successfully');
                 }
                 
                 // Set up notification listeners immediately after login
-                console.log('[Login][DEBUG] About to setup notification listeners');
+                if (__DEV__) console.log('[Login][DEBUG] About to setup notification listeners');
                 setupNotificationListeners(remoteMessage => {
-                  console.log('[FCM][FG][DEBUG] Foreground message received in LoginScreen handler:', remoteMessage);
+                  if (__DEV__) console.log('[FCM][FG][DEBUG] Foreground message received in LoginScreen handler');
                   // This callback will be called when a foreground message is received
                   if (remoteMessage && remoteMessage.notification) {
-                    console.log('[FCM][FG][DEBUG] Processing notification in LoginScreen callback');
+                    if (__DEV__) console.log('[FCM][FG][DEBUG] Processing notification in LoginScreen callback');
                   }
                 });
-                console.log('[Login][DEBUG] Notification listeners setup completed successfully');
+                if (__DEV__) console.log('[Login][DEBUG] Notification listeners setup completed successfully');
               } catch (err) {
-                console.error('[Login][ERROR] FCM setup failed:', err);
-                console.warn('[Login] Unable to send FCM token:', err);
+                if (__DEV__) console.error('[Login][ERROR] FCM setup failed:', err);
+                if (__DEV__) console.warn('[Login] Unable to send FCM token:', err);
               }
-              console.log('[Login][DEBUG] FCM setup process finished');
+              if (__DEV__) console.log('[Login][DEBUG] FCM setup process finished');
               
               // Navigate to main app
               navigation.reset({
@@ -182,7 +200,7 @@ export default function LoginScreen() {
       ]
     );
   } catch (error: any) {
-    console.error("❌ Login error details:", {
+    if (__DEV__) console.error("❌ Login error details:", {
       message: error.message,
       response: error.response?.data,
       status: error.response?.status,

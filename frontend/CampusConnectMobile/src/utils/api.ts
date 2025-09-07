@@ -11,11 +11,54 @@ if (!BASE_URL.endsWith('/')) BASE_URL += '/';
 // Export the API base URL (without /api suffix for media files)
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL || "https://campusconnect-backend-366k.onrender.com";
 
-// Debug logging
-console.log("🔍 API Configuration:");
-console.log("  BASE_URL:", BASE_URL);
-console.log("  API_BASE_URL:", API_BASE_URL);
-console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
+// Debug logging (dev only)
+if (__DEV__) {
+  console.log("🔍 API Configuration:");
+  console.log("  BASE_URL:", BASE_URL);
+  console.log("  API_BASE_URL:", API_BASE_URL);
+  console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
+}
+
+// Helper to safely redact sensitive fields from plain objects
+function redact(obj: any): any {
+  try {
+    if (!obj || typeof obj !== 'object') return obj;
+    if (obj instanceof FormData) return '[FormData]';
+    const clone: any = Array.isArray(obj) ? [...obj] : { ...obj };
+    const SENSITIVE_KEYS = new Set(['password','confirmPassword','otp','token','access','refresh','authorization','Authorization']);
+    const walk = (o: any) => {
+      if (!o || typeof o !== 'object') return;
+      Object.keys(o).forEach((k) => {
+        if (SENSITIVE_KEYS.has(k)) {
+          o[k] = '[REDACTED]';
+        } else if (o[k] && typeof o[k] === 'object') {
+          // Avoid recursing into React Native file objects
+          if (o[k]?.uri && o[k]?.type && o[k]?.name) {
+            o[k] = `[FILE ${o[k].name}]`;
+          } else {
+            walk(o[k]);
+          }
+        }
+      });
+    };
+    walk(clone);
+    return clone;
+  } catch {
+    return '[Unserializable]';
+  }
+}
+
+function isSensitiveEndpoint(url?: string): boolean {
+  if (!url) return false;
+  const u = url.toLowerCase();
+  return (
+    u.includes('/users/login') ||
+    u.includes('/users/register') ||
+    u.includes('/users/request-otp') ||
+    u.includes('/users/verify-otp') ||
+    u.includes('/jwt/token')
+  );
+}
 
 const api = axios.create({
   baseURL: BASE_URL,
@@ -35,15 +78,18 @@ api.interceptors.request.use(async (config) => {
     }
     // Construct the full URL for logging
     const fullUrl = `${BASE_URL}${config.url}`;
-    console.log("🚀 API Request:", {
-      url: config.url,
-      fullUrl: fullUrl,
-      method: config.method,
-      hasAuth: Boolean(access || legacyToken),
-      authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
-      headers: config.headers,
-      data: config.data ? (typeof config.data === 'string' ? JSON.parse(config.data) : config.data) : null
-    });
+    if (__DEV__) {
+      const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
+      console.log("🚀 API Request:", {
+        url: config.url,
+        fullUrl: fullUrl,
+        method: config.method,
+        hasAuth: Boolean(access || legacyToken),
+        authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
+        // Do not log headers to avoid leaking Authorization
+        data: safeData
+      });
+    }
   }
 
   if (access) {
@@ -77,42 +123,39 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    // Construct the full URL for logging
-    const fullUrl = response.config.baseURL ? 
-      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
-      response.config.url;
-      
-    console.log("✅ API Response Success:", {
-      status: response.status,
-      url: response.config.url,
-      fullUrl: fullUrl,
-      data: response.data
-    });
+    if (__DEV__) {
+      // Construct the full URL for logging
+      const fullUrl = response.config.baseURL ? 
+        `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
+        response.config.url;
+      console.log("✅ API Response Success:", {
+        status: response.status,
+        url: response.config.url,
+        fullUrl: fullUrl
+      });
+    }
     return response;
   },
   (error) => {
-    // Construct the full URL for logging
-    const fullUrl = error.config?.baseURL ? 
-      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
-      error.config?.url;
-      
-    // Enhanced error logging with more details
-    console.error("❌ API Response Error:", {
-      message: error.message,
-      status: error.response?.status,
-      url: error.config?.url,
-      fullUrl: fullUrl,
-      data: error.response?.data,
-      headers: error.config?.headers,
-      method: error.config?.method,
-      // For payment endpoints, log additional details
-      isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
-      requestData: error.config?.data ? JSON.parse(error.config.data) : null
-    });
-    
-    // Log stack trace for network errors
-    if (!error.response) {
-      console.error("Network error details:", error);
+    if (__DEV__) {
+      // Construct the full URL for logging
+      const fullUrl = error.config?.baseURL ? 
+        `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
+        error.config?.url;
+      const safeReqData = isSensitiveEndpoint(error.config?.url) ? '[REDACTED]' : redact(error.config?.data);
+      console.error("❌ API Response Error:", {
+        message: error.message,
+        status: error.response?.status,
+        url: error.config?.url,
+        fullUrl: fullUrl,
+        method: error.config?.method,
+        isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
+        requestData: safeReqData
+      });
+      // Log stack trace for network errors
+      if (!error.response) {
+        console.error("Network error details:", error);
+      }
     }
     
     return Promise.reject(error);
