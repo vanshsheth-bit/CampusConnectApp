@@ -15,7 +15,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.campusconnect",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -27,8 +27,9 @@
         "monochromeImage": "./assets/adaptive-icon-mono.png"
       },
       "edgeToEdgeEnabled": true,
+      "appName": "Flindle",
       "package": "com.campusconnect",
-      "versionCode": 5
+      "versionCode": 6
     },
     "web": {
       "favicon": "./assets/favicon.png"
