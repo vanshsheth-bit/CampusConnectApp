@@ -5,7 +5,7 @@
 ## UPI Payments
 
 ### Payment Processing
-- All payments are processed securely via Razorpay
+- All payments are processed securely via DODO Payments
 - Payments are typically instant and confirmed within minutes
 - Failed payments are automatically refunded within 24 hours
 

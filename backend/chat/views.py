@@ -86,18 +86,20 @@ class SendMessageView(APIView):
         max_video_size = 20 * 1024 * 1024  # 20MB
         content_type = getattr(media, 'content_type', None)
         file_size = getattr(media, 'size', 0)
-        if media_type == 'image':
-            if content_type not in allowed_image_types:
-                return Response({'error': 'Only JPG, JPEG, PNG, and GIF images are allowed.'}, status=400)
-            if file_size > max_image_size:
-                return Response({'error': 'Image must be 5MB or less.'}, status=400)
-        elif media_type == 'video':
-            if content_type not in allowed_video_types:
-                return Response({'error': 'Only MP4, MOV, and WEBM videos are allowed.'}, status=400)
-            if file_size > max_video_size:
-                return Response({'error': 'Video must be 20MB or less.'}, status=400)
-        else:
-            return Response({'error': 'Unsupported media type.'}, status=400)
+        # Validate media only if a file is provided; allow text-only messages without media_type
+        if media:
+            if media_type == 'image':
+                if content_type not in allowed_image_types:
+                    return Response({'error': 'Only JPG, JPEG, PNG, and GIF images are allowed.'}, status=400)
+                if file_size > max_image_size:
+                    return Response({'error': 'Image must be 5MB or less.'}, status=400)
+            elif media_type == 'video':
+                if content_type not in allowed_video_types:
+                    return Response({'error': 'Only MP4, MOV, and WEBM videos are allowed.'}, status=400)
+                if file_size > max_video_size:
+                    return Response({'error': 'Video must be 20MB or less.'}, status=400)
+            else:
+                return Response({'error': 'Unsupported media type.'}, status=400)
 
         if not receiver_id or (not message and not media):
             logger.warning("Missing required fields")
@@ -257,7 +259,8 @@ class SendMessageView(APIView):
                     'sender_photo': str(sender.profile_photo.url) if sender.profile_photo else ''
                 }
             )
-            return Response(serializer.data, status=201)
+        # Always respond with created message payload (even if no FCM token)
+        return Response(serializer.data, status=201)
 
 
 class DeleteMessageView(APIView):

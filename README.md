@@ -5,7 +5,7 @@ A campus social networking app with real-time chat, profile management, and UPI 
 ## Features
 - User profiles and college-based matching
 - Real-time chat with media sharing (images, videos)
-- Payment integration via Razorpay
+- Payment integration via Dodo Payments
 - XP system and rewards
 - College-based networking and discovery
 - Profile verification and security
@@ -14,7 +14,7 @@ A campus social networking app with real-time chat, profile management, and UPI 
 - **Frontend:** React Native (Expo)
 - **Backend:** Django REST Framework
 - **Database:** SQLite/PostgreSQL
-- **Payments:** Razorpay
+- **Payments:** Dodo Payments
 - **Real-time:** WebSockets
 - **Authentication:** Token-based
 
@@ -26,4 +26,4 @@ A campus social networking app with real-time chat, profile management, and UPI 
 ## Privacy & Security
 - User data is encrypted and secure
 - No personal information is shared without consent
-- All payments are processed securely via Razorpay 
+- All payments are processed securely via Dodo Payments 
