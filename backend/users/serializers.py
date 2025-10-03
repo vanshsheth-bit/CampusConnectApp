@@ -42,7 +42,6 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             'intent',
             'college',
             'college_name',
-            'college_id_photo',
             'referral_code',
             'year',
             'branch',
@@ -122,7 +121,6 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             intent=validated_data['intent'],
             college=college,
             college_name=final_college_name,
-            college_id_photo=validated_data.get('college_id_photo'),
             year=year,
             branch=branch,
             is_verified=False
