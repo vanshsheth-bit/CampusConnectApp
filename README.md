@@ -1,4 +1,4 @@
-# CampusConnect
+# Frindle
 
 A campus social networking app with real-time chat, profile management, and UPI payment integration.
 

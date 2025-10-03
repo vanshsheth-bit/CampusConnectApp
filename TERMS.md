@@ -4,8 +4,8 @@
 
 **Effective Date:** 2025-07-26
 
-**App Name:** CampusConnect  
-**Developer:** CampusConnect Team  
+**App Name:** Frindle  
+**Developer:** Frindle Team  
 **Contact Email:** campusconnect200528@gmail.com
 
 ## 1. Acceptance of Terms

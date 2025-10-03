@@ -1,4 +1,4 @@
-# CampusConnect Production Deployment Checklist
+# Flindle Production Deployment Checklist
 
 ## 🚀 Pre-Deployment Checklist
 

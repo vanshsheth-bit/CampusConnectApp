@@ -251,7 +251,7 @@ export default function LoginScreen() {
       <View style={styles.bgShapePurple} />
 
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>CampusConnect</Text>
+        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>Flindle</Text>
         <Text style={[styles.subtitle, isDark && { color: "#94a3b8" }]}>
           Find friends, study partners or love — all on campus
         </Text>
