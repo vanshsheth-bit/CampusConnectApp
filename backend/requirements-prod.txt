@@ -23,3 +23,6 @@ psycopg[binary]==3.2.9
 # Text processing
 fuzzywuzzy==0.18.0
 python-Levenshtein==0.12.2  # Speeds up fuzzywuzzy
+
+# Email via HTTPS (Resend with Anymail)
+django-anymail[resend]==10.4

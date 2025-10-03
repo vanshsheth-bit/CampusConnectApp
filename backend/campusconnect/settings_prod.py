@@ -216,18 +216,25 @@ LOGGING = {
     },
 }
 
-# Email settings for production
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', 'your-email@gmail.com')
-EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', 'your-app-password')
-DEFAULT_FROM_EMAIL = 'noreply@campusconnect.com'
+# Email settings for production (Resend via Anymail)
+# Ensure anymail is installed and present in INSTALLED_APPS
+if 'anymail' not in INSTALLED_APPS:
+    INSTALLED_APPS.insert(0, 'anymail')
 
-# Fallback to console if email not configured
-if not EMAIL_HOST_USER or EMAIL_HOST_USER == 'your-email@gmail.com':
-    logger.warning("Email not configured, using console backend")
+EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+ANYMAIL = {
+    'RESEND_API_KEY': os.environ.get('RESEND_API_KEY', ''),
+}
+# Update sender branding; change when you finalize domain/email
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@flindle.app')
+SERVER_EMAIL = DEFAULT_FROM_EMAIL
+
+# Keep a short timeout as a safety net (used by SMTP backends; harmless with Anymail)
+EMAIL_TIMEOUT = 5
+
+# Fallback to console if API key missing
+if not ANYMAIL['RESEND_API_KEY']:
+    logger.warning('RESEND_API_KEY missing; using console email backend')
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Razorpay settings

@@ -13,6 +13,9 @@ import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 import { Linking } from 'react-native';
 
+// TODO: Replace with your Flindle domain when ready; for now, use backend legal pages
+const LEGAL_BASE = 'https://campusconnect-backend-366k.onrender.com';
+
 type SectionProps = {
   title: string;
   children: React.ReactNode;
@@ -487,7 +490,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                   <TouchableOpacity onPress={() => { Clipboard.setString(referralCode); }} style={{ marginRight: 24 }}>
                     <Text style={{ color: theme === 'dark' ? '#a5b4fc' : '#3B82F6', fontWeight: 'bold' }}>Copy</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on CampusConnect! Use my referral code: ${referralCode}` }); }}>
+                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on Flindle! Use my referral code: ${referralCode}` }); }}>
                     <Text style={{ color: theme === 'dark' ? '#10B981' : '#10B981', fontWeight: 'bold' }}>Share</Text>
                   </TouchableOpacity>
                 </View>
@@ -522,7 +525,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
         </TouchableOpacity>
         <TouchableOpacity style={themedStyles.row} onPress={() => {
           const email = 'campusconnect200528@gmail.com';
-          const subject = encodeURIComponent('CampusConnect App Support');
+          const subject = encodeURIComponent('Flindle App Support');
           const body = encodeURIComponent('Please describe your issue or question below.\n\n');
           const mailto = `mailto:${email}?subject=${subject}&body=${body}`;
           Linking.openURL(mailto);
@@ -546,7 +549,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
               }
               const data = response.data;
               const jsonStr = JSON.stringify(data, null, 2);
-              const fileUri = FileSystem.cacheDirectory + `campusconnect-gdpr-export-${Date.now()}.json`;
+              const fileUri = FileSystem.cacheDirectory + `flindle-gdpr-export-${Date.now()}.json`;
               await FileSystem.writeAsStringAsync(fileUri, jsonStr, { encoding: FileSystem.EncodingType.UTF8 });
               if (!(await Sharing.isAvailableAsync())) {
                 Alert.alert('Export Successful', 'Your data was saved as a file, but sharing is not available on this device.');
@@ -564,13 +567,17 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           <Feather name="download" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Download My Data</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/terms`)}>
           <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Terms of Service</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'privacy' })}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/privacy`)}>
           <Feather name="shield" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Privacy Policy</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/deletion`)}>
+          <Feather name="trash-2" size={20} color="#4f46e5" style={themedStyles.icon} />
+          <Text style={themedStyles.rowText}>Account Deletion Policy</Text>
         </TouchableOpacity>
         <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'guidelines' })}>
           <Feather name="users" size={20} color="#4f46e5" style={themedStyles.icon} />
