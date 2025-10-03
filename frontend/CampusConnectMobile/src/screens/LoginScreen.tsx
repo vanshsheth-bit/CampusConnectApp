@@ -19,7 +19,7 @@ import { BlurView } from "expo-blur";
 import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { setJwtTokens } from "../utils/api";
+import api, { setJwtTokens, clearAuthTokens } from "../utils/api";
 import { API_BASE_URL } from "../utils/api";
 
 
@@ -93,6 +93,8 @@ export default function LoginScreen() {
 
   try {
     setLoading(true);
+    // Clear any stale tokens to prevent unauthorized calls during login
+    await clearAuthTokens();
     
     if (__DEV__) {
       console.log("🔍 Login attempt starting...");
@@ -100,7 +102,7 @@ export default function LoginScreen() {
       console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
     }
     
-    // Clear any existing token for fresh login
+    // Clear any legacy AsyncStorage tokens (kept for backward compatibility)
     await AsyncStorage.removeItem("@auth_token");
     await AsyncStorage.removeItem("@jwt_access");
     await AsyncStorage.removeItem("@jwt_refresh");
