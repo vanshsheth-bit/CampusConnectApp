@@ -40,8 +40,36 @@ import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
 
 // Normalize WS base URL (remove trailing slashes). We always append '/ws/chat/...'
-const RAW_WS_BASE = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com';
-const WS_BASE_URL = RAW_WS_BASE.replace(/\/+$/, '');
+// Prefer EXPO_PUBLIC_WS_URL. Otherwise, derive from API_BASE_URL by swapping scheme and stripping '/api'.
+const deriveWsBaseFromApi = () => {
+  try {
+    const apiOrigin = API_BASE_URL.replace(/\/?api\/?$/, '');
+    const withoutScheme = apiOrigin.replace(/^https?:\/\//, '');
+    const scheme = apiOrigin.startsWith('https') ? 'wss' : 'ws';
+    return `${scheme}://${withoutScheme}`;
+  } catch (_e) {
+    return 'wss://campusconnect-backend-366k.onrender.com';
+  }
+};
+const RAW_WS_BASE = (process.env.EXPO_PUBLIC_WS_URL as string) || deriveWsBaseFromApi();
+// If EXPO_PUBLIC_WS_URL mistakenly includes '/ws', strip it; we will append '/ws/chat/...'
+const WS_BASE_URL = RAW_WS_BASE.replace(/\/ws\/?$/, '').replace(/\/+$/, '');
+
+// Small helper to wait briefly for auth tokens before hitting protected endpoints
+const awaitAuth = async (timeoutMs = 3000): Promise<boolean> => {
+  const start = Date.now();
+  // Poll SecureKV for up to timeoutMs
+  while (Date.now() - start < timeoutMs) {
+    const [access, legacy] = await Promise.all([
+      SecureKV.get('@jwt_access'),
+      SecureKV.get('@auth_token'),
+    ]);
+    if (access || legacy) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  if (__DEV__) console.warn('[ChatRoom] Auth not available after wait; skipping protected call');
+  return false;
+};
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
@@ -77,6 +105,8 @@ const ChatRoomScreen: React.FC = () => {
     const fetchUserProfile = async () => {
       if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
       try {
+        const hasAuth = await awaitAuth();
+        if (!hasAuth) return;
         const res = await api.get(`/users/profile/${userId}/`);
         if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetched user profile');
         // Update local header identity state using tolerant fallbacks
@@ -184,9 +214,11 @@ useEffect(() => {
     fetchUserId();
   }, []);
 
-  // Fetch chat history on mount
+  // Fetch chat history on mount (guarded by auth availability)
   useEffect(() => {
     const fetchHistory = async () => {
+      const hasAuth = await awaitAuth();
+      if (!hasAuth) return;
       setLoading(true);
       try {
         const res = await api.get(`/chat/history/${userId}/`);
@@ -230,9 +262,11 @@ useEffect(() => {
     return () => { if (interval) clearInterval(interval); };
   }, [userId]);
 
-  // Fetch block status from profile API
+  // Fetch block status from profile API (guarded by auth availability)
   useEffect(() => {
     const fetchBlockStatus = async () => {
+      const hasAuth = await awaitAuth();
+      if (!hasAuth) return;
       try {
         const res = await api.get(`/users/profile/${userId}/`);
         setIsBlockedByMe(res.data.is_blocked_by_me || false);
@@ -253,7 +287,8 @@ useEffect(() => {
 
   // WebSocket connection
   useEffect(() => {
-    if (!matchId || !currentUserId) return;
+    // Don't block on currentUserId; auth is via tokens in query string
+    if (!matchId) return;
 
     const connectWebSocket = async () => {
       const access = await SecureKV.get('@jwt_access');
@@ -269,7 +304,7 @@ useEffect(() => {
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      if (__DEV__) console.log('[WebSocket] Attempting to connect', { wsUrl: wsUrl.replace(/(access|token)=[^&]+/,'$1=[REDACTED]'), auth: using });
+      if (__DEV__) console.log('[WebSocket] Attempting to connect', { base: WS_BASE_URL, matchId, auth: using, wsUrl: wsUrl.replace(/(access|token)=[^&]+/,'$1=[REDACTED]') });
       
       ws.current = new WebSocket(wsUrl);
       

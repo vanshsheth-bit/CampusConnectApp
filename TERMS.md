@@ -31,7 +31,7 @@ You agree not to:
 - You can request deletion of your data at any time
 
 ## 5. Payments and XP
-- All payments are processed securely via Razorpay
+- All payments are processed securely via DODO Payments
 - XP credits are non-refundable once used
 - Unused XP can be refunded within 24 hours of purchase
 - Payment disputes should be reported within 7 days
