@@ -36,19 +36,18 @@
     },
     "extra": {
       "eas": {
-        "projectId": "5170c2d8-5520-4345-a0e4-c0fa2ec31040"
+        "projectId": "236d6918-a482-42ea-82cb-be6ad0f95b2a"
       }
     },
-
     "plugins": [
       "expo-build-properties",
       "expo-secure-store"
     ],
-    "owner": "vanshsheth28"
+    "owner": "vanshsheth"
   },
   "env": {
     "EXPO_PUBLIC_API_URL": "https://campusconnect-backend-366k.onrender.com/api",
     "EXPO_PUBLIC_API_BASE_URL": "https://campusconnect-backend-366k.onrender.com",
-    "EXPO_PUBLIC_WS_URL": "wss://campusconnect-backend-366k.onrender.com"
+    "EXPO_PUBLIC_WS_URL": "wss://campusconnect-backend-366k.onrender.com/ws"
   }
 }
