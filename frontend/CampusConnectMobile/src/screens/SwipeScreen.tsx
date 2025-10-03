@@ -179,7 +179,7 @@ const SwipeScreen: React.FC = () => {
       {/* Header */}
       <View style={[themedStyles.header, { paddingTop: 8 }]}> 
         <View style={themedStyles.headerRow}>
-          <Text style={themedStyles.headerTitle}>Campus Connect</Text>
+          <Text style={themedStyles.headerTitle}>Flindle</Text>
           <TouchableOpacity style={themedStyles.headerIcon} onPress={() => navigation.navigate('Notifications')}>
             <Ionicons name="notifications-outline" size={26} color={'#a21caf'} />
             {unreadCount > 0 && <View style={themedStyles.notificationDot} />}
