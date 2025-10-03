@@ -6,8 +6,8 @@ import { SITE } from '../config/site';
 export default function FAQ() {
   const faqs = [
     {
-      q: 'Is CampusConnect only for students?',
-      a: 'Yes. CampusConnect is designed for college students. Some features may require optional college email verification to reduce spam and fake profiles.'
+      q: 'Is Flindle only for students?',
+      a: 'Yes. Flindle is designed for college students. Some features may require optional college email verification to reduce spam and fake profiles.'
     },
     {
       q: 'How do you protect my privacy?',
@@ -23,7 +23,7 @@ export default function FAQ() {
     },
     {
       q: 'Is the app free?',
-      a: 'CampusConnect is free to start. We may offer optional premium features to enhance your experience.'
+      a: 'Flindle is free to start. We may offer optional premium features to enhance your experience.'
     },
   ];
 
@@ -52,7 +52,7 @@ export default function FAQ() {
         <section className="section">
           <div className="container max-w-3xl">
             <h1 className="section-title">Frequently Asked Questions</h1>
-            <p className="section-subtitle">Answers to common questions about safety, privacy, and how CampusConnect works.</p>
+            <p className="section-subtitle">Answers to common questions about safety, privacy, and how Flindle works.</p>
             <div className="mt-8 divide-y divide-gray-200 border border-gray-200 rounded-xl bg-white">
               {faqs.map((f) => (
                 <details key={f.q} className="p-5">

@@ -6,7 +6,7 @@ export default function Hero() {
       <div className="container grid gap-10 lg:grid-cols-2 items-center">
         <div>
           <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-gray-900">Meet people you actually want to meet.</h1>
-          <p className="mt-4 text-lg text-gray-700">CampusConnect helps you discover genuine connections on your campus with privacy-first matchmaking.</p>
+          <p className="mt-4 text-lg text-gray-700">Flindle helps you discover genuine connections on your campus with privacy-first matchmaking.</p>
           <div className="mt-8"><DownloadButtons /></div>
         </div>
         <div className="grid grid-cols-3 gap-3 sm:gap-4">

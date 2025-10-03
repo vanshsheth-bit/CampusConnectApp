@@ -216,14 +216,14 @@ LOGGING = {
     },
 }
 
-# Email settings for production (Resend via Anymail)
+# Email settings for production (Brevo/Sendinblue via Anymail)
 # Ensure anymail is installed and present in INSTALLED_APPS
 if 'anymail' not in INSTALLED_APPS:
     INSTALLED_APPS.insert(0, 'anymail')
 
-EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
+EMAIL_BACKEND = 'anymail.backends.sendinblue.EmailBackend'
 ANYMAIL = {
-    'RESEND_API_KEY': os.environ.get('RESEND_API_KEY', ''),
+    'SENDINBLUE_API_KEY': os.environ.get('SENDINBLUE_API_KEY', ''),
 }
 # Update sender branding; change when you finalize domain/email
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@flindle.app')
@@ -233,8 +233,8 @@ SERVER_EMAIL = DEFAULT_FROM_EMAIL
 EMAIL_TIMEOUT = 5
 
 # Fallback to console if API key missing
-if not ANYMAIL['RESEND_API_KEY']:
-    logger.warning('RESEND_API_KEY missing; using console email backend')
+if not ANYMAIL['SENDINBLUE_API_KEY']:
+    logger.warning('SENDINBLUE_API_KEY missing; using console email backend')
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 # Razorpay settings
