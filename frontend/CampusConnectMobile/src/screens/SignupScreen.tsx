@@ -240,8 +240,7 @@ export default function SignupScreen() {
       if (!college) newErrors.college = "College is required.";
       if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
       if (!intent) newErrors.intent = "Intent is required.";
-      // College ID photo no longer required
-      // if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
+      if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
       if (!year) newErrors.year = "Year is required.";
       if (!branch) newErrors.branch = "Branch is required.";
       if (password && confirmPassword && password !== confirmPassword) {
@@ -292,14 +291,13 @@ export default function SignupScreen() {
       if (year) data.append("year", year);
       if (branch) data.append("branch", branch);
 
-      // College ID photo disabled; do not include in signup payload
-      // if (collegeIdPhoto) {
-      //   data.append("college_id_photo", {
-      //     uri: collegeIdPhoto.uri,
-      //     name: collegeIdPhoto.fileName || "college_id_photo.jpg",
-      //     type: "image/jpeg",
-      //   } as any);
-      // }
+      if (collegeIdPhoto) {
+        data.append("college_id_photo", {
+          uri: collegeIdPhoto.uri,
+          name: collegeIdPhoto.fileName || "college_id_photo.jpg",
+          type: "image/jpeg",
+        } as any);
+      }
 
       console.log("🚀 Sending registration request...");
       const response = await api.post("/users/register/", data, {
@@ -479,12 +477,11 @@ export default function SignupScreen() {
                 style={styles.input}
               />
 
-              {/* College ID upload disabled */}
-              {/* <TouchableOpacity onPress={pickImage} style={styles.uploadButton} disabled={loading}>
+              <TouchableOpacity onPress={pickImage} style={styles.uploadButton} disabled={loading}>
                 <Text style={styles.uploadText}>
                   {formData.collegeIdPhoto ? "ID Selected ✅" : "Upload College ID 📷"}
                 </Text>
-              </TouchableOpacity> */}
+              </TouchableOpacity>
 
               <TextInput
                 placeholder="Password"

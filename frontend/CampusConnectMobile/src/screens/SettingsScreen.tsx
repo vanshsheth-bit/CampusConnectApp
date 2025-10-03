@@ -567,15 +567,15 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           <Feather name="download" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Download My Data</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/terms`)}>
           <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Terms of Service</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'privacy' })}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/privacy`)}>
           <Feather name="shield" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Privacy Policy</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/deletion`)}>
           <Feather name="trash-2" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Account Deletion Policy</Text>
         </TouchableOpacity>

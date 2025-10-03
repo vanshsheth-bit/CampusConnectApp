@@ -19,7 +19,7 @@ import { BlurView } from "expo-blur";
 import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { setJwtTokens, clearAuthTokens, setAuthHeader } from "../utils/api";
+import api, { setJwtTokens } from "../utils/api";
 import { API_BASE_URL } from "../utils/api";
 
 
@@ -28,7 +28,6 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "
 
 
 import { saveFcmTokenToBackend } from '../utils/fcm-api';
-import { DeviceEventEmitter } from 'react-native';
 import { getFcmToken, setupNotificationListeners } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
@@ -94,8 +93,6 @@ export default function LoginScreen() {
 
   try {
     setLoading(true);
-    // Clear any stale tokens to prevent unauthorized calls during login
-    await clearAuthTokens();
     
     if (__DEV__) {
       console.log("🔍 Login attempt starting...");
@@ -103,7 +100,7 @@ export default function LoginScreen() {
       console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
     }
     
-    // Clear any legacy AsyncStorage tokens (kept for backward compatibility)
+    // Clear any existing token for fresh login
     await AsyncStorage.removeItem("@auth_token");
     await AsyncStorage.removeItem("@jwt_access");
     await AsyncStorage.removeItem("@jwt_refresh");
@@ -127,10 +124,6 @@ export default function LoginScreen() {
     // Persist JWT tokens for new flow
     if (access && refresh) {
       await setJwtTokens(access, refresh);
-      // Set axios header immediately so subsequent requests are authorized without waiting
-      setAuthHeader(access);
-      // Signal other screens that auth is ready for initial fetches
-      DeviceEventEmitter.emit('authReady');
     }
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
@@ -167,7 +160,7 @@ export default function LoginScreen() {
               // Returning user
               if (__DEV__) console.log("🎯 Returning user - navigating to Tabs");
               
-              // Send FCM token to backend after auth is ready
+              // Send FCM token to backend after login
               if (__DEV__) console.log('[Login][DEBUG] Starting FCM setup process');
               try {
                 if (__DEV__) console.log('[Login][DEBUG] About to call getFcmToken()');
@@ -239,7 +232,7 @@ export default function LoginScreen() {
       <View style={styles.bgShapePurple} />
 
       <ScrollView contentContainerStyle={styles.container}>
-        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>Flindle</Text>
+        <Text style={[styles.title, isDark && { color: "#e0e7ff" }]}>CampusConnect</Text>
         <Text style={[styles.subtitle, isDark && { color: "#94a3b8" }]}>
           Find friends, study partners or love — all on campus
         </Text>

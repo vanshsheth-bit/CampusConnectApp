@@ -14,7 +14,7 @@
 - Name, email address, phone number
 - College/university details
 - Profile information (bio, interests, photos)
-- Payment information (processed securely via Dodo Payments)
+- Payment information (processed securely via Razorpay)
 
 ### Usage Information
 - App usage patterns and preferences
@@ -48,7 +48,7 @@
 ### We Do Not Share
 - Your personal information with third parties
 - Your chat messages or private content
-- Your payment details (handled by Dodo Payments)
+- Your payment details (handled by Razorpay)
 - Your location data without consent
 
 ### We May Share
@@ -65,7 +65,7 @@
 - Limited access to personal information
 
 ### Payment Security
-- Payment processing handled by Dodo Payments
+- Payment processing handled by Razorpay
 - We do not store payment card details
 - All transactions are encrypted and secure
 

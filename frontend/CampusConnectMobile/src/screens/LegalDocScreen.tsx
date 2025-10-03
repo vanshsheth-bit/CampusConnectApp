@@ -39,43 +39,116 @@ By accessing and using Flindle, you accept and agree to be bound by the terms an
 - Do not harass, bully, or discriminate against other users
 - Do not share inappropriate, offensive, or illegal content
 - Do not impersonate others or create fake profiles
+
 ## 4. Privacy and Data
 - We collect and process your data as described in our Privacy Policy
 - You consent to our data practices by using the app
 - We implement security measures to protect your information
 
 ## 5. Payments and XP
-- All payments are processed securely via Dodo Payments
+- All payments are processed securely via Razorpay
 - XP points are earned through various activities
 - Payment terms and refunds are subject to our Refund Policy
 
 ## 6. Intellectual Property
 - Flindle and its content are protected by copyright
-{{ ... }}
+- You retain rights to your user-generated content
+- You grant us license to use your content within the app
+
+## 7. Termination
+- We may terminate or suspend your account for violations
+- You may delete your account at any time
+- Some terms survive account termination
+
+## 8. Disclaimers
+- Flindle is provided "as is"
+- We do not guarantee uninterrupted service
+- We are not responsible for user interactions or meetings
+
+## 9. Limitation of Liability
+- Our liability is limited to the amount you paid us
+- We are not liable for indirect or consequential damages
+
+## 10. Changes to Terms
+- We may update these terms from time to time
+- Continued use constitutes acceptance of new terms
+- We will notify users of significant changes
+
+## Contact
+For questions about these terms: campusconnect200528@gmail.com`
+        };
+      case 'privacy':
+        return {
+          title: 'Privacy Policy',
+          content: `# Privacy Policy
+
+**Last Updated:** 2025-07-26
+
+## Information We Collect
 
 ### Personal Information
 - Name, email, phone number
 - Profile information (photos, bio, preferences)
 - College and academic details
-- Payment information (processed securely via Dodo Payments)
+- Payment information (processed securely via Razorpay)
 
 ### Usage Information
 - App usage patterns and interactions
 - Messages and communications
 - Location data (if permitted)
-{{ ... }}
+- Device information and logs
+
+## How We Use Your Information
+
+### Primary Uses
+- Provide and maintain Flindle services
+- Match you with other users
+- Process payments and transactions
+- Send notifications and updates
+
+### Secondary Uses
+- Improve our services and user experience
+- Analyze usage patterns and trends
+- Prevent fraud and ensure security
+- Comply with legal obligations
+
+## Information Sharing
+
+### We Share With
+- Other users (as part of the matching process)
+- Service providers (payment processors, hosting)
+- Legal authorities (when required by law)
+
+### We Do Not Share
+- Your payment details (handled by Razorpay)
+- Private messages (unless required by law)
+- Personal information with third parties for marketing
+
+## Data Security
+- We implement industry-standard security measures
+- Data is encrypted in transit and at rest
+- Regular security audits and updates
+- Limited access to personal information
+
+## Your Rights
+- Access and update your personal information
+- Delete your account and associated data
+- Opt out of certain communications
+- Request data portability
+
 ## Data Retention
 - We retain data while your account is active
 - Deleted accounts are permanently removed within 30 days
 - Some data may be retained for legal compliance
 
 ## Payment Security
-- Payment processing handled by Dodo Payments
+- Payment processing handled by Razorpay
 - We do not store payment card information
 - All transactions are encrypted and secure
 
 ## Children's Privacy
 - Flindle is not intended for users under 18
+- We do not knowingly collect data from children
 - Contact us if you believe we have collected child data
 
 ## International Transfers

@@ -35,29 +35,11 @@ import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
-import { getWsBaseUrl, redactAuth } from '../utils/wsBase';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
 
-// Canonical WebSocket base URL
-const WS_BASE_URL = getWsBaseUrl();
-
-// Small helper to wait briefly for auth tokens before hitting protected endpoints
-const awaitAuth = async (timeoutMs = 3000): Promise<boolean> => {
-  const start = Date.now();
-  // Poll SecureKV for up to timeoutMs
-  while (Date.now() - start < timeoutMs) {
-    const [access, legacy] = await Promise.all([
-      SecureKV.get('@jwt_access'),
-      SecureKV.get('@auth_token'),
-    ]);
-    if (access || legacy) return true;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  if (__DEV__) console.warn('[ChatRoom] Auth not available after wait; skipping protected call');
-  return false;
-};
+const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
@@ -93,8 +75,6 @@ const ChatRoomScreen: React.FC = () => {
     const fetchUserProfile = async () => {
       if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
       try {
-        const hasAuth = await awaitAuth();
-        if (!hasAuth) return;
         const res = await api.get(`/users/profile/${userId}/`);
         if (__DEV__) console.log('[ChatRoomScreen][DEBUG] Fetched user profile');
         // Update local header identity state using tolerant fallbacks
@@ -202,11 +182,9 @@ useEffect(() => {
     fetchUserId();
   }, []);
 
-  // Fetch chat history on mount (guarded by auth availability)
+  // Fetch chat history on mount
   useEffect(() => {
     const fetchHistory = async () => {
-      const hasAuth = await awaitAuth();
-      if (!hasAuth) return;
       setLoading(true);
       try {
         const res = await api.get(`/chat/history/${userId}/`);
@@ -224,37 +202,26 @@ useEffect(() => {
     fetchHistory();
   }, [userId]);
 
-  // Fetch online status of chat partner (only when authenticated)
+  // Fetch online status of chat partner
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    let interval: NodeJS.Timeout;
     const fetchOnlineStatus = async () => {
       try {
-        // Ensure we have some auth before calling a protected endpoint
-        const access = await SecureKV.get('@jwt_access');
-        const legacy = await SecureKV.get('@auth_token');
-        if (!access && !legacy) {
-          if (__DEV__) console.warn('[ChatRoom] Skipping online-status poll: no auth token yet');
-          return;
-        }
         const res = await api.get(`/notifications/online-status/${userId}/`);
         setIsUserOnline(res.data.online);
-        // Optionally, setLastSeen(res.data.last_seen)
+        // Optionally, setLastSeen(res.data.last_seen) if backend provides it
       } catch (err) {
         setIsUserOnline(null);
       }
     };
-    // Initial attempt
     fetchOnlineStatus();
-    // Poll every 10s, guarded by auth check inside
-    interval = setInterval(fetchOnlineStatus, 10000);
-    return () => { if (interval) clearInterval(interval); };
+    interval = setInterval(fetchOnlineStatus, 10000); // Poll every 10s
+    return () => clearInterval(interval);
   }, [userId]);
 
-  // Fetch block status from profile API (guarded by auth availability)
+  // Fetch block status from profile API
   useEffect(() => {
     const fetchBlockStatus = async () => {
-      const hasAuth = await awaitAuth();
-      if (!hasAuth) return;
       try {
         const res = await api.get(`/users/profile/${userId}/`);
         setIsBlockedByMe(res.data.is_blocked_by_me || false);
@@ -275,8 +242,7 @@ useEffect(() => {
 
   // WebSocket connection
   useEffect(() => {
-    // Don't block on currentUserId; auth is via tokens in query string
-    if (!matchId) return;
+    if (!matchId || !currentUserId) return;
 
     const connectWebSocket = async () => {
       const access = await SecureKV.get('@jwt_access');
@@ -287,12 +253,11 @@ useEffect(() => {
         return;
       }
 
-      const using = access ? 'jwt' : (legacy ? 'legacy' : 'none');
       const qs = access
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      if (__DEV__) console.log('[WebSocket] Attempting to connect', { base: WS_BASE_URL, matchId, auth: using, wsUrl: redactAuth(wsUrl) });
+      if (__DEV__) console.log('[WebSocket] Attempting to connect');
       
       ws.current = new WebSocket(wsUrl);
       
@@ -458,7 +423,7 @@ useEffect(() => {
 
   // Mark messages as read when user is active
   useEffect(() => {
-    if (messages.length > 0 && ws.current?.readyState === WebSocket.OPEN) {
+    if (messages.length > 0 && ws.current && ws.current.readyState === 1) {
       const unreadMessages = messages.filter(msg => 
         msg.sender !== currentUserId && !msg.is_read
       );
@@ -508,11 +473,11 @@ useEffect(() => {
   const handleTyping = (text: string) => {
     setInput(text);
     
-    if (ws.current?.readyState === WebSocket.OPEN) {
+    if (ws.current && ws.current.readyState === 1) {
       // Send typing event
-      ws.current.send(JSON.stringify({
-        type: 'typing',
-        is_typing: text.length > 0
+      ws.current.send(JSON.stringify({ 
+        type: 'typing', 
+        is_typing: text.length > 0 
       }));
     }
   };
@@ -530,7 +495,7 @@ useEffect(() => {
     
     try {
       // Check if WebSocket is connected and working
-      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+      if (ws.current && ws.current.readyState === 1) {
         if (__DEV__) console.log('[WebSocket] Sending message via WebSocket');
         
         // Optimistically add message to UI with a temporary ID
@@ -686,7 +651,7 @@ useEffect(() => {
         ));
         
         // If WebSocket is connected, send a message to notify other clients
-        if (ws.current && ws.current.readyState === WebSocket.OPEN) {
+        if (ws.current && ws.current.readyState === 1) {
           try {
             // Send a notification through WebSocket to ensure real-time updates
             ws.current.send(JSON.stringify({
