@@ -20,6 +20,7 @@ import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { setJwtTokens } from "../utils/api";
+import { SecureKV } from "../utils/secureStorage";
 import { API_BASE_URL } from "../utils/api";
 
 
@@ -117,16 +118,34 @@ export default function LoginScreen() {
 
     const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
-    // Persist legacy token for backward compatibility
+    // Persist legacy token for backward compatibility (to both AsyncStorage and SecureKV)
     if (token) {
       await AsyncStorage.setItem("@auth_token", token);
+      await SecureKV.set("@auth_token", token);
     }
     // Persist JWT tokens for new flow
     if (access && refresh) {
       await setJwtTokens(access, refresh);
     }
+    // Ensure immediate authenticated calls by setting axios default header
+    if (access) {
+      api.defaults.headers.common.Authorization = `Bearer ${access}`;
+    } else if (token) {
+      api.defaults.headers.common.Authorization = `Token ${token}`;
+    }
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
+    }
+
+    // Verify auth works before proceeding to app to avoid 401 cascades
+    try {
+      const verify = await api.get('/users/profile/');
+      if (__DEV__) console.log('[Login][DEBUG] Auth verified. Profile loaded status:', verify.status);
+    } catch (e: any) {
+      if (__DEV__) console.error('[Login][ERROR] Auth verification failed after login:', e?.response?.status, e?.message);
+      Alert.alert('Login Issue', 'Logged in, but failed to load your profile. Please try again.');
+      setLoading(false);
+      return;
     }
 
     // Register for push notifications and send token to backend
