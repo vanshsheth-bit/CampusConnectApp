@@ -19,7 +19,7 @@ import { BlurView } from "expo-blur";
 import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import api, { setJwtTokens, clearAuthTokens } from "../utils/api";
+import api, { setJwtTokens, clearAuthTokens, setAuthHeader } from "../utils/api";
 import { API_BASE_URL } from "../utils/api";
 
 
@@ -28,6 +28,7 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "
 
 
 import { saveFcmTokenToBackend } from '../utils/fcm-api';
+import { DeviceEventEmitter } from 'react-native';
 import { getFcmToken, setupNotificationListeners } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
@@ -126,6 +127,10 @@ export default function LoginScreen() {
     // Persist JWT tokens for new flow
     if (access && refresh) {
       await setJwtTokens(access, refresh);
+      // Set axios header immediately so subsequent requests are authorized without waiting
+      setAuthHeader(access);
+      // Signal other screens that auth is ready for initial fetches
+      DeviceEventEmitter.emit('authReady');
     }
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
@@ -162,7 +167,7 @@ export default function LoginScreen() {
               // Returning user
               if (__DEV__) console.log("🎯 Returning user - navigating to Tabs");
               
-              // Send FCM token to backend after login
+              // Send FCM token to backend after auth is ready
               if (__DEV__) console.log('[Login][DEBUG] Starting FCM setup process');
               try {
                 if (__DEV__) console.log('[Login][DEBUG] About to call getFcmToken()');

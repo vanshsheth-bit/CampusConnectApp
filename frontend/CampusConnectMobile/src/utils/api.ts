@@ -302,6 +302,19 @@ export async function fetchBlockedUsers() {
   return res.data.blocked_users;
 }
 
+// Auth helpers for coordinating post-login flows
+export function setAuthHeader(access: string) {
+  if (access) {
+    api.defaults.headers.common.Authorization = `Bearer ${access}`;
+  } else {
+    delete (api.defaults.headers.common as any).Authorization;
+  }
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  return SecureKV.get('@jwt_access');
+}
+
 // Chat helpers
 export async function clearChat(match_id: number) {
   return api.post('/chat/clear/', { match_id }, { headers: { 'Content-Type': 'application/json' } });
