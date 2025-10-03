@@ -25,4 +25,4 @@ fuzzywuzzy==0.18.0
 python-Levenshtein==0.12.2  # Speeds up fuzzywuzzy
 
 # Email via HTTPS (Resend with Anymail)
-django-anymail[resend]==10.4
+django-anymail[resend]==13.1
