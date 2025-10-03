@@ -39,7 +39,9 @@ import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
 
-const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
+// Normalize WS base URL (remove trailing slashes). We always append '/ws/chat/...'
+const RAW_WS_BASE = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com';
+const WS_BASE_URL = RAW_WS_BASE.replace(/\/+$/, '');
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
@@ -202,21 +204,30 @@ useEffect(() => {
     fetchHistory();
   }, [userId]);
 
-  // Fetch online status of chat partner
+  // Fetch online status of chat partner (only when authenticated)
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: NodeJS.Timeout | null = null;
     const fetchOnlineStatus = async () => {
       try {
+        // Ensure we have some auth before calling a protected endpoint
+        const access = await SecureKV.get('@jwt_access');
+        const legacy = await SecureKV.get('@auth_token');
+        if (!access && !legacy) {
+          if (__DEV__) console.warn('[ChatRoom] Skipping online-status poll: no auth token yet');
+          return;
+        }
         const res = await api.get(`/notifications/online-status/${userId}/`);
         setIsUserOnline(res.data.online);
-        // Optionally, setLastSeen(res.data.last_seen) if backend provides it
+        // Optionally, setLastSeen(res.data.last_seen)
       } catch (err) {
         setIsUserOnline(null);
       }
     };
+    // Initial attempt
     fetchOnlineStatus();
-    interval = setInterval(fetchOnlineStatus, 10000); // Poll every 10s
-    return () => clearInterval(interval);
+    // Poll every 10s, guarded by auth check inside
+    interval = setInterval(fetchOnlineStatus, 10000);
+    return () => { if (interval) clearInterval(interval); };
   }, [userId]);
 
   // Fetch block status from profile API
@@ -253,11 +264,12 @@ useEffect(() => {
         return;
       }
 
+      const using = access ? 'jwt' : (legacy ? 'legacy' : 'none');
       const qs = access
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      if (__DEV__) console.log('[WebSocket] Attempting to connect');
+      if (__DEV__) console.log('[WebSocket] Attempting to connect', { wsUrl: wsUrl.replace(/(access|token)=[^&]+/,'$1=[REDACTED]'), auth: using });
       
       ws.current = new WebSocket(wsUrl);
       
