@@ -140,29 +140,44 @@ DATABASES = {
 logger.info("Using PostgreSQL database")
 
 
-# Channel layers - Require Redis in production (no fallback)
+# Channel layers - Prefer Redis in production, but do not crash if unavailable
 REDIS_URL = os.environ.get('REDIS_URL')
+USE_REDIS_CHANNEL_LAYER = False
+
 if not REDIS_URL:
-    raise ImproperlyConfigured("REDIS_URL is not set. Redis is required for Channels in production.")
+    logger.warning("REDIS_URL is not set. Falling back to InMemoryChannelLayer. WebSocket scale-out will be limited.")
+else:
+    try:
+        import redis
+        # Validate connection at startup with short timeouts so boot is not blocked indefinitely
+        r = redis.from_url(
+            REDIS_URL,
+            decode_responses=False,
+            socket_connect_timeout=2,
+            socket_timeout=2,
+        )
+        r.ping()
+        USE_REDIS_CHANNEL_LAYER = True
+        logger.info("Redis connection successful, using Redis for channels")
+    except Exception as e:
+        logger.warning(f"Redis not reachable at REDIS_URL. Falling back to InMemoryChannelLayer. Error: {e}")
 
-try:
-    import redis
-    # Validate connection at startup
-    r = redis.from_url(REDIS_URL, decode_responses=False)
-    r.ping()
-    logger.info("Redis connection successful, using Redis for channels")
-except Exception as e:
-    raise ImproperlyConfigured(f"Cannot connect to Redis at REDIS_URL. Error: {e}")
-
-# Configure Channels to use Redis (supports redis:// and rediss://)
-CHANNEL_LAYERS = {
-    'default': {
-        'BACKEND': 'channels_redis.core.RedisChannelLayer',
-        'CONFIG': {
-            'hosts': [REDIS_URL],
+# Configure Channels to use Redis when available, otherwise in-memory
+if USE_REDIS_CHANNEL_LAYER:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels_redis.core.RedisChannelLayer',
+            'CONFIG': {
+                'hosts': [REDIS_URL],
+            },
         },
-    },
-}
+    }
+else:
+    CHANNEL_LAYERS = {
+        'default': {
+            'BACKEND': 'channels.layers.InMemoryChannelLayer',
+        },
+    }
 
 # Static files
 STATIC_ROOT = BASE_DIR / "staticfiles"
