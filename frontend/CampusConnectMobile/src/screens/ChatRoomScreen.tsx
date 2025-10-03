@@ -35,25 +35,13 @@ import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
+import { getWsBaseUrl, redactAuth } from '../utils/wsBase';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
 
-// Normalize WS base URL (remove trailing slashes). We always append '/ws/chat/...'
-// Prefer EXPO_PUBLIC_WS_URL. Otherwise, derive from API_BASE_URL by swapping scheme and stripping '/api'.
-const deriveWsBaseFromApi = () => {
-  try {
-    const apiOrigin = API_BASE_URL.replace(/\/?api\/?$/, '');
-    const withoutScheme = apiOrigin.replace(/^https?:\/\//, '');
-    const scheme = apiOrigin.startsWith('https') ? 'wss' : 'ws';
-    return `${scheme}://${withoutScheme}`;
-  } catch (_e) {
-    return 'wss://campusconnect-backend-366k.onrender.com';
-  }
-};
-const RAW_WS_BASE = (process.env.EXPO_PUBLIC_WS_URL as string) || deriveWsBaseFromApi();
-// If EXPO_PUBLIC_WS_URL mistakenly includes '/ws', strip it; we will append '/ws/chat/...'
-const WS_BASE_URL = RAW_WS_BASE.replace(/\/ws\/?$/, '').replace(/\/+$/, '');
+// Canonical WebSocket base URL
+const WS_BASE_URL = getWsBaseUrl();
 
 // Small helper to wait briefly for auth tokens before hitting protected endpoints
 const awaitAuth = async (timeoutMs = 3000): Promise<boolean> => {
@@ -304,7 +292,7 @@ useEffect(() => {
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      if (__DEV__) console.log('[WebSocket] Attempting to connect', { base: WS_BASE_URL, matchId, auth: using, wsUrl: wsUrl.replace(/(access|token)=[^&]+/,'$1=[REDACTED]') });
+      if (__DEV__) console.log('[WebSocket] Attempting to connect', { base: WS_BASE_URL, matchId, auth: using, wsUrl: redactAuth(wsUrl) });
       
       ws.current = new WebSocket(wsUrl);
       
@@ -470,7 +458,7 @@ useEffect(() => {
 
   // Mark messages as read when user is active
   useEffect(() => {
-    if (messages.length > 0 && ws.current && ws.current.readyState === 1) {
+    if (messages.length > 0 && ws.current?.readyState === WebSocket.OPEN) {
       const unreadMessages = messages.filter(msg => 
         msg.sender !== currentUserId && !msg.is_read
       );
@@ -520,11 +508,11 @@ useEffect(() => {
   const handleTyping = (text: string) => {
     setInput(text);
     
-    if (ws.current && ws.current.readyState === 1) {
+    if (ws.current?.readyState === WebSocket.OPEN) {
       // Send typing event
-      ws.current.send(JSON.stringify({ 
-        type: 'typing', 
-        is_typing: text.length > 0 
+      ws.current.send(JSON.stringify({
+        type: 'typing',
+        is_typing: text.length > 0
       }));
     }
   };
@@ -542,7 +530,7 @@ useEffect(() => {
     
     try {
       // Check if WebSocket is connected and working
-      if (ws.current && ws.current.readyState === 1) {
+      if (ws.current && ws.current.readyState === WebSocket.OPEN) {
         if (__DEV__) console.log('[WebSocket] Sending message via WebSocket');
         
         // Optimistically add message to UI with a temporary ID
@@ -698,7 +686,7 @@ useEffect(() => {
         ));
         
         // If WebSocket is connected, send a message to notify other clients
-        if (ws.current && ws.current.readyState === 1) {
+        if (ws.current && ws.current.readyState === WebSocket.OPEN) {
           try {
             // Send a notification through WebSocket to ensure real-time updates
             ws.current.send(JSON.stringify({

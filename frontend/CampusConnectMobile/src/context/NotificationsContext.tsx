@@ -5,6 +5,7 @@ import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SecureKV } from '../utils/secureStorage';
+import { getWsBaseUrl, redactAuth } from '../utils/wsBase';
 
 interface Notification {
   id: number;
@@ -163,11 +164,12 @@ const unreadUsers = unreadUserIds.size;
     (async () => {
       const access = await SecureKV.get('@jwt_access');
       const legacy = await SecureKV.get('@auth_token');
-      const base = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com';
+      const base = getWsBaseUrl();
       if (access || legacy) {
         const wsUrl = access
           ? `${base}/ws/notifications/?access=${encodeURIComponent(access)}`
           : `${base}/ws/notifications/?token=${encodeURIComponent(legacy!)}`;
+        if (__DEV__) console.log('[NotificationsContext][WebSocket] Connecting...', { base, url: redactAuth(wsUrl) });
         ws = new WebSocket(wsUrl);
         ws.onmessage = (event) => {
           if (__DEV__) console.log('[NotificationsContext][WebSocket] Message received');
