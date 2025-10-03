@@ -57,7 +57,8 @@ class MessageHistoryView(APIView):
         if message_count == 0:
             logger.info("MessageHistory - No messages found for this chat pair.")
 
-        serializer = MessageSerializer(messages, many=True, context={'request': request})
+        # Use the same serializer as send/WS to keep payloads consistent
+        serializer = ChatMessageSerializer(messages, many=True, context={'request': request})
         # Debug log for every message
         for msg, data in zip(messages, serializer.data):
             logger.debug(f"Message ID: {msg.id}, Media Type: {data.get('media_type')}")
@@ -86,18 +87,21 @@ class SendMessageView(APIView):
         max_video_size = 20 * 1024 * 1024  # 20MB
         content_type = getattr(media, 'content_type', None)
         file_size = getattr(media, 'size', 0)
-        if media_type == 'image':
-            if content_type not in allowed_image_types:
-                return Response({'error': 'Only JPG, JPEG, PNG, and GIF images are allowed.'}, status=400)
-            if file_size > max_image_size:
-                return Response({'error': 'Image must be 5MB or less.'}, status=400)
-        elif media_type == 'video':
-            if content_type not in allowed_video_types:
-                return Response({'error': 'Only MP4, MOV, and WEBM videos are allowed.'}, status=400)
-            if file_size > max_video_size:
-                return Response({'error': 'Video must be 20MB or less.'}, status=400)
-        else:
-            return Response({'error': 'Unsupported media type.'}, status=400)
+        # Validate media type ONLY when a file is present; allow pure text messages
+        if media:
+            if media_type == 'image':
+                if content_type not in allowed_image_types:
+                    return Response({'error': 'Only JPG, JPEG, PNG, and GIF images are allowed.'}, status=400)
+                if file_size > max_image_size:
+                    return Response({'error': 'Image must be 5MB or less.'}, status=400)
+            elif media_type == 'video':
+                if content_type not in allowed_video_types:
+                    return Response({'error': 'Only MP4, MOV, and WEBM videos are allowed.'}, status=400)
+                if file_size > max_video_size:
+                    return Response({'error': 'Video must be 20MB or less.'}, status=400)
+            else:
+                return Response({'error': 'media_type is required and must be "image" or "video" when uploading media.'}, status=400)
+        # If no media provided, we accept text-only messages; further checks happen below
 
         if not receiver_id or (not message and not media):
             logger.warning("Missing required fields")
