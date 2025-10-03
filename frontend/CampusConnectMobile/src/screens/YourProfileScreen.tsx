@@ -312,7 +312,7 @@ export default function YourProfileScreen() {
 
   const handleShareReferral = () => {
     if (referralCode) {
-      Share.share({ message: `Join me on CampusConnect! Use my referral code: ${referralCode}` });
+      Share.share({ message: `Join me on Flindle! Use my referral code: ${referralCode}` });
     }
   };
 

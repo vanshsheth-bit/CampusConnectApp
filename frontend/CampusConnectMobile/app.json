@@ -39,6 +39,7 @@
         "projectId": "5170c2d8-5520-4345-a0e4-c0fa2ec31040"
       }
     },
+
     "plugins": [
       "expo-build-properties",
       "expo-secure-store"

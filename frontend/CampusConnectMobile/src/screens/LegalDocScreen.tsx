@@ -27,10 +27,10 @@ const LegalDocScreen: React.FC<LegalDocScreenProps> = ({ navigation, route }) =>
 **Last Updated:** 2025-07-26
 
 ## 1. Acceptance of Terms
-By accessing and using CampusConnect, you accept and agree to be bound by the terms and provision of this agreement.
+By accessing and using Flindle, you accept and agree to be bound by the terms and provision of this agreement.
 
 ## 2. User Eligibility
-- You must be at least 18 years old to use CampusConnect
+- You must be at least 18 years old to use Flindle
 - You must provide accurate and complete information
 - You are responsible for maintaining the security of your account
 
@@ -51,7 +51,7 @@ By accessing and using CampusConnect, you accept and agree to be bound by the te
 - Payment terms and refunds are subject to our Refund Policy
 
 ## 6. Intellectual Property
-- CampusConnect and its content are protected by copyright
+- Flindle and its content are protected by copyright
 - You retain rights to your user-generated content
 - You grant us license to use your content within the app
 
@@ -61,7 +61,7 @@ By accessing and using CampusConnect, you accept and agree to be bound by the te
 - Some terms survive account termination
 
 ## 8. Disclaimers
-- CampusConnect is provided "as is"
+- Flindle is provided "as is"
 - We do not guarantee uninterrupted service
 - We are not responsible for user interactions or meetings
 
@@ -101,7 +101,7 @@ For questions about these terms: campusconnect200528@gmail.com`
 ## How We Use Your Information
 
 ### Primary Uses
-- Provide and maintain CampusConnect services
+- Provide and maintain Flindle services
 - Match you with other users
 - Process payments and transactions
 - Send notifications and updates
@@ -147,7 +147,7 @@ For questions about these terms: campusconnect200528@gmail.com`
 - All transactions are encrypted and secure
 
 ## Children's Privacy
-- CampusConnect is not intended for users under 18
+- Flindle is not intended for users under 18
 - We do not knowingly collect data from children
 - Contact us if you believe we have collected child data
 
@@ -163,7 +163,7 @@ For questions about these terms: campusconnect200528@gmail.com`
 
 ## Contact Us
 - **Email:** campusconnect200528@gmail.com
-- **Business:** CampusConnect
+- **Business:** Flindle
 - **Support:** Available through in-app chat`
         };
       case 'guidelines':
@@ -173,7 +173,7 @@ For questions about these terms: campusconnect200528@gmail.com`
 
 **Last Updated:** 2025-07-26
 
-Welcome to CampusConnect! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
+Welcome to Flindle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
 
 ## 1. Be Respectful
 - Treat all users with kindness and respect.
@@ -196,7 +196,7 @@ Welcome to CampusConnect! To keep our community safe, respectful, and enjoyable 
 - No spam, scams, or commercial promotions.
 
 ## 5. Age Restrictions
-- You must be 18 years or older to use CampusConnect.
+- You must be 18 years or older to use Flindle.
 - Do not misrepresent your age.
 
 ## 6. Reporting and Enforcement
@@ -209,9 +209,9 @@ Welcome to CampusConnect! To keep our community safe, respectful, and enjoyable 
 
 ## 8. Legal Compliance
 - Follow all applicable laws and regulations.
-- Do not use CampusConnect for illegal activities.
+- Do not use Flindle for illegal activities.
 
-**We reserve the right to update these guidelines at any time. Continued use of CampusConnect constitutes acceptance of the latest guidelines.**
+**We reserve the right to update these guidelines at any time. Continued use of Flindle constitutes acceptance of the latest guidelines.**
 
 For questions or to report violations, contact: campusconnect200528@gmail.com`
         };

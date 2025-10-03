@@ -675,7 +675,7 @@ const XPScreen = () => {
         {
           id: 3,
           title: 'Refer a Friend',
-          description: 'Invite friends to join CampusConnect',
+          description: 'Invite friends to join Flindle',
           xpAmount: 0, // No XP for sharing, XP is earned when code is used
           icon: '👥',
           available: true,
@@ -853,7 +853,7 @@ const handleEarnAction = async (action: any) => {
         return;
       }
       Share.share({
-        message: `Join me on CampusConnect! Use my referral code: ${referralCode}`
+        message: `Join me on Flindle! Use my referral code: ${referralCode}`
       });
       return;
     }
