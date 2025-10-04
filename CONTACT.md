@@ -15,7 +15,7 @@
 ## Business Information
 
 ### Company Details
-- **Business Name:** Flindle
+- **Business Name:** Flingle
 - **Owner:** Vansh Sheth
 - **Type:** Campus Social Networking Platform
 - **Location:** India
@@ -40,7 +40,7 @@
 4. Have relevant information ready (transaction ID, error messages, etc.)
 
 ## Feedback and Suggestions
-We welcome feedback to improve Flindle:
+We welcome feedback to improve Flingle:
 - **Feature Requests:** Describe the feature and its benefits
 - **Bug Reports:** Include steps to reproduce and device details
 - **General Feedback:** Share your experience and suggestions

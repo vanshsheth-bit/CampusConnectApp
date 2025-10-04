@@ -258,7 +258,7 @@ ANYMAIL = {
     'SENDINBLUE_API_KEY': os.environ.get('SENDINBLUE_API_KEY', ''),
 }
 # Update sender branding; change when you finalize domain/email
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@flindle.app')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@Flingle.app')
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 
 # Keep a short timeout as a safety net (used by SMTP backends; harmless with Anymail)

@@ -3,7 +3,7 @@ import Head from 'next/head';
 import '../styles/globals.css';
 
 export default function App({ Component, pageProps }: AppProps) {
-  const title = 'Flindle — Meet people you actually want to meet';
+  const title = 'Flingle — Meet people you actually want to meet';
   const description = 'A safer, smarter way to meet people on your campus. Privacy-first matchmaking for iOS & Android.';
   const url = 'https://www.campusconnect.app/';
   const image = '/og.png';

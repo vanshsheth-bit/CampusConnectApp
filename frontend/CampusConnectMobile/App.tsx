@@ -16,7 +16,7 @@ import type { RootStackParamList } from './src/navigation/AppNavigator';
 import notifee, { EventType } from '@notifee/react-native';
 import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
 
-import { StatusBar } from 'react-native';
+import { StatusBar, AppState } from 'react-native';
 import { useTheme, ThemeContext } from './src/context/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './src/utils/api';
@@ -214,6 +214,25 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [initialRouteName]);
+
+  // Warm the backend and caches on app start and when returning to foreground
+  React.useEffect(() => {
+    const warm = async () => {
+      try {
+        await Promise.allSettled([
+          api.get('/chat/unread-summary/'),
+          api.get('/matching/matches/'),
+          api.get('/xp/summary/'), // adjust if your XP endpoint differs
+        ]);
+      } catch {}
+    };
+
+    warm();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') warm();
+    });
+    return () => sub.remove();
+  }, []);
 
   // Avoid flicker while deciding initial route
   if (bootstrapping) {

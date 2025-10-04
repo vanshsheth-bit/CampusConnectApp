@@ -13,7 +13,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 import { Linking } from 'react-native';
 
-// TODO: Replace with your Flindle domain when ready; for now, use backend legal pages
+// TODO: Replace with your Flingle domain when ready; for now, use backend legal pages
 const LEGAL_BASE = 'https://campusconnect-backend-366k.onrender.com';
 
 type SectionProps = {
@@ -490,7 +490,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                   <TouchableOpacity onPress={() => { Clipboard.setString(referralCode); }} style={{ marginRight: 24 }}>
                     <Text style={{ color: theme === 'dark' ? '#a5b4fc' : '#3B82F6', fontWeight: 'bold' }}>Copy</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on Flindle! Use my referral code: ${referralCode}` }); }}>
+                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on Flingle! Use my referral code: ${referralCode}` }); }}>
                     <Text style={{ color: theme === 'dark' ? '#10B981' : '#10B981', fontWeight: 'bold' }}>Share</Text>
                   </TouchableOpacity>
                 </View>
@@ -525,7 +525,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
         </TouchableOpacity>
         <TouchableOpacity style={themedStyles.row} onPress={() => {
           const email = 'campusconnect200528@gmail.com';
-          const subject = encodeURIComponent('Flindle App Support');
+          const subject = encodeURIComponent('Flingle App Support');
           const body = encodeURIComponent('Please describe your issue or question below.\n\n');
           const mailto = `mailto:${email}?subject=${subject}&body=${body}`;
           Linking.openURL(mailto);
@@ -549,7 +549,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
               }
               const data = response.data;
               const jsonStr = JSON.stringify(data, null, 2);
-              const fileUri = FileSystem.cacheDirectory + `flindle-gdpr-export-${Date.now()}.json`;
+              const fileUri = FileSystem.cacheDirectory + `Flingle-gdpr-export-${Date.now()}.json`;
               await FileSystem.writeAsStringAsync(fileUri, jsonStr, { encoding: FileSystem.EncodingType.UTF8 });
               if (!(await Sharing.isAvailableAsync())) {
                 Alert.alert('Export Successful', 'Your data was saved as a file, but sharing is not available on this device.');

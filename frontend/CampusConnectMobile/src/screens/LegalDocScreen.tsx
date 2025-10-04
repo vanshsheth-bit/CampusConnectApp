@@ -27,10 +27,10 @@ const LegalDocScreen: React.FC<LegalDocScreenProps> = ({ navigation, route }) =>
 **Last Updated:** 2025-07-26
 
 ## 1. Acceptance of Terms
-By accessing and using Flindle, you accept and agree to be bound by the terms and provision of this agreement.
+By accessing and using Flingle, you accept and agree to be bound by the terms and provision of this agreement.
 
 ## 2. User Eligibility
-- You must be at least 18 years old to use Flindle
+- You must be at least 18 years old to use Flingle
 - You must provide accurate and complete information
 - You are responsible for maintaining the security of your account
 
@@ -50,7 +50,7 @@ By accessing and using Flindle, you accept and agree to be bound by the terms an
 - Payment terms and refunds are subject to our Refund Policy
 
 ## 6. Intellectual Property
-- Flindle and its content are protected by copyright
+- Flingle and its content are protected by copyright
 {{ ... }}
 **Last Updated:** 2025-07-26
 
@@ -91,7 +91,7 @@ By accessing and using Flindle, you accept and agree to be bound by the terms an
 - All transactions are encrypted and secure
 
 ## Children's Privacy
-- Flindle is not intended for users under 18
+- Flingle is not intended for users under 18
 - Contact us if you believe we have collected child data
 
 ## International Transfers
@@ -106,7 +106,7 @@ By accessing and using Flindle, you accept and agree to be bound by the terms an
 
 ## Contact Us
 - **Email:** campusconnect200528@gmail.com
-- **Business:** Flindle
+- **Business:** Flingle
 - **Support:** Available through in-app chat`
         };
       case 'guidelines':
@@ -116,7 +116,7 @@ By accessing and using Flindle, you accept and agree to be bound by the terms an
 
 **Last Updated:** 2025-07-26
 
-Welcome to Flindle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
+Welcome to Flingle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
 
 ## 1. Be Respectful
 - Treat all users with kindness and respect.
@@ -139,7 +139,7 @@ Welcome to Flindle! To keep our community safe, respectful, and enjoyable for ev
 - No spam, scams, or commercial promotions.
 
 ## 5. Age Restrictions
-- You must be 18 years or older to use Flindle.
+- You must be 18 years or older to use Flingle.
 - Do not misrepresent your age.
 
 ## 6. Reporting and Enforcement
@@ -152,9 +152,9 @@ Welcome to Flindle! To keep our community safe, respectful, and enjoyable for ev
 
 ## 8. Legal Compliance
 - Follow all applicable laws and regulations.
-- Do not use Flindle for illegal activities.
+- Do not use Flingle for illegal activities.
 
-**We reserve the right to update these guidelines at any time. Continued use of Flindle constitutes acceptance of the latest guidelines.**
+**We reserve the right to update these guidelines at any time. Continued use of Flingle constitutes acceptance of the latest guidelines.**
 
 For questions or to report violations, contact: campusconnect200528@gmail.com`
         };

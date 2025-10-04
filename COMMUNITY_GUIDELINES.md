@@ -2,7 +2,7 @@
 
 **Last Updated:** 2025-07-26
 
-Welcome to Flindle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
+Welcome to Flingle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:
 
 ## 1. Be Respectful
 - Treat all users with kindness and respect.
@@ -25,7 +25,7 @@ Welcome to Flindle! To keep our community safe, respectful, and enjoyable for ev
 - No spam, scams, or commercial promotions.
 
 ## 5. Age Restrictions
-- You must be 18 years or older to use Flindle.
+- You must be 18 years or older to use Flingle.
 - Do not misrepresent your age.
 
 ## 6. Reporting and Enforcement
@@ -38,8 +38,8 @@ Welcome to Flindle! To keep our community safe, respectful, and enjoyable for ev
 
 ## 8. Legal Compliance
 - Follow all applicable laws and regulations.
-- Do not use Flindle for illegal activities.
+- Do not use Flingle for illegal activities.
 
-**We reserve the right to update these guidelines at any time. Continued use of Flindle constitutes acceptance of the latest guidelines.**
+**We reserve the right to update these guidelines at any time. Continued use of Flingle constitutes acceptance of the latest guidelines.**
 
 For questions or to report violations, contact: campusconnect200528@gmail.com 

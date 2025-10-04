@@ -20,7 +20,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import api, { paymentAPI } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { RewardedAd, RewardedAdEventType, AdEventType, TestIds } from 'react-native-google-mobile-ads';
-
+import AsyncStorage from '@react-native-async-storage/async-storage';
 // Define styles at the top of the file to avoid reference before declaration errors
 const styles = StyleSheet.create({
   container: {
@@ -426,11 +426,32 @@ const XPScreen = () => {
       });
     }
   };
+
+  // Load cached XP snapshot instantly, then fetch fresh and cache
+useEffect(() => {
+  let mounted = true;
+  (async () => {
+    try {
+      const cached = await AsyncStorage.getItem('@cached_xp_screen');
+      if (cached && mounted) {
+        const snap = JSON.parse(cached);
+        if (Array.isArray(snap.xpPacks)) setXpPacks(snap.xpPacks);
+        if (typeof snap.currentXP === 'number') setCurrentXP(snap.currentXP);
+        if (typeof snap.remainingAdsToday === 'number') setRemainingAdsToday(snap.remainingAdsToday);
+        if (Array.isArray(snap.transactionHistory)) setTransactionHistory(snap.transactionHistory);
+        setLoading(false);
+      }
+    } catch {}
+    // Kick fresh fetch after showing cache
+    fetchXPData();
+    fetchReferralCode();
+  })();
+  return () => { mounted = false; };
+}, []);
   
   // Fetch XP status and history on mount and on XP refresh event
   useEffect(() => {
-    fetchXPData();
-    fetchReferralCode();
+    
     
     // Listen for XP refresh events
     const sub = DeviceEventEmitter.addListener('refreshXPData', () => {
@@ -588,14 +609,17 @@ const XPScreen = () => {
       if (__DEV__) console.log('[XPScreen][fetchXPData] Fetching XP data...');
       
       // Fetch XP packs first to ensure they're available
+      let sortedPacks: any[] = [];        // <-- MOVE it here (outside the inner try)
+
       try {
         const packsRes = await api.get('/xp/packs/');
+        
         if (__DEV__) console.log('[XPScreen][fetchXPData] XP PACKS RESPONSE');
         
         if (__DEV__) console.log('[XPScreen][fetchXPData] XP PACKS typeof:', typeof packsRes.data?.xp_packs, 'instanceof Array:', packsRes.data?.xp_packs instanceof Array);
         if (Array.isArray(packsRes.data?.xp_packs)) {
           // Sort packs by display_order and then by xp_amount
-          const sortedPacks = [...packsRes.data.xp_packs].sort((a, b) => {
+          sortedPacks = [...packsRes.data.xp_packs].sort((a, b) => {
             if (a.display_order !== b.display_order) {
               return a.display_order - b.display_order;
             }
@@ -631,21 +655,22 @@ const XPScreen = () => {
       setReferralFriendXP(xpRes.data.referral_friend_xp ?? 3); // fallback to 3 if not present
       
       // XP history
+      // XP history
       const histRes = await api.get('/users/xp/history/');
       if (__DEV__) console.log('[XPScreen][fetchXPData] XP HISTORY RESPONSE');
-      
+
+      let mappedHistory: any[] = [];
       if (histRes.data && histRes.data.history) {
-        setTransactionHistory(
-          (histRes.data.history || []).map((entry: any, idx: number) => ({
-            id: idx + 1,
-            action: entry.reason,
-            amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
-            date: entry.formatted_date || entry.timestamp.split(' ')[0],
-            time: entry.formatted_time || entry.timestamp.split(' ')[1],
-            relative_time: entry.relative_time || 'recently',
-            type: entry.change_type === 'spend' ? 'spent' : 'earned',
-          }))
-        );
+        mappedHistory = (histRes.data.history || []).map((entry: any, idx: number) => ({
+          id: idx + 1,
+          action: entry.reason,
+          amount: entry.amount * (entry.change_type === 'spend' ? -1 : 1),
+          date: entry.formatted_date || entry.timestamp.split(' ')[0],
+          time: entry.formatted_time || entry.timestamp.split(' ')[1],
+          relative_time: entry.relative_time || 'recently',
+          type: entry.change_type === 'spend' ? 'spent' : 'earned',
+        }));
+        setTransactionHistory(mappedHistory);
         if (__DEV__) console.log('✅ XP history set');
       } else {
         if (__DEV__) console.log('❌ Invalid XP history data received');
@@ -675,7 +700,7 @@ const XPScreen = () => {
         {
           id: 3,
           title: 'Refer a Friend',
-          description: 'Invite friends to join Flindle',
+          description: 'Invite friends to join Flingle',
           xpAmount: 0, // No XP for sharing, XP is earned when code is used
           icon: '👥',
           available: true,
@@ -711,6 +736,16 @@ const XPScreen = () => {
           backendAction: 'swipe_boost', // Only this uses swipe_boost
         },
       ]);
+      // Persist a compact snapshot for instant next open
+      try {
+        const snapshot = {
+          currentXP: (typeof xpRes?.data?.xp === 'number') ? xpRes.data.xp : 0,
+          remainingAdsToday: (typeof xpRes?.data?.remaining_ads_today === 'number') ? xpRes.data.remaining_ads_today : 3,
+          transactionHistory: mappedHistory,
+          xpPacks: sortedPacks || [],
+        };
+        await AsyncStorage.setItem('@cached_xp_screen', JSON.stringify(snapshot));
+      } catch {}
       if (__DEV__) console.log('✅ XP data fetch completed successfully');
     } catch (err: any) {
       if (__DEV__) {
@@ -853,7 +888,7 @@ const handleEarnAction = async (action: any) => {
         return;
       }
       Share.share({
-        message: `Join me on Flindle! Use my referral code: ${referralCode}`
+        message: `Join me on Flingle! Use my referral code: ${referralCode}`
       });
       return;
     }

@@ -8,7 +8,7 @@ export default function Footer() {
         <div>
           <div className="flex items-center gap-2 font-extrabold text-lg">
             <span className="h-7 w-7 rounded bg-brand-600 inline-block" aria-hidden></span>
-            Flindle
+            Flingle
           </div>
           <p className="mt-3 text-sm text-gray-600">A safer, smarter way to meet people on your campus.</p>
         </div>
@@ -32,7 +32,7 @@ export default function Footer() {
       </div>
       <div className="border-t border-gray-100">
         <div className="container py-6 text-xs text-gray-500 flex flex-col sm:flex-row items-center justify-between">
-          <p>© {new Date().getFullYear()} Flindle. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Flingle. All rights reserved.</p>
           <p>Support: <a className="hover:underline" href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a></p>
         </div>
       </div>

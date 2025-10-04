@@ -1,4 +1,4 @@
-# Flindle Production Deployment Checklist
+# Flingle Production Deployment Checklist
 
 ## 🚀 Pre-Deployment Checklist
 

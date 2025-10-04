@@ -62,6 +62,8 @@ const ChatScreen = () => {
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
       setUnreadChatUsersCount(unreadUsers);
       console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
+      // Cache fresh list for instant next open
+      try { await AsyncStorage.setItem('@cached_chat_list', JSON.stringify(matchesList)); } catch {}
       lastFetchAtRef.current = Date.now();
     } catch (err) {
       setMatches([]);
@@ -113,43 +115,46 @@ const ChatScreen = () => {
   };
 
   useEffect(() => {
-    const fetchUserId = async () => {
-      const id = await AsyncStorage.getItem('user_id');
-      if (id) setMyUserId(Number(id));
+    let mounted = true;
+
+    const bootstrap = async () => {
+      // 1) Load cached list for instant UI if available
+      try {
+        const cached = await AsyncStorage.getItem('@cached_chat_list');
+        if (cached && mounted) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed)) {
+            setMatches(parsed);
+            setLoading(false);
+          }
+        }
+      } catch {}
+
+      // 2) Fetch fresh and blocked, then cache fresh list (handled in fetchMatches)
+      await fetchMatches();
+      await fetchBlocked();
+
+      // Event listeners
+      const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => { fetchMatches(); fetchBlocked(); });
+      const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => { fetchMatches(); fetchBlocked(); });
+      const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => { fetchMatches(); fetchBlocked(); });
+      const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); fetchMatches(); });
+      const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); fetchMatches(); });
+      const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); fetchMatches(); });
+
+      return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
     };
-    fetchUserId();
-    fetchMatches();
-    fetchBlocked();
-    const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => {
-      fetchMatches();
-      fetchBlocked();
-    });
-    const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => {
-      fetchMatches();
-      fetchBlocked();
-    });
-    const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => {
-      fetchMatches();
-      fetchBlocked();
-    });
-    // Listen for refresh after sending a message
-    const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received');
-      fetchMatches();
-    });
-    // Listen for real-time chat list refresh on new message
-    const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received');
-      fetchMatches();
-    });
-    // Listen for refresh after reading a chat
-    const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => {
-  console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received');
-      console.log('[ChatScreen] refreshAfterRead event received, refreshing matches');
-      fetchMatches();
-    });
-    return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
-  }, []);
+
+    (async () => {
+      try {
+        const id = await AsyncStorage.getItem('user_id');
+        if (id) setMyUserId(Number(id));
+      } catch {}
+      await bootstrap();
+    })();
+
+    return () => { mounted = false; };
+  }, [fetchMatches]);
 
 
   // Refetch matches when ChatScreen gains focus (to update badges/previews)
@@ -165,10 +170,7 @@ const ChatScreen = () => {
     }, [scheduleFetchMatches])
   );
 
-  // Initial fetch on mount
-  useEffect(() => {
-    fetchMatches();
-  }, [fetchMatches]);
+  // (Initial fetch moved into bootstrap above)
 
   const fetchBlocked = async () => {
     try {
@@ -353,13 +355,12 @@ const ChatScreen = () => {
           { marginTop: 0, paddingBottom: 80 } // Increased padding for tab bar
         ]}
         showsVerticalScrollIndicator={false}
-        initialNumToRender={8}
+        initialNumToRender={12}
         windowSize={7}
         maxToRenderPerBatch={8}
         updateCellsBatchingPeriod={16}
         removeClippedSubviews
       />
-      {renderMenu()}
     </SafeAreaView>
   );
 };

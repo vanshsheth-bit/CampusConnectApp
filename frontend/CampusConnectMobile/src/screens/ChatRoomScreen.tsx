@@ -1214,29 +1214,24 @@ useEffect(() => {
                 </View>
               )}
               <FlatList
-  ref={flatListRef}
-  data={messages}
-  renderItem={renderItem}
-  keyExtractor={(item: any, idx: number) => idx.toString()}
-  contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
-  style={{ flex: 1 }}
-  keyboardShouldPersistTaps="always"
-  extraData={searchIndex}
-  onScroll={event => {
-    const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
-    // WhatsApp-like: user is near bottom if within 100px of end
-    const paddingToBottom = 100;
-    const isAtBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
-    setIsNearBottom(isAtBottom);
-  }}
-  onContentSizeChange={() => {
-    // Always scroll to bottom if user is near bottom or on open
-    if ((isNearBottom || !hasScrolledToEndInitially.current) && messages.length > 0) {
-      flatListRef.current?.scrollToEnd({ animated: true });
-      hasScrolledToEndInitially.current = true;
-    }
-  }}
-/>
+                ref={flatListRef}
+                data={[...messages].slice().reverse()}
+                inverted
+                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                renderItem={renderItem}
+                keyExtractor={(item: any, idx: number) => String(item.id ?? item.temp_id ?? idx)}
+                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+                style={{ flex: 1 }}
+                keyboardShouldPersistTaps="always"
+                initialNumToRender={20}
+                windowSize={7}
+                maxToRenderPerBatch={8}
+                onScroll={({ nativeEvent }) => {
+                  // In inverted lists, contentOffset.y ~ 0 means you're at the latest messages (bottom)
+                  setIsNearBottom(nativeEvent.contentOffset.y <= 100);
+                }}
+                scrollEventThrottle={16}
+              />
 
             </>
         )}

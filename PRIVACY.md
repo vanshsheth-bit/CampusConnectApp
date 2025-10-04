@@ -4,8 +4,8 @@
 
 **Effective Date:** 2025-07-26
 
-**App Name:** Flindle  
-**Developer:** Flindle Team  
+**App Name:** Flingle  
+**Developer:** Flingle Team  
 **Contact Email:** campusconnect200528@gmail.com
 
 ## Information We Collect
@@ -105,7 +105,7 @@ Your data may be processed in countries other than your own. We ensure appropria
 
 ## Contact Us
 - **Email:** campusconnect200528@gmail.com
-- **Business:** Flindle
+- **Business:** Flingle
 - **Support:** Available through in-app chat
 - **Data Protection Officer:** campusconnect200528@gmail.com
 

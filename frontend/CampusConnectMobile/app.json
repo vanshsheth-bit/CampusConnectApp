@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Flindle",
-    "slug": "flindle",
+    "name": "Flingle",
+    "slug": "Flingle",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -27,7 +27,7 @@
         "monochromeImage": "./assets/adaptive-icon-mono.png"
       },
       "edgeToEdgeEnabled": true,
-      "appName": "Flindle",
+      "appName": "Flingle",
       "package": "com.campusconnect",
       "versionCode": 6
     },
