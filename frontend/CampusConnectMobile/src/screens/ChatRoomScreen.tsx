@@ -259,34 +259,48 @@ useEffect(() => {
     // CRITICAL: Wait for auth to be ready before connecting WebSocket
     const initWebSocket = async () => {
       try {
+        console.log('[CHATROOM][WS][1] Starting WebSocket initialization for match:', matchId);
+        console.log('[CHATROOM][WS][2] Waiting for AuthManager to be ready...');
         await AuthManager.getInstance().waitForReady();
+        console.log('[CHATROOM][WS][3] AuthManager ready');
+        console.log('[CHATROOM][WS][4] Getting valid token from AuthManager...');
         const auth = await AuthManager.getInstance().getValidToken();
+        console.log('[CHATROOM][WS][5] AuthManager returned:', {
+          scheme: auth.scheme,
+          hasToken: !!auth.token,
+          tokenLength: auth.token?.length || 0
+        });
         if (!auth.token) {
-          console.warn('[ChatRoom] No token available for WebSocket');
-          // Retry after delay if still mounted
+          console.warn('[CHATROOM][WS][6] No token available, will retry in 1s');
           setTimeout(() => {
-            if (!isUnmounting.current) initWebSocket();
+            if (!isUnmounting.current) {
+              console.log('[CHATROOM][WS][7] Retrying WebSocket init...');
+              initWebSocket();
+            }
           }, 1000);
           return;
         }
-
+        console.log('[CHATROOM][WS][8] Creating WebSocketManager...');
         const manager = new WebSocketManager(matchId);
         wsManagerRef.current = manager;
+        console.log('[CHATROOM][WS][9] WebSocketManager created');
 
         manager.on('connecting', () => {
+          console.log('[CHATROOM][WS][EVENT] CONNECTING');
           setConnectionStatus('connecting');
         });
         manager.on('open', () => {
-          console.log('[WebSocketManager] Connected');
+          console.log('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
           setWsConnected(true);
           setConnectionStatus('connected');
         });
         manager.on('close', () => {
-          console.log('[WebSocketManager] Closed');
+          console.log('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
           setWsConnected(false);
           setConnectionStatus('disconnected');
         });
-        manager.on('error', () => {
+        manager.on('error', (err) => {
+          console.error('[CHATROOM][WS][EVENT] ERROR:', err);
           setConnectionStatus('disconnected');
         });
         manager.on('message', (data: any) => {
@@ -365,15 +379,18 @@ useEffect(() => {
           }
         });
 
+        console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
         manager.start();
+        console.log('[CHATROOM][WS][11] WebSocket start() called');
       } catch (error) {
-        console.error('[ChatRoom] WebSocket init error:', error);
+        console.error('[CHATROOM][WS][ERROR] Exception during init:', error);
       }
     };
 
     initWebSocket();
 
     return () => {
+      console.log('[CHATROOM][WS][CLEANUP] Unmounting, stopping WebSocket');
       isUnmounting.current = true;
       try { wsManagerRef.current?.stop(); } catch {}
       if (typingTimeout.current) clearTimeout(typingTimeout.current);

@@ -30,53 +30,72 @@ export default function App() {
 // const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
   useEffect(() => {
-    console.log('[App][Bootstrap] Starting auth bootstrap...');
+    console.log('[BOOTSTRAP][1] Starting bootstrap...');
     // Bootstrap auth and then start listeners
     const bootstrap = async () => {
       try {
-        console.log('[src/App][Bootstrap] Starting auth bootstrap...');
+        console.log('[BOOTSTRAP][2] Starting token migration...');
         // CRITICAL: Wait for migration first
         await migrateTokensToSecureStore();
+        console.log('[BOOTSTRAP][3] Migration complete');
         // Small delay for SecureStore to stabilize
+        console.log('[BOOTSTRAP][4] Waiting 100ms for stabilization...');
         await new Promise(resolve => setTimeout(resolve, 100));
+        console.log('[BOOTSTRAP][5] Delay complete');
 
         // Try SecureStore first
+        console.log('[BOOTSTRAP][6] Reading tokens from SecureStore...');
         let jwtAccess = await SecureKV.get('@jwt_access');
         let legacyToken = await SecureKV.get('@auth_token');
+        console.log('[BOOTSTRAP][7] SecureStore read results:', {
+          jwtAccess: jwtAccess ? `EXISTS(len=${jwtAccess.length})` : 'NULL',
+          legacyToken: legacyToken ? `EXISTS(len=${legacyToken.length})` : 'NULL'
+        });
 
         // Fallback to AsyncStorage if SecureStore returns null for both
         if (!jwtAccess && !legacyToken) {
+          console.log('[BOOTSTRAP][8] No tokens in SecureStore, trying AsyncStorage fallback...');
           const [a, l] = await Promise.all([
             AsyncStorage.getItem('@jwt_access'),
             AsyncStorage.getItem('@auth_token')
           ]);
+          console.log('[BOOTSTRAP][9] AsyncStorage read results:', {
+            access: a ? `EXISTS(len=${a.length})` : 'NULL',
+            legacy: l ? `EXISTS(len=${l.length})` : 'NULL'
+          });
           if (a) {
             jwtAccess = a;
+            console.log('[BOOTSTRAP][10] Backfilling JWT access to SecureStore...');
             await SecureKV.set('@jwt_access', a); // backfill
           }
           if (l) {
             legacyToken = l;
+            console.log('[BOOTSTRAP][11] Backfilling legacy token to SecureStore...');
             await SecureKV.set('@auth_token', l); // backfill
           }
         }
 
+        console.log('[BOOTSTRAP][12] Final token status:', { hasJwt: !!jwtAccess, hasLegacy: !!legacyToken });
         // Set headers and initial route
         if (jwtAccess) {
+          console.log('[BOOTSTRAP][13] Setting JWT Authorization header in axios');
           api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
           setInitialRoute('Tabs');
-          console.log('[src/App][Bootstrap] Authorization set to JWT');
+          console.log('[BOOTSTRAP][14] Will navigate to Tabs');
         } else if (legacyToken) {
+          console.log('[BOOTSTRAP][15] Setting Token Authorization header in axios');
           api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
           setInitialRoute('Tabs');
-          console.log('[src/App][Bootstrap] Authorization set to DRF Token');
+          console.log('[BOOTSTRAP][16] Will navigate to Tabs');
         } else {
+          console.log('[BOOTSTRAP][17] No tokens found, will navigate to Login');
           setInitialRoute('Login');
-          console.log('[src/App][Bootstrap] No tokens found, showing Login');
         }
       } catch (e) {
-        console.log('[src/App][Bootstrap] Error during token bootstrap:', e);
+        console.error('[BOOTSTRAP][ERROR] Exception during bootstrap:', e);
         setInitialRoute('Login');
       } finally {
+        console.log('[BOOTSTRAP][18] Bootstrap complete, setting bootstrapped=true');
         setBootstrapped(true);
       }
     };

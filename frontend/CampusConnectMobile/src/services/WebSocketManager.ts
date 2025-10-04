@@ -54,57 +54,85 @@ export class WebSocketManager {
   }
 
   private async connect() {
-    if (this.stopped) return;
+    if (this.stopped) {
+      console.log('[WSManager][connect] Stopped, aborting');
+      return;
+    }
+    console.log('[WSManager][connect][1] Starting connection for match:', this.matchId);
     this.emit('connecting');
 
-    // Ensure auth is ready and build query
+    console.log('[WSManager][connect][2] Waiting for AuthManager...');
     await AuthManager.getInstance().waitForReady();
+    console.log('[WSManager][connect][3] AuthManager ready');
+
+    console.log('[WSManager][connect][4] Getting valid token...');
     const auth = await AuthManager.getInstance().getValidToken();
+    console.log('[WSManager][connect][5] Got auth:', {
+      scheme: auth.scheme,
+      hasToken: !!auth.token,
+      tokenLen: auth.token?.length || 0
+    });
     if (!auth.scheme || !auth.token) {
-      // try again shortly
+      console.warn('[WSManager][connect][6] No auth available, scheduling reconnect');
       this.scheduleReconnect(1000);
       return;
     }
-    const qs = auth.scheme === 'Bearer' ? `access=${encodeURIComponent(auth.token)}` : `token=${encodeURIComponent(auth.token)}`;
+    const qs = auth.scheme === 'Bearer'
+      ? `access=${encodeURIComponent(auth.token)}`
+      : `token=${encodeURIComponent(auth.token)}`;
     const wsUrl = `${WS_BASE_URL}/ws/chat/${this.matchId}/?${qs}`;
+    console.log('[WSManager][connect][7] Connecting to:', wsUrl.substring(0, 100) + '...');
 
     try {
       this.ws = new WebSocket(wsUrl);
+      console.log('[WSManager][connect][8] WebSocket object created');
     } catch (e) {
+      console.error('[WSManager][connect][ERROR] WebSocket creation failed:', e);
       this.scheduleReconnect();
       return;
     }
 
     this.ws.onopen = () => {
+      console.log('[WSManager][onopen] WebSocket opened successfully');
       this.emit('open');
       // reset backoff
       this.reconnectDelay = 1000;
       // heartbeat every 30s
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = setInterval(() => {
+        console.log('[WSManager][heartbeat] Sending ping');
         this.sendObj({ type: 'ping' });
       }, 30000);
       // request read receipts shortly after connect
-      setTimeout(() => this.sendObj({ type: 'read' }), 500);
+      setTimeout(() => {
+        console.log('[WSManager] Requesting read receipts');
+        this.sendObj({ type: 'read' });
+      }, 500);
     };
 
     this.ws.onclose = (ev) => {
+      console.log('[WSManager][onclose] WebSocket closed:', { code: ev.code, reason: ev.reason });
       this.emit('close', ev);
       if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
       if (!this.stopped && ev.code !== 1000) {
+        console.log('[WSManager][onclose] Will reconnect');
         this.scheduleReconnect();
       }
     };
 
     this.ws.onerror = (e) => {
+      console.error('[WSManager][onerror] WebSocket error:', e);
       this.emit('error', e);
     };
 
     this.ws.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        console.log('[WSManager][onmessage] Received type:', data?.type);
         this.emit('message', data);
-      } catch {}
+      } catch (err) {
+        console.error('[WSManager][onmessage] Parse error:', err);
+      }
     };
   }
 

@@ -96,6 +96,7 @@ export default function LoginScreen() {
   try {
     setLoading(true);
     
+    console.log('[LOGIN][1] Starting login request');
     if (__DEV__) {
       console.log("🔍 Login attempt starting...");
       console.log("  Username:", form.username);
@@ -112,51 +113,82 @@ export default function LoginScreen() {
       username: form.username,
       password: form.password,
     });
-
-    if (__DEV__) {
-      console.log("✅ Login Success");
-    }
+    console.log('[LOGIN][2] Login response received');
+    if (__DEV__) { console.log("✅ Login Success"); }
 
     const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
+    console.log('[LOGIN][3] Extracted tokens:', { hasToken: !!token, hasAccess: !!access, hasRefresh: !!refresh, userId: user_id });
+
     // CRITICAL: Set tokens in specific order with delays
+    console.log('[LOGIN][4] Starting token persistence...');
     if (access && refresh) {
+      console.log('[LOGIN][5.1] Writing JWT tokens...');
       await setJwtTokens(access, refresh);
+      console.log('[LOGIN][5.2] JWT tokens written via setJwtTokens');
       // Also write to AsyncStorage immediately for cold-start fallback
+      console.log('[LOGIN][5.3] Writing JWT to AsyncStorage as fallback...');
       await AsyncStorage.setItem("@jwt_access", access);
       await AsyncStorage.setItem("@jwt_refresh", refresh);
+      console.log('[LOGIN][5.4] Fallback write complete');
     }
     if (token) {
+      console.log('[LOGIN][4.1] Writing legacy token to AsyncStorage...');
       await AsyncStorage.setItem("@auth_token", token);
+      console.log('[LOGIN][4.2] Writing legacy token to SecureKV...');
       await SecureKV.set("@auth_token", token);
+      console.log('[LOGIN][4.3] Legacy token written successfully');
     }
 
     // Wait for migration to complete
+    console.log('[LOGIN][6] Starting token migration...');
     await migrateTokensToSecureStore();
+    console.log('[LOGIN][7] Migration complete');
 
     // CRITICAL: Small delay to ensure SecureStore write completes
+    console.log('[LOGIN][8] Waiting 200ms for storage stabilization...');
     await new Promise(resolve => setTimeout(resolve, 200));
+    console.log('[LOGIN][9] Delay complete');
+
+    // VERIFY tokens are actually stored
+    console.log('[LOGIN][10] Verifying token storage...');
+    const verifyAccess = await SecureKV.get('@jwt_access');
+    const verifyLegacy = await SecureKV.get('@auth_token');
+    const verifyAsyncAccess = await AsyncStorage.getItem('@jwt_access');
+    const verifyAsyncLegacy = await AsyncStorage.getItem('@auth_token');
+    console.log('[LOGIN][11] Verification results:', {
+      secureAccess: verifyAccess ? `EXISTS(len=${verifyAccess.length})`  : 'NULL',
+      secureLegacy: verifyLegacy ? `EXISTS(len=${verifyLegacy.length})`  : 'NULL',
+      asyncAccess: verifyAsyncAccess ? `EXISTS(len=${verifyAsyncAccess.length})`  : 'NULL',
+      asyncLegacy: verifyAsyncLegacy ? `EXISTS(len=${verifyAsyncLegacy.length})`  : 'NULL'
+    });
 
     // NOW set axios headers (after tokens are persisted)
+    console.log('[LOGIN][12] Setting axios Authorization header...');
     if (access) {
       api.defaults.headers.common.Authorization = `Bearer ${access}` ;
+      console.log('[LOGIN][12.1] Set Bearer token in axios');
     } else if (token) {
       api.defaults.headers.common.Authorization = `Token ${token}` ;
+      console.log('[LOGIN][12.2] Set Token in axios');
     }
 
     if (user_id) {
+      console.log('[LOGIN][13] Saving user_id to AsyncStorage...');
       await AsyncStorage.setItem("user_id", String(user_id));
+      console.log('[LOGIN][14] user_id saved');
     }
 
     // Small delay to ensure persistence before next calls
     await new Promise(resolve => setTimeout(resolve, 100));
 
     // Verify auth works before proceeding to app to avoid 401 cascades
+    console.log('[LOGIN][15] Verifying auth with profile API...');
     try {
       const verify = await api.get('/users/profile/');
-      if (__DEV__) console.log('[Login][DEBUG] Auth verified. Profile loaded status:', verify.status);
+      console.log('[LOGIN][16] Auth verification SUCCESS, status:', verify.status);
     } catch (e: any) {
-      if (__DEV__) console.error('[Login][ERROR] Auth verification failed after login:', e?.response?.status, e?.message);
+      console.error('[LOGIN][ERROR] Auth verification FAILED:', { status: e?.response?.status, message: e?.message, hasAuthHeader: !!api.defaults.headers.common.Authorization });
       Alert.alert('Login Issue', 'Logged in, but failed to load your profile. Please try again.');
       setLoading(false);
       return;
@@ -223,6 +255,7 @@ export default function LoginScreen() {
               if (__DEV__) console.log('[Login][DEBUG] FCM setup process finished');
               
               // Navigate to main app
+              console.log('[LOGIN][17] Proceeding to navigation...');
               navigation.reset({
                 index: 0,
                 routes: [{ name: "Tabs" }],
