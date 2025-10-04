@@ -4,9 +4,8 @@ import AppNavigator from './navigation/AppNavigator';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 
-
 import { useNavigationContainerRef, NavigationContainerRef } from '@react-navigation/native';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { RootStackParamList } from './navigation/AppNavigator';
 
@@ -16,21 +15,56 @@ import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './utils/api';
+import { SecureKV, migrateTokensToSecureStore } from './utils/secureStorage';
+
 import { useTheme } from './context/ThemeContext';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
+  const [initialRoute, setInitialRoute] = React.useState<keyof RootStackParamList>('Login');
+  const [bootstrapped, setBootstrapped] = React.useState(false);
 
   const navigationRef = useNavigationContainerRef<RootStackParamList>();
   // Removed NotificationResponse reference after expo-notifications migration
 // const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
   useEffect(() => {
-    console.log('[src/App][DEBUG] src/App.tsx component mounted');
-    
+    console.log('[App][Bootstrap] Starting auth bootstrap...');
+    // Ensure any legacy tokens are migrated to secure storage
+    migrateTokensToSecureStore();
+
+    // Bootstrap auth and then start listeners
+    const bootstrap = async () => {
+      try {
+        const [jwtAccess, legacyToken] = await Promise.all([
+          SecureKV.get('@jwt_access'),
+          SecureKV.get('@auth_token')
+        ]);
+        if (jwtAccess) {
+          api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
+          setInitialRoute('Tabs');
+          console.log('[App][Bootstrap] Authorization set to JWT');
+        } else if (legacyToken) {
+          api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
+          setInitialRoute('Tabs');
+          console.log('[App][Bootstrap] Authorization set to DRF Token');
+        } else {
+          setInitialRoute('Login');
+          console.log('[App][Bootstrap] No tokens found, showing Login');
+        }
+      } catch (e) {
+        console.log('[App][Bootstrap] Error during token bootstrap:', e);
+        setInitialRoute('Login');
+      } finally {
+        setBootstrapped(true);
+      }
+    };
+
+    bootstrap();
+
     // FCM: Register for push notifications and set up listeners
     registerFCMTokenWithBackend();
-    console.log('[src/App][DEBUG] Setting up notification listeners in src/App.tsx');
+    console.log('[App][DEBUG] Setting up notification listeners in root App.tsx');
     const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
       console.log('[src/App][FCM][FG][DEBUG] --- Foreground message handler triggered in src/App.tsx ---', remoteMessage);
       // XP purchase notification: trigger XP/XP history refresh
@@ -38,11 +72,9 @@ export default function App() {
         console.log('[src/App][FCM][DEBUG] XP purchase notification received, emitting refreshXPData');
         DeviceEventEmitter.emit('refreshXPData');
       }
-      // The callback in setupNotificationListeners is redundant since the function already handles
-      // emitting showInAppBanner events. This callback is kept for additional logging only.
-      console.log('[src/App][FCM][FG][DEBUG] Callback in src/App.tsx executed, but not emitting showInAppBanner here');
-      // We don't emit showInAppBanner here because it's already done in firebaseMessaging.ts
+      // Do not navigate here; show banner via DeviceEventEmitter inside firebaseMessaging.ts
     });
+
     // Listen for in-app notification banner events
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
       console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
@@ -71,57 +103,60 @@ export default function App() {
 
   return (
     <ThemeProvider>
-  <NotificationsProvider>
-    <SafeAreaProvider>
-      {/* Theme-aware StatusBar to avoid translucent overlay and match headers */}
-      <ThemedStatusBar />
-      <NavigationContainer ref={navigationRef}>
-        <AppNavigator />
-        <InAppNotificationBanner
-        visible={!!banner?.visible}
-        title={banner?.title || ''}
-        message={banner?.message || ''}
-        onPress={async () => {
-          if (banner?.matchId && navigationRef.isReady()) {
-            try {
-              // Ensure we have fresh user data
-              const currentUserId = await AsyncStorage.getItem('user_id');
-              const jwtAccess = await AsyncStorage.getItem('@jwt_access');
-              const legacyToken = await AsyncStorage.getItem('@auth_token');
-              if (!currentUserId) {
-                console.warn('No current user ID found');
-                setBanner(null);
-                return;
-              }
-              let chatPartnerId = null;
-              const userIdRaw = banner.userId;
-              if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
-                chatPartnerId = userIdRaw;
-              }
-              if (chatPartnerId) {
-                // Refresh API client auth before navigation (if you use auth headers)
-                if (api?.defaults?.headers) {
-                  if (jwtAccess) {
-                    api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
-                  } else if (legacyToken) {
-                    api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
+    <NotificationsProvider>
+      <SafeAreaProvider>
+        {/* Theme-aware StatusBar to avoid translucent overlay and match headers */}
+        <ThemedStatusBar />
+        <NavigationContainer ref={navigationRef}>
+          {/* Avoid rendering navigator until bootstrap completes to prevent flashes */}
+          {bootstrapped ? (
+            <AppNavigator initialRouteName={initialRoute} />
+          ) : null}
+          <InAppNotificationBanner
+            visible={!!banner?.visible}
+            title={banner?.title || ''}
+            message={banner?.message || ''}
+            onPress={async () => {
+              if (banner?.matchId && navigationRef.isReady()) {
+                try {
+                  // Ensure we have fresh user data
+                  const currentUserId = await AsyncStorage.getItem('user_id');
+                  const jwtAccess = await AsyncStorage.getItem('@jwt_access');
+                  const legacyToken = await AsyncStorage.getItem('@auth_token');
+                  if (!currentUserId) {
+                    console.warn('No current user ID found');
+                    setBanner(null);
+                    return;
                   }
+                  let chatPartnerId: number | null = null;
+                  const userIdRaw = banner.userId;
+                  if (userIdRaw && String(userIdRaw) !== String(currentUserId)) {
+                    chatPartnerId = Number(userIdRaw);
+                  }
+                  if (chatPartnerId) {
+                    // Refresh API client auth before navigation (if you use auth headers)
+                    if (api?.defaults?.headers) {
+                      if (jwtAccess) {
+                        api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
+                      } else if (legacyToken) {
+                        api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
+                      }
+                    }
+                    navigationRef.navigate('ChatRoom', {
+                      matchId: banner.matchId as number,
+                      userId: chatPartnerId,
+                      photo: banner.photo ?? undefined,
+                      username: banner.title
+                    });
+                  }
+                } catch (error) {
+                  console.error('Error handling foreground notification:', error);
                 }
-                navigationRef.navigate('ChatRoom', {
-                  matchId: banner.matchId as number,
-                  userId: Number(chatPartnerId),
-                  photo: banner.photo ?? undefined,
-                  username: banner.title
-                });
               }
-            } catch (error) {
-              console.error('Error handling foreground notification:', error);
-            }
-          }
-          setBanner(null);
-        }}
-        onHide={() => setBanner(null)}
-        />
+              setBanner(null);
+            }}
+            onHide={() => setBanner(null)}
+          />
       </NavigationContainer>
     </SafeAreaProvider>
   </NotificationsProvider>
