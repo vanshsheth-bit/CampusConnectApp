@@ -3,48 +3,36 @@ import json
 from matching.models import Match
 from users.models import CustomUser
 from channels.db import database_sync_to_async
-import requests
 import asyncio
 import logging
+import time
 
 # Set up logging
 logger = logging.getLogger(__name__)
 
-# Global set to track online user IDs (in-memory)
-online_users = set()
-
-# Rate limiting storage
-message_rate_limits = {}
-typing_rate_limits = {}
-
 # Expo push notification logic removed. Use FCM logic in matching.utils.notifications.send_fcm_push_notification instead.
 
-def check_rate_limit(user_id, rate_type, limit):
-    """Check if user has exceeded rate limit"""
-    # Use a simple time-based approach that doesn't require Django ORM
-    import time
-    now = time.time()
-    key = f"{user_id}_{rate_type}"
-    
-    if key not in message_rate_limits:
-        message_rate_limits[key] = []
-    
-    # Remove old entries (older than 1 minute)
-    message_rate_limits[key] = [t for t in message_rate_limits[key] if now - t < 60]
-    
-    # Check if limit exceeded
-    if len(message_rate_limits[key]) >= limit:
-        return False
-    
-    # Add current timestamp
-    message_rate_limits[key].append(now)
-    return True
+# Per-connection rate limiter
+class RateLimiter:
+    def __init__(self):
+        self.timestamps = {}
+
+    def check(self, key: str, limit: int, window: int = 60) -> bool:
+        now = time.time()
+        if key not in self.timestamps:
+            self.timestamps[key] = []
+        # prune
+        self.timestamps[key] = [t for t in self.timestamps[key] if now - t < window]
+        if len(self.timestamps[key]) >= limit:
+            return False
+        self.timestamps[key].append(now)
+        return True
 
 class NotificationConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope["user"]
         logger.info(f"[NotificationConsumer][connect] User authenticated: {user.is_authenticated}, user_id={getattr(user, 'id', None)}")
-        
+
         if user.is_authenticated:
             self.group_name = f"user_{user.id}"
             logger.info(f"[NotificationConsumer][connect] Adding channel to group: {self.group_name}, channel_name={self.channel_name}")
@@ -54,6 +42,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             )
             logger.info(f"[NotificationConsumer][connect] Successfully connected user {user.id} to group {self.group_name}")
             await self.accept()
+            logger.info(f"NotificationConsumer: User {user.id} connected")
         else:
             logger.warning("[NotificationConsumer][connect] User not authenticated, closing connection")
             await self.close()
@@ -67,6 +56,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
                 self.group_name,
                 self.channel_name
             )
+            logger.info(f"NotificationConsumer: User {user.id} disconnected")
 
     async def notification_message(self, event):
         message = event["message"]
@@ -77,45 +67,51 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         }))
 
 class ChatConsumer(AsyncWebsocketConsumer):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.rate_limiter = RateLimiter()
+        self.typing_task = None
+        self.last_typing_time = 0
+
     async def connect(self):
         self.match_id = self.scope['url_route']['kwargs']['match_id']
         self.room_group_name = f'chat_{self.match_id}'
+        self.presence_group = f'presence_{self.match_id}'
         user = self.scope["user"]
-        
+
         logger.info(f"WS connect: user={user} (id={getattr(user, 'id', None)}) match_id={self.match_id}")
-        
+
         if not user.is_authenticated:
             logger.warning("WS connect: user not authenticated, closing")
-            await self.close()
+            await self.close(code=4001)
             return
-            
+
         try:
             match = await database_sync_to_async(Match.objects.get)(id=self.match_id, is_unlocked=True)
             logger.info(f"WS connect: match found: id={match.id}, user1_id={match.user1_id}, user2_id={match.user2_id}, is_unlocked={match.is_unlocked}")
-            
+
             if user.id == match.user1_id:
                 chat_partner_id = match.user2_id
             elif user.id == match.user2_id:
                 chat_partner_id = match.user1_id
             else:
                 logger.warning("WS connect: user not in match, closing")
-                await self.close()
+                await self.close(code=4003)
                 return
-                
+
             self.chat_partner_id = chat_partner_id
             self.user_id = user.id
-            
+
         except Match.DoesNotExist:
             logger.warning(f"WS connect: match with id={self.match_id} and is_unlocked=True does not exist, closing")
-            await self.close()
+            await self.close(code=4004)
             return
-            
+
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
-        
-        # Presence: Mark user as online
-        online_users.add(user.id)
-        logger.info(f"[Presence] User {user.username} (id={user.id}) is now ONLINE. Online users: {online_users}")
-        
+
+        # Presence: Mark user as online in cache for this chat
+        await self.set_user_online(True)
+
         # Notify other users in the chat that this user is online
         await self.channel_layer.group_send(
             self.room_group_name,
@@ -125,74 +121,88 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'status': 'online'
             }
         )
-        
+
         await self.accept()
 
+        # Send connection confirmation
+        await self.send(text_data=json.dumps({
+            'type': 'connected',
+            'user_id': self.user_id,
+            'match_id': self.match_id
+        }))
+
     async def disconnect(self, close_code):
+        logger.info(f"Disconnect: user_id={getattr(self, 'user_id', None)} match_id={getattr(self, 'match_id', None)} code={close_code}")
+
+        # Cancel typing clear task
+        if self.typing_task:
+            try:
+                self.typing_task.cancel()
+            except Exception:
+                pass
+
+        # Presence: Mark user as offline and notify
+        if hasattr(self, 'user_id'):
+            try:
+                await self.set_user_online(False)
+                if hasattr(self, 'room_group_name'):
+                    await self.channel_layer.group_send(
+                        self.room_group_name,
+                        {
+                            'type': 'user_status',
+                            'user_id': self.user_id,
+                            'status': 'offline'
+                        }
+                    )
+            except Exception as e:
+                logger.warning(f"Error updating presence on disconnect: {e}")
+
         if hasattr(self, 'room_group_name'):
             await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
-            
-        # Presence: Mark user as offline
-        user = self.scope["user"]
-        if user.is_authenticated and user.id in online_users:
-            online_users.discard(user.id)
-            logger.info(f"[Presence] User {user.username} (id={user.id}) is now OFFLINE. Online users: {online_users}")
-            
-            # Notify other users in the chat that this user is offline
-            if hasattr(self, 'room_group_name'):
-                await self.channel_layer.group_send(
-                    self.room_group_name,
-                    {
-                        'type': 'user_status',
-                        'user_id': user.id,
-                        'status': 'offline'
-                    }
-                )
 
     async def receive(self, text_data):
-        user = self.scope["user"]
-        data = json.loads(text_data)
-        logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
-        temp_id = data.get('temp_id') if isinstance(data, dict) else None
-        self._last_temp_id = temp_id
-        
-        # Handle typing event
-        if data.get('type') == 'typing':
-            if not check_rate_limit(user.id, 'typing', 60):
-                logger.warning(f"Rate limit exceeded for typing events: user {user.id}")
-                return
-                
-            await self.channel_layer.group_send(
-                self.room_group_name,
-                {
-                    'type': 'typing',
-                    'user_id': user.id,
-                    'is_typing': data.get('is_typing', True)
-                }
-            )
-            return
-            
-        # Handle read event
-        if data.get('type') == 'read':
-            await self.mark_messages_as_read()
-            return
-            
-        # Handle chat message
-        if data.get('message'):
-            if not check_rate_limit(user.id, 'messages', 30):
-                logger.warning(f"Rate limit exceeded for messages: user {user.id}")
-                await self.send(text_data=json.dumps({
-                    'type': 'error',
-                    'message': 'Rate limit exceeded. Please wait before sending more messages.'
-                }))
-                return
-                
-            await self.handle_chat_message(data['message'])
+        try:
+            user = self.scope["user"]
+            data = json.loads(text_data)
+            logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
+            message_type = data.get('type', 'message')
+            temp_id = data.get('temp_id') if isinstance(data, dict) else None
+            self._last_temp_id = temp_id
 
-    async def handle_chat_message(self, message_text):
+            if message_type == 'typing':
+                # more lenient typing limit
+                if not self.rate_limiter.check(f"{user.id}_typing", 120):
+                    return
+                await self.handle_typing(data.get('is_typing', True))
+                return
+
+            if message_type == 'read':
+                await self.mark_messages_as_read()
+                return
+
+            if message_type == 'ping':
+                await self.send(text_data=json.dumps({'type': 'pong'}))
+                return
+
+            # Handle chat message
+            if data.get('message'):
+                if not self.rate_limiter.check(f"{user.id}_messages", 30):
+                    logger.warning(f"Rate limit exceeded for messages: user {user.id}")
+                    await self.send(text_data=json.dumps({
+                        'type': 'error',
+                        'message': 'Rate limit exceeded. Please wait before sending more messages.'
+                    }))
+                    return
+                await self.handle_chat_message(data['message'], temp_id)
+        except json.JSONDecodeError:
+            await self.send(text_data=json.dumps({'type': 'error', 'message': 'Invalid message format'}))
+        except Exception as e:
+            logger.error(f"[WebSocket] Error in receive: {e}")
+            await self.send(text_data=json.dumps({'type': 'error', 'message': 'Internal error processing message'}))
+
+    async def handle_chat_message(self, message_text, temp_id=None):
         """Handle incoming chat message"""
         user = self.scope["user"]
-        temp_id = getattr(self, '_last_temp_id', None)
         
         try:
             logger.info(f"[WebSocket] Handling chat message from {user.username} to {self.chat_partner_id}")
@@ -268,20 +278,24 @@ class ChatConsumer(AsyncWebsocketConsumer):
             if temp_id:
                 message_data['temp_id'] = temp_id
             
+            # Determine if partner is online
+            partner_online = await self.is_user_online(self.chat_partner_id)
+
             # Broadcast message to all users in the chat
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
                     'type': 'chat_message',
                     'message': message_data,
-                    'temp_id': temp_id
+                    'temp_id': temp_id,
+                    'sender_id': self.user_id
                 }
             )
             
             logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
             
             # Send push notification to chat partner if they're offline
-            if self.chat_partner_id not in online_users:
+            if not partner_online:
                 await self.send_push_notification(saved_message)
                 
         except Match.DoesNotExist:
@@ -339,7 +353,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     {
                         'type': 'status_update',
                         'message_id': msg.id,
-                        'status': 'read'
+                        'status': 'read',
+                        'read_by': self.user_id
                     }
                 )
                 
@@ -379,19 +394,21 @@ class ChatConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error sending push notification: {e}")
 
     async def chat_message(self, event):
-        """Handle chat message broadcast"""
-        await self.send(text_data=json.dumps({
-            'type': 'chat_message',
-            'message': event['message']
-        }))
+        """Handle chat message broadcast; do not echo back to sender"""
+        if event.get('sender_id') != getattr(self, 'user_id', None):
+            await self.send(text_data=json.dumps({
+                'type': 'chat_message',
+                'message': event['message']
+            }))
 
-    async def typing(self, event):
-        """Handle typing indicator"""
-        await self.send(text_data=json.dumps({
-            'type': 'typing',
-            'user_id': event['user_id'],
-            'is_typing': event['is_typing']
-        }))
+    async def typing_indicator(self, event):
+        """Handle typing indicator; do not echo to typer"""
+        if event.get('user_id') != getattr(self, 'user_id', None):
+            await self.send(text_data=json.dumps({
+                'type': 'typing',
+                'user_id': event['user_id'],
+                'is_typing': event['is_typing']
+            }))
 
     async def status_update(self, event):
         """Handle message status update"""
@@ -402,12 +419,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
         }))
 
     async def user_status(self, event):
-        """Handle user online/offline status"""
-        await self.send(text_data=json.dumps({
-            'type': 'user_status',
-            'user_id': event['user_id'],
-            'status': event['status']
-        }))
+        """Handle user online/offline status; do not echo own status"""
+        if event.get('user_id') != getattr(self, 'user_id', None):
+            await self.send(text_data=json.dumps({
+                'type': 'user_status',
+                'user_id': event['user_id'],
+                'status': event['status']
+            }))
         
     async def message_deleted(self, event):
         """Handle message deletion event"""
@@ -417,4 +435,61 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'message_id': event['message_id'],
             'sender_id': event['sender_id']
         }))
+
+    # Typing handling with debounce and auto-clear
+    async def handle_typing(self, is_typing: bool):
+        current_time = time.time()
+        # Debounce: only every 1s or when stopping
+        if is_typing and (current_time - self.last_typing_time < 1.0):
+            return
+        self.last_typing_time = current_time
+
+        await self.channel_layer.group_send(
+            self.room_group_name,
+            {
+                'type': 'typing_indicator',
+                'user_id': self.user_id,
+                'is_typing': is_typing
+            }
+        )
+
+        if is_typing:
+            # schedule auto clear after 3s
+            if self.typing_task:
+                try:
+                    self.typing_task.cancel()
+                except Exception:
+                    pass
+
+            async def clear_typing():
+                try:
+                    await asyncio.sleep(3)
+                    await self.channel_layer.group_send(
+                        self.room_group_name,
+                        {
+                            'type': 'typing_indicator',
+                            'user_id': self.user_id,
+                            'is_typing': False
+                        }
+                    )
+                except asyncio.CancelledError:
+                    pass
+
+            self.typing_task = asyncio.create_task(clear_typing())
+
+    # Presence helpers using cache
+    @database_sync_to_async
+    def set_user_online(self, is_online: bool):
+        from django.core.cache import cache
+        cache_key = f'chat_online_{self.match_id}_{self.user_id}'
+        if is_online:
+            cache.set(cache_key, True, timeout=300)
+        else:
+            cache.delete(cache_key)
+
+    @database_sync_to_async
+    def is_user_online(self, user_id: int) -> bool:
+        from django.core.cache import cache
+        cache_key = f'chat_online_{self.match_id}_{user_id}'
+        return bool(cache.get(cache_key, False))
 

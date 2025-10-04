@@ -10,7 +10,8 @@ import { NotificationsProvider } from './src/context/NotificationsContext';
 import InAppNotificationBanner from './src/components/InAppNotificationBanner';
 import { getFcmToken, setupNotificationListeners } from './src/firebaseMessaging';
 import { saveFcmTokenToBackend } from './src/utils/fcm-api';
-import { useNavigationContainerRef } from '@react-navigation/native';
+// Use shared navigationRef so non-component modules (e.g., firebaseMessaging) can read current route
+import { navigationRef } from './src/utils/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import notifee, { EventType } from '@notifee/react-native';
 import { setNavigationRef, handleNotificationPress, processPendingNotificationNavigation } from './src/utils/notificationNavigation';
@@ -21,7 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
-  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  // Using shared navigationRef (no local ref hook)
   const [bootstrapping, setBootstrapping] = React.useState(true);
   const [initialRouteName, setInitialRouteName] = React.useState<keyof RootStackParamList>('Login');
   

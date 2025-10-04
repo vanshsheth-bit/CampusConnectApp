@@ -143,6 +143,9 @@ useEffect(() => {
 
   const insets = useSafeAreaInsets();
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
+  const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const lastTypingSentRef = useRef<number>(0);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
@@ -265,16 +268,38 @@ useEffect(() => {
         if (__DEV__) console.log('[WebSocket] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
+        // Start heartbeat every 30s
+        if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = setInterval(() => {
+          try {
+            if (ws.current && ws.current.readyState === 1) {
+              ws.current.send(JSON.stringify({ type: 'ping' }));
+            }
+          } catch {}
+        }, 30000);
+        // Request read receipts shortly after connect
+        setTimeout(() => {
+          try {
+            if (ws.current && ws.current.readyState === 1) {
+              ws.current.send(JSON.stringify({ type: 'read' }));
+            }
+          } catch {}
+        }, 500);
       };
       
       ws.current.onclose = (event) => {
         if (__DEV__) console.log('[WebSocket] Disconnected:', event.code, event.reason);
         setWsConnected(false);
         setConnectionStatus('disconnected');
+        if (heartbeatIntervalRef.current) {
+          clearInterval(heartbeatIntervalRef.current);
+          heartbeatIntervalRef.current = null;
+        }
         
         if (!isUnmounting.current && event.code !== 1000) {
           // Attempt to reconnect after 3 seconds
-          setTimeout(() => {
+          if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = setTimeout(() => {
             if (!isUnmounting.current) {
               if (__DEV__) console.log('[WebSocket] Attempting to reconnect...');
               setConnectionStatus('connecting');
@@ -295,6 +320,9 @@ useEffect(() => {
           if (__DEV__) console.log('[WebSocket] Received message');
           
           switch (data.type) {
+            case 'connected':
+              if (__DEV__) console.log('[WebSocket] Server confirmed connection');
+              break;
             case 'chat_message':
               if (__DEV__) console.log('[WebSocket] Adding new message to chat');
               
@@ -358,6 +386,9 @@ useEffect(() => {
                 setIsUserOnline(data.status === 'online');
               }
               break;
+            case 'pong':
+              // Heartbeat reply; no-op
+              break;
               
             case 'message_deleted':
               if (__DEV__) console.log('[WebSocket] Message deleted');
@@ -418,6 +449,14 @@ useEffect(() => {
       if (typingTimeout.current) {
         clearTimeout(typingTimeout.current);
       }
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = null;
+      }
+      if (reconnectTimeoutRef.current) {
+        clearTimeout(reconnectTimeoutRef.current);
+        reconnectTimeoutRef.current = null;
+      }
     };
   }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe]);
 
@@ -472,20 +511,24 @@ useEffect(() => {
   // Send typing event with debouncing
   const handleTyping = (text: string) => {
     setInput(text);
-    
+    const isTypingNow = text.length > 0;
     if (ws.current && ws.current.readyState === 1) {
-      // Send typing event
-      ws.current.send(JSON.stringify({ 
-        type: 'typing', 
-        is_typing: text.length > 0 
-      }));
+      const now = Date.now();
+      if (isTypingNow) {
+        if (now - lastTypingSentRef.current > 2000) {
+          ws.current.send(JSON.stringify({ type: 'typing', is_typing: true }));
+          lastTypingSentRef.current = now;
+        }
+      } else {
+        ws.current.send(JSON.stringify({ type: 'typing', is_typing: false }));
+        lastTypingSentRef.current = 0;
+      }
     }
   };
 
-  // Send message
+  // Send message with optimistic UI and REST fallback
   const handleSend = async () => {
     if (!input.trim() || sending) return;
-    
     const messageText = input.trim();
     setInput('');
     setSending(true);

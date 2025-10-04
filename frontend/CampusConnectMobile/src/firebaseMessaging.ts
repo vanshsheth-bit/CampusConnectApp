@@ -2,6 +2,7 @@ import messaging from '@react-native-firebase/messaging';
 import api from './utils/api';
 import { Platform, Alert, DeviceEventEmitter } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
+import { navigationRef } from './utils/navigationRef';
 
 export async function requestUserPermission() {
   const authStatus = await messaging().requestPermission();
@@ -102,6 +103,17 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
       const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
       const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
       const { sender_username, body, title, sender_photo } = remoteMessage.data;
+      // Skip in-app banner if already in the same chat
+      try {
+        const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
+        if (currentRoute?.name === 'ChatRoom') {
+          const curMatchId = (currentRoute.params as any)?.matchId;
+          if (curMatchId && matchId && Number(curMatchId) === Number(matchId)) {
+            if (__DEV__) console.log('[FCM][FG][DEBUG] Already in ChatRoom for this match, skipping banner');
+            return; // do not emit banner
+          }
+        }
+      } catch (e) {}
       
       // Check global.currentChatRoom
       if (!global.currentChatRoom || 
@@ -135,7 +147,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
     } else if (remoteMessage && remoteMessage.notification) {
       // Handle notifications without data payload
       if (__DEV__) console.log('[FCM][FG][DEBUG] Processing notification without data payload');
-      
+      // Optionally skip if on a specific screen; leave default behavior
       if (__DEV__) console.log('[FCM][FG][DEBUG] Emitting showInAppBanner');
       
       DeviceEventEmitter.emit('showInAppBanner', {
