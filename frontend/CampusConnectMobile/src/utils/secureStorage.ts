@@ -1,8 +1,19 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// Keys we use across the app
-export const TOKEN_KEYS = ['@jwt_access', '@jwt_refresh', '@auth_token'] as const;
+// SecureStore keys (VALID: alphanumeric, '.', '-', '_')
+export const SECURE_KEYS = {
+  access: 'jwt_access',
+  refresh: 'jwt_refresh',
+  legacy: 'auth_token'
+} as const;
+
+// Legacy AsyncStorage keys kept for backward compatibility
+export const LEGACY_ASYNC_KEYS = {
+  access: '@jwt_access',
+  refresh: '@jwt_refresh',
+  legacy: '@auth_token'
+} as const;
 
 export const SecureKV = {
   async get(key: string): Promise<string | null> {
@@ -60,20 +71,40 @@ export const SecureKV = {
   }
 };
 
-// One-time migration from AsyncStorage to SecureStore to avoid logging users out
+// Serialized, idempotent migration from AsyncStorage -> SecureStore
+let migrating = false;
+let migratePromise: Promise<void> | null = null;
 export async function migrateTokensToSecureStore(): Promise<void> {
-  try {
-    for (const key of TOKEN_KEYS) {
-      const secureVal = await SecureKV.get(key);
-      if (!secureVal) {
-        const legacyVal = await AsyncStorage.getItem(key);
-        if (legacyVal) {
-          await SecureKV.set(key, legacyVal);
-          await AsyncStorage.removeItem(key);
+  if (migrating && migratePromise) {
+    return migratePromise; // ensure single-flight
+  }
+  migrating = true;
+  migratePromise = (async () => {
+    try {
+      const pairs: Array<{ secure: string; legacy: string; name: string }> = [
+        { secure: SECURE_KEYS.access,  legacy: LEGACY_ASYNC_KEYS.access,  name: 'access' },
+        { secure: SECURE_KEYS.refresh, legacy: LEGACY_ASYNC_KEYS.refresh, name: 'refresh' },
+        { secure: SECURE_KEYS.legacy,  legacy: LEGACY_ASYNC_KEYS.legacy,  name: 'legacy' },
+      ];
+      for (const { secure, legacy, name } of pairs) {
+        const secureVal = await SecureKV.get(secure);
+        if (secureVal) continue;
+        let legacyVal: string | null = null;
+        try { legacyVal = await AsyncStorage.getItem(legacy); } catch {}
+        if (!legacyVal) continue;
+        await SecureKV.set(secure, legacyVal);
+        const verify = await SecureKV.get(secure);
+        if (verify === legacyVal) {
+          try { await AsyncStorage.removeItem(legacy); } catch {}
+        } else {
+          if (__DEV__) console.warn(`[migrateTokens] Verification failed for ${name}, keeping legacy value`);
         }
       }
+    } catch (e) {
+      if (__DEV__) console.warn('[migrateTokens] migration error (best-effort):', e);
+    } finally {
+      migrating = false;
     }
-  } catch {
-    // best-effort migration
-  }
+  })();
+  return migratePromise;
 }

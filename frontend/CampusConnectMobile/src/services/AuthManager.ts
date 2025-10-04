@@ -1,4 +1,4 @@
-import { SecureKV, migrateTokensToSecureStore } from '../utils/secureStorage';
+import { SecureKV, migrateTokensToSecureStore, SECURE_KEYS } from '../utils/secureStorage';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
@@ -62,16 +62,16 @@ export class AuthManager {
   // Returns the best available auth header based on stored tokens
   async getAuthHeader(): Promise<AuthHeader> {
     await this.waitForReady();
-    const access = await SecureKV.get('@jwt_access');
+    const access = await SecureKV.get(SECURE_KEYS.access);
     if (access) return { scheme: 'Bearer', token: access };
-    const legacy = await SecureKV.get('@auth_token');
+    const legacy = await SecureKV.get(SECURE_KEYS.legacy);
     if (legacy) return { scheme: 'Token', token: legacy };
     return { scheme: null, token: null };
   }
 
   // True if token appears expiring within thresholdMs (default 60s)
   async isJwtExpiringSoon(thresholdMs: number = 60000): Promise<boolean> {
-    let access = await SecureKV.get('@jwt_access');
+    let access = await SecureKV.get(SECURE_KEYS.access);
     if (!access) {
       try { access = (await AsyncStorage.getItem('@jwt_access')) as string | null; } catch {}
     }
@@ -85,9 +85,9 @@ export class AuthManager {
     await this.waitForReady();
 
     // Try SecureStore first
-    let access = await SecureKV.get('@jwt_access');
-    let refresh = await SecureKV.get('@jwt_refresh');
-    let legacy = await SecureKV.get('@auth_token');
+    let access = await SecureKV.get(SECURE_KEYS.access);
+    let refresh = await SecureKV.get(SECURE_KEYS.refresh);
+    let legacy = await SecureKV.get(SECURE_KEYS.legacy);
 
     if (__DEV__) {
       console.log('[AuthManager][getValidToken] SecureStore:', {
