@@ -22,9 +22,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './src/utils/api';
 import { SecureKV, migrateTokensToSecureStore } from './src/utils/secureStorage';
 import Splash from './src/components/Splash';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export default function App() {
-  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
+  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
   // Using shared navigationRef (no local ref hook)
   const [bootstrapping, setBootstrapping] = React.useState(true);
   const [initialRouteName, setInitialRouteName] = React.useState<keyof RootStackParamList>('Login');
@@ -57,7 +58,6 @@ export default function App() {
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
       if (token) {
-        console.log('[FCM][Token] Device FCM token:', token);
         saveFcmTokenToBackend(token);
       }
     });
@@ -66,12 +66,14 @@ export default function App() {
     console.log('[App][DEBUG] Setting up notification listeners in root App.tsx');
     const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
       console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered in root App.tsx ---', remoteMessage);
-      // The callback in setupNotificationListeners is redundant since the function already handles
-      // emitting showInAppBanner events. This callback is kept for additional logging only.
-      console.log('[FCM][FG][DEBUG] Callback in root App.tsx executed, but not emitting showInAppBanner here');
-      // We don't emit showInAppBanner here because it's already done in firebaseMessaging.ts
+      // Optional: trigger XP data refresh for XP purchase notifications
+      if (remoteMessage?.data?.type === 'xp_purchase') {
+        console.log('[FCM][FG][DEBUG] XP purchase notification received, emitting refreshXPData');
+        DeviceEventEmitter.emit('refreshXPData');
+      }
+      // Emitting showInAppBanner is handled inside firebaseMessaging.ts
     });
-    
+
     // Listen for in-app notification banner events
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
       console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
@@ -81,10 +83,11 @@ export default function App() {
         title: payload.title || '',
         message: payload.message || '',
         matchId: payload.matchId,
-        userId: payload.userId
+        userId: payload.userId,
+        photo: payload.photo ?? null,
       });
     });
-    
+
     // Listen for forced logout event
     const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
       (async () => {
@@ -106,39 +109,60 @@ export default function App() {
     // Bootstrap auth state to pick initial route (with token migration and header setup)
   (async () => {
     try {
-      console.log('[App][Bootstrap] Starting auth bootstrap...');
+      console.log('[BOOTSTRAP][1] Starting bootstrap...');
+      console.log('[BOOTSTRAP][2] Starting token migration...');
       // CRITICAL: Wait for migration first
       await migrateTokensToSecureStore();
+      console.log('[BOOTSTRAP][3] Migration complete');
       // Small delay for SecureStore to stabilize
+      console.log('[BOOTSTRAP][4] Waiting 100ms for stabilization...');
       await new Promise(resolve => setTimeout(resolve, 100));
+      console.log('[BOOTSTRAP][5] Delay complete');
 
       // Try SecureStore first
+      console.log('[BOOTSTRAP][6] Reading tokens from SecureStore...');
       let access = await SecureKV.get('@jwt_access');
       let legacy = await SecureKV.get('@auth_token');
+      console.log('[BOOTSTRAP][7] SecureStore read results:', {
+        jwtAccess: access ? `EXISTS(len=${access.length})` : 'NULL',
+        legacyToken: legacy ? `EXISTS(len=${legacy.length})` : 'NULL'
+      });
 
       // Fallback to AsyncStorage if SecureStore returns null for both
       if (!access && !legacy) {
+        console.log('[BOOTSTRAP][8] No tokens in SecureStore, trying AsyncStorage fallback...');
         const [a2, l2] = await Promise.all([
           AsyncStorage.getItem('@jwt_access'),
           AsyncStorage.getItem('@auth_token'),
         ]);
+        console.log('[BOOTSTRAP][9] AsyncStorage read results:', {
+          access: a2 ? `EXISTS(len=${a2.length})` : 'NULL',
+          legacy: l2 ? `EXISTS(len=${l2.length})` : 'NULL'
+        });
         if (a2) {
           access = a2;
+          console.log('[BOOTSTRAP][10] Backfilling JWT access to SecureStore...');
           await SecureKV.set('@jwt_access', a2); // backfill
         }
         if (l2) {
           legacy = l2;
+          console.log('[BOOTSTRAP][11] Backfilling legacy token to SecureStore...');
           await SecureKV.set('@auth_token', l2); // backfill
         }
       }
 
+      console.log('[BOOTSTRAP][12] Final token status:', { hasJwt: !!access, hasLegacy: !!legacy });
       // Set axios default Authorization header if available
       if (access) {
+        console.log('[BOOTSTRAP][13] Setting JWT Authorization header in axios');
         api.defaults.headers.common.Authorization = `Bearer ${access}`;
-        console.log('[App][Bootstrap] Authorization set to JWT');
+        console.log('[BOOTSTRAP][14] Will navigate to Tabs');
       } else if (legacy) {
+        console.log('[BOOTSTRAP][15] Setting Token Authorization header in axios');
         api.defaults.headers.common.Authorization = `Token ${legacy}`;
-        console.log('[App][Bootstrap] Authorization set to DRF Token');
+        console.log('[BOOTSTRAP][16] Will navigate to Tabs');
+      } else {
+        console.log('[BOOTSTRAP][17] No tokens found, will navigate to Login');
       }
 
       // Decide initial route based on token presence only. Avoid network calls here to
@@ -146,9 +170,10 @@ export default function App() {
       const authLooksValid = Boolean(access || legacy);
       setInitialRouteName(authLooksValid ? 'Tabs' : 'Login');
     } catch (e) {
-      console.log('[App][Bootstrap] Error during auth bootstrap; defaulting to Login', e);
+      console.error('[BOOTSTRAP][ERROR] Exception during bootstrap:', e);
       setInitialRouteName('Login');
     } finally {
+      console.log('[BOOTSTRAP][18] Bootstrap complete, setting bootstrapped=true');
       setBootstrapping(false);
     }
   })();
@@ -157,6 +182,7 @@ export default function App() {
       console.log('[App][DEBUG] Cleaning up event listeners');
       bannerSub.remove();
       logoutSub.remove();
+      try { unsubscribeFcm(); } catch {}
     };
   }, [navigationRef]);
 
@@ -206,6 +232,7 @@ export default function App() {
     )}
   </ThemeContext.Consumer>
         <BlockProvider>
+          <SafeAreaProvider>
           <NavigationContainer 
             ref={navigationRef}
             onReady={() => {
@@ -238,6 +265,7 @@ export default function App() {
               }}
             />
           </NavigationContainer>
+          </SafeAreaProvider>
         </BlockProvider>
       </ThemeProvider>
     </NotificationsProvider>

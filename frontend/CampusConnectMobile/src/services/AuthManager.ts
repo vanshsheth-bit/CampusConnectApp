@@ -35,6 +35,10 @@ export class AuthManager {
   private static instance: AuthManager | null = null;
   private ready: boolean = false;
   private readyPromise: Promise<void> | null = null;
+  // Volatile in-memory cache to bridge storage flakiness and speed up reads
+  private memAccess: string | null = null;
+  private memRefresh: string | null = null;
+  private memLegacy: string | null = null;
 
   static getInstance(): AuthManager {
     if (!this.instance) this.instance = new AuthManager();
@@ -59,11 +63,30 @@ export class AuthManager {
     if (this.readyPromise) await this.readyPromise;
   }
 
+  // Allow login flow to prime tokens immediately after successful response
+  primeTokens(tokens: { access?: string | null; refresh?: string | null; legacy?: string | null }) {
+    if (typeof tokens.access !== 'undefined') this.memAccess = tokens.access || null;
+    if (typeof tokens.refresh !== 'undefined') this.memRefresh = tokens.refresh || null;
+    if (typeof tokens.legacy !== 'undefined') this.memLegacy = tokens.legacy || null;
+    if (__DEV__) {
+      console.log('[AuthManager][primeTokens]', {
+        access: this.memAccess ? `len=${this.memAccess.length}` : 'NULL',
+        refresh: this.memRefresh ? `len=${this.memRefresh.length}` : 'NULL',
+        legacy: this.memLegacy ? `len=${this.memLegacy.length}` : 'NULL',
+      });
+    }
+  }
+
   // Returns the best available auth header based on stored tokens
   async getAuthHeader(): Promise<AuthHeader> {
     await this.waitForReady();
+    // Prefer in-memory tokens first
+    const accessMem = this.memAccess;
+    if (accessMem) return { scheme: 'Bearer', token: accessMem };
     const access = await SecureKV.get('@jwt_access');
     if (access) return { scheme: 'Bearer', token: access };
+    const legacyMem = this.memLegacy;
+    if (legacyMem) return { scheme: 'Token', token: legacyMem };
     const legacy = await SecureKV.get('@auth_token');
     if (legacy) return { scheme: 'Token', token: legacy };
     return { scheme: null, token: null };
@@ -84,9 +107,21 @@ export class AuthManager {
   // If JWT exists and is close to expiry and refresh exists, attempt refresh.
   async getValidToken(): Promise<AuthHeader> {
     await this.waitForReady();
-    let access = await SecureKV.get('@jwt_access');
-    let refresh = await SecureKV.get('@jwt_refresh');
-    let legacy = await SecureKV.get('@auth_token');
+    // 1) Prefer in-memory cache primed at login
+    let access = this.memAccess || null;
+    let refresh = this.memRefresh || null;
+    let legacy = this.memLegacy || null;
+    // 2) Fall back to secure/async storage
+    if (!access || !refresh || !legacy) {
+      const [sa, sr, sl] = await Promise.all([
+        SecureKV.get('@jwt_access'),
+        SecureKV.get('@jwt_refresh'),
+        SecureKV.get('@auth_token'),
+      ]);
+      access = access || sa || null;
+      refresh = refresh || sr || null;
+      legacy = legacy || sl || null;
+    }
     if (!access || !refresh || !legacy) {
       try {
         if (!access) access = await AsyncStorage.getItem('@jwt_access');
@@ -110,6 +145,7 @@ export class AuthManager {
         const newAccess: string | undefined = resp.data?.access;
         if (newAccess) {
           await SecureKV.set('@jwt_access', newAccess);
+          this.memAccess = newAccess;
           return { scheme: 'Bearer', token: newAccess };
         }
       } catch {

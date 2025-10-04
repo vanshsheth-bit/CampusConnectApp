@@ -172,10 +172,10 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    // Construct the full URL for logging
-    const fullUrl = response.config.baseURL ? 
-      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
-      response.config.url;
+    // Construct the full URL for logging (avoid collapsing protocol)
+    const fullUrl = response.config.baseURL && response.config.url && !isAbsoluteUrl(response.config.url)
+      ? `${response.config.baseURL}${response.config.url.startsWith('/') ? '' : ''}${response.config.url}`
+      : (response.config.url || '');
     console.log("✅ API Response Success:", {
       status: response.status,
       url: response.config.url,
@@ -184,10 +184,10 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Construct the full URL for logging
-    const fullUrl = error.config?.baseURL ? 
-      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
-      error.config?.url;
+    // Construct the full URL for logging (avoid collapsing protocol)
+    const fullUrl = error.config?.baseURL && error.config?.url && !isAbsoluteUrl(error.config.url)
+      ? `${error.config.baseURL}${error.config.url.startsWith('/') ? '' : ''}${error.config.url}`
+      : (error.config?.url || '');
     const safeReqData = isSensitiveEndpoint(error.config?.url) ? '[REDACTED]' : redact(error.config?.data);
     console.error("❌ API Response Error:", {
       message: error.message,
@@ -365,6 +365,21 @@ export async function setJwtTokens(access: string, refresh: string) {
   try {
     await AsyncStorage.setItem('@jwt_access', access);
     await AsyncStorage.setItem('@jwt_refresh', refresh);
+  } catch {}
+  // Post-write verification logs (length only)
+  try {
+    const [svA, svR, asA, asR] = await Promise.all([
+      SecureKV.get('@jwt_access'),
+      SecureKV.get('@jwt_refresh'),
+      AsyncStorage.getItem('@jwt_access'),
+      AsyncStorage.getItem('@jwt_refresh'),
+    ]);
+    console.log('[Auth][setJwtTokens][verify]', {
+      secureAccess: svA ? `len=${svA.length}` : 'NULL',
+      secureRefresh: svR ? `len=${svR.length}` : 'NULL',
+      asyncAccess: asA ? `len=${asA.length}` : 'NULL',
+      asyncRefresh: asR ? `len=${asR.length}` : 'NULL',
+    });
   } catch {}
 }
 

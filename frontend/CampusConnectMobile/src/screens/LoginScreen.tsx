@@ -20,6 +20,7 @@ import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { setJwtTokens } from "../utils/api";
+import { AuthManager } from "../services/AuthManager";
 import { migrateTokensToSecureStore } from "../utils/secureStorage";
 import { SecureKV } from "../utils/secureStorage";
 import { API_BASE_URL } from "../utils/api";
@@ -119,6 +120,8 @@ export default function LoginScreen() {
     const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
     console.log('[LOGIN][3] Extracted tokens:', { hasToken: !!token, hasAccess: !!access, hasRefresh: !!refresh, userId: user_id });
+    // Prime in-memory cache so subsequent interceptors/WebSocket can read immediately
+    AuthManager.getInstance().primeTokens({ access: access || null, refresh: refresh || null, legacy: token || null });
 
     // CRITICAL: Set tokens in specific order with delays
     console.log('[LOGIN][4] Starting token persistence...');
