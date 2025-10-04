@@ -21,6 +21,7 @@ import { useTheme, ThemeContext } from './src/context/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './src/utils/api';
 import { SecureKV, migrateTokensToSecureStore } from './src/utils/secureStorage';
+import Splash from './src/components/Splash';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
@@ -156,8 +157,37 @@ export default function App() {
 
   // Avoid flicker while deciding initial route
   if (bootstrapping) {
-    return null;
+    return <Splash/>;
   }
+
+  // Post-splash background initialization for authenticated users
+  React.useEffect(() => {
+    if (initialRouteName !== 'Tabs') return;
+    let cancelled = false;
+    (async () => {
+      try {
+        // 1) Best-effort token verification (do not force logout here)
+        try {
+          await api.get('/users/profile/');
+        } catch (e) {
+          // Interceptors handle refresh/fallback. We do not force logout here.
+        }
+
+        // 2) FCM registration
+        try {
+          const token = await getFcmToken();
+          if (token) await saveFcmTokenToBackend(token);
+        } catch {}
+
+        // 3) Initial data fetch (optional): matches, notifications, etc.
+        // Example placeholder (commented to avoid extra calls):
+        // try { await api.get('/matching/matches/'); } catch {}
+      } finally {
+        if (cancelled) return;
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [initialRouteName]);
 
   return (
     <NotificationsProvider>

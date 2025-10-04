@@ -20,6 +20,7 @@ import axios from "axios";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import api, { setJwtTokens } from "../utils/api";
+import { migrateTokensToSecureStore } from "../utils/secureStorage";
 import { SecureKV } from "../utils/secureStorage";
 import { API_BASE_URL } from "../utils/api";
 
@@ -127,6 +128,8 @@ export default function LoginScreen() {
     if (access && refresh) {
       await setJwtTokens(access, refresh);
     }
+    // Ensure migration completes to avoid races on cold start
+    await migrateTokensToSecureStore();
     // Ensure immediate authenticated calls by setting axios default header
     if (access) {
       api.defaults.headers.common.Authorization = `Bearer ${access}`;
@@ -136,6 +139,9 @@ export default function LoginScreen() {
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
     }
+
+    // Small delay to ensure persistence before next calls
+    await new Promise(resolve => setTimeout(resolve, 100));
 
     // Verify auth works before proceeding to app to avoid 401 cascades
     try {

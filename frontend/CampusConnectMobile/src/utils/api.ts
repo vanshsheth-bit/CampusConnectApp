@@ -2,6 +2,7 @@
 
 import axios from "axios";
 import { SecureKV, migrateTokensToSecureStore } from "./secureStorage";
+import { AuthManager } from "../services/AuthManager";
 
 // Use environment variable or fallback to production backend
 let BASE_URL = process.env.EXPO_PUBLIC_API_URL || "https://campusconnect-backend-366k.onrender.com/api";
@@ -79,10 +80,40 @@ const api = axios.create({
   timeout: 10000,
 });
 
+// Bare axios instance without interceptors for internal calls (e.g., token refresh)
+const bare = axios.create({
+  baseURL: BASE_URL,
+  timeout: 10000,
+});
+
 api.interceptors.request.use(async (config) => {
+  // Ensure auth manager is ready and try proactive refresh if needed
+  try {
+    await AuthManager.getInstance().waitForReady();
+    // Proactive refresh if JWT is about to expire (<60s)
+    const accessNow = await SecureKV.get("@jwt_access");
+    const refresh = await SecureKV.get("@jwt_refresh");
+    if (accessNow && refresh) {
+      // Lightweight expiry check via AuthManager
+      const expiring = await AuthManager.getInstance().isJwtExpiringSoon(60000);
+      if (expiring) {
+        try {
+          const resp = await bare.post('/jwt/token/refresh/', { refresh });
+          const newAccess: string = resp.data?.access;
+          if (newAccess) {
+            await SecureKV.set('@jwt_access', newAccess);
+          }
+        } catch (e) {
+          // best-effort; response interceptor will still handle 401 later
+        }
+      }
+    }
+  } catch {}
+
   // Debug: Print outgoing request
-  const legacyToken = await SecureKV.get("@auth_token");
-  const access = await SecureKV.get("@jwt_access");
+  const authHdr = await AuthManager.getInstance().getValidToken();
+  const access = authHdr.scheme === 'Bearer' ? authHdr.token : null;
+  const legacyToken = authHdr.scheme === 'Token' ? authHdr.token : null;
   
   if (config.url) {
     // Normalize: remove leading slash so baseURL path (/api) is preserved
@@ -229,6 +260,8 @@ api.interceptors.response.use(
     const status = error.response?.status;
     if (status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
+      // Ensure any pending migration is completed before deciding
+      await migrateTokensToSecureStore();
       const refresh = await SecureKV.get('@jwt_refresh');
       if (!refresh) {
         // No refresh token. If we still have a legacy DRF token, fall back to it instead of forcing logout.
@@ -241,10 +274,12 @@ api.interceptors.response.use(
           api.defaults.headers.common.Authorization = `Token ${legacyToken}`;
           return api(originalRequest);
         }
-        // If no legacy token either, only force logout for explicit auth checks (e.g., profile)
+        // If no legacy token either, only force logout for explicit auth checks
+        // but avoid doing this during bootstrap/background checks.
         const url = (originalRequest.url || '').toString();
         const isExplicitAuthCheck = url.includes('/users/profile');
-        if (isExplicitAuthCheck) {
+        const isUserAction = originalRequest.headers?.['X-User-Action'] === 'true';
+        if (isExplicitAuthCheck && isUserAction) {
           await Promise.all([
             SecureKV.delete('@jwt_access'),
             SecureKV.delete('@jwt_refresh'),
@@ -273,7 +308,7 @@ api.interceptors.response.use(
 
       isRefreshing = true;
       try {
-        const resp = await api.post('/jwt/token/refresh/', { refresh });
+        const resp = await bare.post('/jwt/token/refresh/', { refresh });
         const newAccess: string = resp.data.access;
         await SecureKV.set('@jwt_access', newAccess);
         processQueue(newAccess);
@@ -294,11 +329,12 @@ api.interceptors.response.use(
           }
         } catch {}
 
-        // If no legacy token either, only force logout for explicit auth checks (e.g., profile)
+        // If no legacy token either, only force logout for explicit auth checks when user-initiated
         processQueue(null);
         const url = (originalRequest.url || '').toString();
         const isExplicitAuthCheck = url.includes('/users/profile');
-        if (isExplicitAuthCheck) {
+        const isUserAction = originalRequest.headers?.['X-User-Action'] === 'true';
+        if (isExplicitAuthCheck && isUserAction) {
           await Promise.all([
             SecureKV.delete('@jwt_access'),
             SecureKV.delete('@jwt_refresh'),

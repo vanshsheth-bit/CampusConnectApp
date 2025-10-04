@@ -22,7 +22,7 @@ import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import api from '../utils/api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SecureKV } from '../utils/secureStorage';
+import { SecureKV, migrateTokensToSecureStore } from '../utils/secureStorage';
 // @ts-ignore
 import { KeyboardAwareFlatList } from 'react-native-keyboard-aware-scroll-view';
 import type { KeyboardAwareFlatList as KeyboardAwareFlatListType } from 'react-native-keyboard-aware-scroll-view';
@@ -35,6 +35,7 @@ import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
 import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
+import { WebSocketManager } from '../services/WebSocketManager';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
@@ -103,7 +104,8 @@ const ChatRoomScreen: React.FC = () => {
   const [isTyping, setIsTyping] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connecting'|'connected'|'disconnected'>('connecting');
   const [readStatus, setReadStatus] = useState<'unread'|'read'>('unread');
-  const ws = useRef<WebSocket | null>(null);
+  const ws = useRef<WebSocket | null>(null); // retained for type, not used after manager
+  const wsManagerRef = useRef<WebSocketManager | null>(null);
   // Change flatListRef type to React.RefObject<FlatList<any>>
   const flatListRef = useRef<FlatList<any>>(null);
 // Track if we've auto-scrolled to end on initial load
@@ -248,277 +250,117 @@ useEffect(() => {
     fetchBlockStatus();
   }, [userId]);
 
-  // WebSocket connection
+  // WebSocket connection via WebSocketManager
   useEffect(() => {
-    // Don't block WS connect on currentUserId; it may not be populated yet from AsyncStorage.
     if (!matchId) return;
+    isUnmounting.current = false;
 
-    const connectWebSocket = async () => {
-      console.log('[WebSocket][DEBUG] currentUserId at connect time:', currentUserId);
-      let access = await SecureKV.get('@jwt_access');
-      let legacy = await SecureKV.get('@auth_token');
-      console.log('[WebSocket][DEBUG] Initial token read from SecureStore:', tokenMeta('JWT', access), '|', tokenMeta('DRF', legacy));
-      // Fallback to AsyncStorage if secure store is empty (first-run or migration race)
-      if (!access && !legacy) {
-        const [a2, l2] = await Promise.all([
-          AsyncStorage.getItem('@jwt_access'),
-          AsyncStorage.getItem('@auth_token'),
-        ]);
-        if (a2) {
-          access = a2;
-          // backfill into secure store for future
-          await SecureKV.set('@jwt_access', a2);
-        }
-        if (l2) {
-          legacy = l2;
-          await SecureKV.set('@auth_token', l2);
-        }
-        console.log('[WebSocket][DEBUG] Fallback token read from AsyncStorage:', tokenMeta('JWT', access), '|', tokenMeta('DRF', legacy));
-      }
-      if (!access && !legacy) {
-        tokenRetryAttemptsRef.current += 1;
-        console.log('[WebSocket][DEBUG] No auth available', {
-          matchId,
-          currentUserId,
-          attempt: tokenRetryAttemptsRef.current,
-        });
-        if (tokenRetryAttemptsRef.current <= 5) {
-          // try again shortly; login or migration may complete
-          setConnectionStatus('connecting');
-          if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
-          reconnectTimeoutRef.current = setTimeout(() => {
-            if (!isUnmounting.current) connectWebSocket();
-          }, 1500);
-        } else {
-          setConnectionStatus('disconnected');
-        }
-        return;
-      } else {
-        // reset counter on success
-        tokenRetryAttemptsRef.current = 0;
-      }
+    const manager = new WebSocketManager(matchId);
+    wsManagerRef.current = manager;
 
-      const qs = access
-        ? `access=${encodeURIComponent(access)}`
-        : `token=${encodeURIComponent(legacy!)}`;
-      const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      console.log('[WebSocket][DEBUG] Attempting to connect', {
-        WS_BASE_URL,
-        wsUrl,
-        tokenType: access ? 'JWT' : 'DRF',
-        jwt_meta: tokenMeta('JWT', access),
-        drf_meta: tokenMeta('DRF', legacy),
-        matchId,
-        currentUserId,
-      });
-      
-      ws.current = new WebSocket(wsUrl);
-      
-      ws.current.onopen = () => {
-        console.log('[WebSocket][DEBUG] Connected successfully');
-        setWsConnected(true);
-        setConnectionStatus('connected');
-        // Reset reconnection backoff on successful connect
-        reconnectDelayRef.current = 1000;
-        // Start heartbeat every 30s
-        if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
-        heartbeatIntervalRef.current = setInterval(() => {
-          try {
-            if (ws.current && ws.current.readyState === 1) {
-              ws.current.send(JSON.stringify({ type: 'ping' }));
-            }
-          } catch {}
-        }, 30000);
-        // Request read receipts shortly after connect
-        setTimeout(() => {
-          try {
-            if (ws.current && ws.current.readyState === 1) {
-              ws.current.send(JSON.stringify({ type: 'read' }));
-            }
-          } catch {}
-        }, 500);
-      };
-      
-      ws.current.onclose = (event) => {
-        console.log('[WebSocket][DEBUG] Disconnected', { code: event.code, reason: event.reason });
-        setWsConnected(false);
-        setConnectionStatus('disconnected');
-        if (heartbeatIntervalRef.current) {
-          clearInterval(heartbeatIntervalRef.current);
-          heartbeatIntervalRef.current = null;
-        }
-        
-        if (!isUnmounting.current && event.code !== 1000) {
-          // Attempt to reconnect with exponential backoff and jitter
-          if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
-          // Jitter: +/-20%
-          const baseDelay = reconnectDelayRef.current;
-          const jitter = baseDelay * 0.2;
-          const randomizedDelay = Math.max(500, Math.floor(baseDelay + (Math.random() * 2 - 1) * jitter));
-          reconnectTimeoutRef.current = setTimeout(() => {
-            if (!isUnmounting.current) {
-              console.log('[WebSocket] Attempting to reconnect...');
-              setConnectionStatus('connecting');
-              connectWebSocket();
-            }
-          }, randomizedDelay);
-          // Increase delay for next attempt (cap at 30s)
-          reconnectDelayRef.current = Math.min(reconnectDelayRef.current * 2, 30000);
-        }
-      };
-      
-      ws.current.onerror = (e) => {
-        console.log('[WebSocket][DEBUG] Error event', e);
-        setConnectionStatus('disconnected');
-      };
-      
-      ws.current.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          // Lightweight type log for production tracing
-          if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
-          
-          switch (data.type) {
-            case 'connected':
-              console.log('[WebSocket] Server confirmed connection');
-              break;
-            case 'chat_message':
-              console.log('[WebSocket] Adding new message to chat');
-              
-              // Check if this is a response to our optimistic message
-              if (data.temp_id) {
-                // Replace the optimistic message with the real one
-                setMessages(prev => prev.map(msg => 
-                  msg.id === data.temp_id || msg.id === data.message.id
-                    ? data.message // Replace with the real message
-                    : msg
-                ));
-              } else {
-                // Check if this message already exists (to prevent duplicates)
-                setMessages(prev => {
-                  // Check if we already have this message
-                  const messageExists = prev.some(msg => 
-                    msg.id === data.message.id || 
-                    (msg.message === data.message.message && 
-                     msg.sender === data.message.sender &&
-                     Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
-                  );
-                  
-                  // Only add if it doesn't exist
-                  return messageExists ? prev : [...prev, data.message];
-                });
-              }
-              
-              // Mark message as delivered if we're the receiver
-              if (data.message.receiver === currentUserId) {
-                markMessageAsDelivered(data.message.id);
-              }
-              break;
-              
-            case 'typing':
-              if (data.user_id !== currentUserId) {
-                setIsTyping(data.is_typing);
-                setTypingUserId(data.user_id);
-                // Clear typing indicator after 3 seconds
-                if (typingTimeout.current) {
-                  clearTimeout(typingTimeout.current);
-                }
-                if (data.is_typing) {
-                  typingTimeout.current = setTimeout(() => {
-                    setIsTyping(false);
-                    setTypingUserId(null);
-                  }, 3000);
-                }
-              }
-              break;
-              
-            case 'status_update':
+    manager.on('connecting', () => {
+      setConnectionStatus('connecting');
+    });
+    manager.on('open', () => {
+      console.log('[WebSocketManager] Connected');
+      setWsConnected(true);
+      setConnectionStatus('connected');
+    });
+    manager.on('close', () => {
+      console.log('[WebSocketManager] Closed');
+      setWsConnected(false);
+      setConnectionStatus('disconnected');
+    });
+    manager.on('error', () => {
+      setConnectionStatus('disconnected');
+    });
+    manager.on('message', (data: any) => {
+      try {
+        if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
+        switch (data.type) {
+          case 'connected':
+            console.log('[WebSocket] Server confirmed connection');
+            break;
+          case 'chat_message':
+            console.log('[WebSocket] Adding new message to chat');
+            if (data.temp_id) {
               setMessages(prev => prev.map(msg => 
-                msg.id === data.message_id 
-                  ? { ...msg, status: data.status }
+                msg.id === data.temp_id || msg.id === data.message.id
+                  ? data.message
                   : msg
               ));
-              break;
-              
-            case 'user_status':
-              if (data.user_id === userId) {
-                setIsUserOnline(data.status === 'online');
+            } else {
+              setMessages(prev => {
+                const messageExists = prev.some(msg => 
+                  msg.id === data.message.id ||
+                  (msg.message === data.message.message &&
+                   msg.sender === data.message.sender &&
+                   Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
+                );
+                return messageExists ? prev : [...prev, data.message];
+              });
+            }
+            if (data.message.receiver === currentUserId) {
+              markMessageAsDelivered(data.message.id);
+            }
+            break;
+          case 'typing':
+            if (data.user_id !== currentUserId) {
+              setIsTyping(data.is_typing);
+              setTypingUserId(data.user_id);
+              if (typingTimeout.current) clearTimeout(typingTimeout.current);
+              if (data.is_typing) {
+                typingTimeout.current = setTimeout(() => {
+                  setIsTyping(false);
+                  setTypingUserId(null);
+                }, 3000);
               }
-              break;
-            case 'pong':
-              // Heartbeat reply; no-op
-              break;
-              
-            case 'message_deleted':
-              console.log('[WebSocket] Message deleted');
-              // Remove the deleted message from the UI
-              setMessages(prev => prev.filter(msg => 
-                msg.id !== parseInt(data.message_id)
-              ));
-              
-              // If in selection mode and this message was selected, remove it from selection
-              if (selectionMode) {
-                setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
-              }
-              break;
-              
-            case 'messages_deleted':
-              console.log('[WebSocket] Multiple messages deleted');
-              // Remove all deleted messages from the UI
-              if (data.message_ids && Array.isArray(data.message_ids)) {
-                setMessages(prev => prev.filter(msg => 
-                  !data.message_ids.includes(msg.id)
-                ));
-                
-                // If in selection mode, also remove from selected messages
-                if (selectionMode) {
-                  setSelectedMessages(prev => 
-                    prev.filter(id => !data.message_ids.includes(id))
-                  );
-                }
-                
-                // Exit selection mode if all selected messages were deleted
-                if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) {
-                  setSelectionMode(false);
-                }
-              }
-              break;
-              
-            case 'error':
-              console.error('[WebSocket] Server error:', data.message);
-              Alert.alert('Chat Error', data.message);
-              break;
-              
-            default:
-              console.log('[WebSocket] Unknown message type:', data.type);
-          }
-        } catch (err) {
-          console.log('[WebSocket] Message parse error', err);
+            }
+            break;
+          case 'status_update':
+            setMessages(prev => prev.map(msg => 
+              msg.id === data.message_id ? { ...msg, status: data.status } : msg
+            ));
+            break;
+          case 'user_status':
+            if (data.user_id === userId) setIsUserOnline(data.status === 'online');
+            break;
+          case 'pong':
+            break;
+          case 'message_deleted':
+            setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
+            if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
+            break;
+          case 'messages_deleted':
+            if (data.message_ids && Array.isArray(data.message_ids)) {
+              setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
+              if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
+              if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
+            }
+            break;
+          case 'error':
+            console.error('[WebSocket] Server error:', data.message);
+            Alert.alert('Chat Error', data.message);
+            break;
+          default:
+            console.log('[WebSocket] Unknown message type:', data.type);
         }
-      };
-    };
-    
-    connectWebSocket();
-    
+      } catch (e) {
+        console.log('[WebSocket] message handler error', e);
+      }
+    });
+
+    manager.start();
+
     return () => {
       isUnmounting.current = true;
-      if (ws.current) {
-        ws.current.close(1000, 'Component unmounting');
-      }
-      if (typingTimeout.current) {
-        clearTimeout(typingTimeout.current);
-      }
-      if (heartbeatIntervalRef.current) {
-        clearInterval(heartbeatIntervalRef.current);
-        heartbeatIntervalRef.current = null;
-      }
-      if (reconnectTimeoutRef.current) {
-        clearTimeout(reconnectTimeoutRef.current);
-        reconnectTimeoutRef.current = null;
-      }
+      try { manager.stop(); } catch {}
+      if (typingTimeout.current) clearTimeout(typingTimeout.current);
+      if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
+      if (reconnectTimeoutRef.current) { clearTimeout(reconnectTimeoutRef.current); reconnectTimeoutRef.current = null; }
       tokenRetryAttemptsRef.current = 0;
     };
-  }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe]);
+  }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe, selectionMode, selectedMessages]);
 
   // Mark messages as read when user is active
   useEffect(() => {
@@ -572,15 +414,15 @@ useEffect(() => {
   const handleTyping = (text: string) => {
     setInput(text);
     const isTypingNow = text.length > 0;
-    if (ws.current && ws.current.readyState === 1) {
+    if (wsManagerRef.current) {
       const now = Date.now();
       if (isTypingNow) {
         if (now - lastTypingSentRef.current > 2000) {
-          ws.current.send(JSON.stringify({ type: 'typing', is_typing: true }));
+          wsManagerRef.current.sendObj({ type: 'typing', is_typing: true });
           lastTypingSentRef.current = now;
         }
       } else {
-        ws.current.send(JSON.stringify({ type: 'typing', is_typing: false }));
+        wsManagerRef.current.sendObj({ type: 'typing', is_typing: false });
         lastTypingSentRef.current = 0;
       }
     }
@@ -597,8 +439,7 @@ useEffect(() => {
     const tempMessageId = `temp-${Date.now()}`;
     
     try {
-      const ready = ws.current?.readyState;
-      console.log('[WebSocket] readyState at send:', ready);
+      console.log('[WebSocket] send requested');
       // Helper to push optimistic message once
       const optimisticMessage = {
         id: tempMessageId,
@@ -615,11 +456,7 @@ useEffect(() => {
       const sendOverWebSocket = () => {
         console.log('[WebSocket] Sending message via WebSocket');
         setMessages(prev => [...prev, optimisticMessage]);
-        ws.current!.send(JSON.stringify({
-          type: 'message',
-          message: messageText,
-          temp_id: tempMessageId
-        }));
+        wsManagerRef.current?.sendObj({ type: 'message', message: messageText, temp_id: tempMessageId });
         // Schedule a light history refresh to ensure persistence on re-entry
         setTimeout(async () => {
           try {
@@ -628,12 +465,12 @@ useEffect(() => {
         }, 1200);
       };
 
-      if (ws.current && ready === 1) {
+      if (wsConnected) {
         sendOverWebSocket();
-      } else if (ws.current && (ready === 0 || ready === 2)) {
+      } else {
         // If connecting or closing, wait briefly then try once
         await new Promise(r => setTimeout(r, 500));
-        if (ws.current && ws.current.readyState === 1) {
+        if (wsConnected) {
           sendOverWebSocket();
         } else {
           console.log('[WebSocket] Still not ready after retry, using REST API fallback');
@@ -642,13 +479,6 @@ useEffect(() => {
             console.log('[REST] Message sent successfully via REST API');
             setMessages(prev => [...prev, response.data]);
           }
-        }
-      } else {
-        console.log('[WebSocket] WebSocket not available, using REST API fallback');
-        const response = await api.post('/chat/send/', { receiver_id: userId, message: messageText });
-        if (response.data) {
-          console.log('[REST] Message sent successfully via REST API');
-          setMessages(prev => [...prev, response.data]);
         }
       }
       
@@ -767,15 +597,10 @@ useEffect(() => {
         ));
         
         // If WebSocket is connected, send a message to notify other clients
-        if (ws.current && ws.current.readyState === 1) {
+        if (wsConnected) {
           try {
             // Send a notification through WebSocket to ensure real-time updates
-            ws.current.send(JSON.stringify({
-              type: 'media_message_sent',
-              message_id: res.data.id,
-              media_type: type,
-              timestamp: new Date().toISOString()
-            }));
+            wsManagerRef.current?.sendObj({ type: 'media_message_sent', message_id: res.data.id, media_type: type, timestamp: new Date().toISOString() });
             console.log('[WebSocket] Sent media message notification');
           } catch (wsError) {
             console.error('[WebSocket] Error sending media notification:', wsError);

@@ -189,7 +189,24 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 return
 
             if message_type == 'ping':
+                try:
+                    # Refresh presence TTL on heartbeat
+                    await self.set_user_online(True)
+                except Exception as _e:
+                    logger.warning(f"[Presence] Failed to refresh TTL on ping: {_e}")
                 await self.send(text_data=json.dumps({'type': 'pong'}))
+                return
+
+            if message_type == 'check_presence':
+                try:
+                    partner_online = await self.is_user_online(self.chat_partner_id)
+                    await self.send(text_data=json.dumps({
+                        'type': 'user_status',
+                        'user_id': self.chat_partner_id,
+                        'status': 'online' if partner_online else 'offline'
+                    }))
+                except Exception as _e:
+                    logger.warning(f"[Presence] check_presence failed: {_e}")
                 return
 
             # Handle chat message
