@@ -27,7 +27,7 @@ function tokenMeta(label: string, token: string | null) {
 }
 
 // Migrate any legacy tokens from AsyncStorage to SecureStore once on module load
-// This helps keep users logged in after the upgrade (serialized inside util)
+// This helps keep users logged in after the upgrade
 migrateTokensToSecureStore();
 
 // Helper to safely redact sensitive fields from plain objects
@@ -88,13 +88,15 @@ const bare = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
-  await AuthManager.getInstance().waitForReady();
+    await AuthManager.getInstance().waitForReady();
   // Ensure auth manager is ready and try proactive refresh if needed
   try {
+    await AuthManager.getInstance().waitForReady();
     // Proactive refresh if JWT is about to expire (<60s)
     const accessNow = await SecureKV.get("@jwt_access");
     const refresh = await SecureKV.get("@jwt_refresh");
     if (accessNow && refresh) {
+      // Lightweight expiry check via AuthManager
       const expiring = await AuthManager.getInstance().isJwtExpiringSoon(60000);
       if (expiring) {
         try {
@@ -102,45 +104,57 @@ api.interceptors.request.use(async (config) => {
           const newAccess: string = resp.data?.access;
           if (newAccess) {
             await SecureKV.set('@jwt_access', newAccess);
+            // Mirror to AsyncStorage for cold-start fallback
             try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
           }
-        } catch {}
+        } catch (e) {
+          // best-effort; response interceptor will still handle 401 later
+        }
       }
     }
   } catch {}
 
-  // Determine auth header to send
+  // Debug: Print outgoing request
   const authHdr = await AuthManager.getInstance().getValidToken();
   const access = authHdr.scheme === 'Bearer' ? authHdr.token : null;
   const legacyToken = authHdr.scheme === 'Token' ? authHdr.token : null;
-  if (access) {
-    config.headers.Authorization = `Bearer ${access}`;
-    if (__DEV__) console.log('[API][Auth] Using JWT for Authorization header', tokenMeta('JWT', access));
-  } else if (legacyToken) {
-    config.headers.Authorization = `Token ${legacyToken}`;
-    if (__DEV__) console.log('[API][Auth] Using DRF Token for Authorization header', tokenMeta('DRF', legacyToken));
-  }
-
-  // Normalize request URL (for logging) without collapsing the scheme
+  
   if (config.url) {
-    if (config.url.startsWith('/')) config.url = config.url.slice(1);
-    const fullUrl = isAbsoluteUrl(config.url || '') ? (config.url as string) : `${BASE_URL}${config.url}`;
+    // Normalize: remove leading slash so baseURL path (/api) is preserved
+    if (config.url.startsWith('/')) {
+      config.url = config.url.slice(1);
+    }
+    // Construct the full URL for logging
+    const fullUrl = isAbsoluteUrl(config.url || '') ? config.url : `${BASE_URL}${config.url}`.replace(/\/\//g, '/');
     const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
-    const hasHeader = Boolean(config.headers?.Authorization);
     console.log("🚀 API Request:", {
       url: config.url,
-      fullUrl,
+      fullUrl: fullUrl,
       method: config.method,
-      hasAuth: hasHeader,
-      // Keep meta based on actual header used
-      authType: hasHeader ? (config.headers.Authorization?.toString().startsWith('Bearer') ? 'jwt' : 'legacy') : 'none',
-      jwt_meta: access ? tokenMeta('JWT', access) : 'JWT: none',
-      drf_meta: legacyToken ? tokenMeta('DRF', legacyToken) : 'DRF: none',
+      hasAuth: Boolean(access || legacyToken),
+      authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
+      jwt_meta: tokenMeta('JWT', access),
+      drf_meta: tokenMeta('DRF', legacyToken),
+      // Do not log headers to avoid leaking Authorization
       data: safeData
     });
-    if (!hasHeader) {
-      const isAuthEndpoint = config.url?.includes('payments') || config.url?.includes('profile') || config.url?.includes('user');
-      console.warn(isAuthEndpoint ? "⚠️ No authentication token found for authenticated endpoint:" : "[API] No authentication token found for request:", config.url);
+  }
+  if (access) {
+    config.headers.Authorization = `Bearer ${access}`;
+    console.log('[API][Auth] Using JWT for Authorization header', tokenMeta('JWT', access));
+  } else if (legacyToken) {
+    // Backward compatibility during migration
+    config.headers.Authorization = `Token ${legacyToken}`;
+    console.log('[API][Auth] Using DRF Token for Authorization header', tokenMeta('DRF', legacyToken));
+  } else {
+    // Log a warning if no token is found for authenticated endpoints
+    const isAuthEndpoint = config.url?.includes('payments') || 
+                          config.url?.includes('profile') || 
+                          config.url?.includes('user');
+    if (isAuthEndpoint) {
+      console.warn("⚠️ No authentication token found for authenticated endpoint:", config.url);
+    } else {
+      console.warn("[API] No authentication token found for request:", config.url);
     }
   }
 
@@ -158,10 +172,10 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    // Construct the full URL for logging without collapsing scheme
-    const fullUrl = response.config.baseURL && response.config.url
-      ? `${response.config.baseURL}${response.config.url.startsWith('/') ? '' : '/'}${response.config.url}`
-      : response.config.url;
+    // Construct the full URL for logging
+    const fullUrl = response.config.baseURL ? 
+      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
+      response.config.url;
     console.log("✅ API Response Success:", {
       status: response.status,
       url: response.config.url,
@@ -170,10 +184,10 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    // Construct the full URL for logging without collapsing scheme
-    const fullUrl = error.config?.baseURL && error.config?.url
-      ? `${error.config.baseURL}${error.config.url.startsWith('/') ? '' : '/'}${error.config.url}`
-      : error.config?.url;
+    // Construct the full URL for logging
+    const fullUrl = error.config?.baseURL ? 
+      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
+      error.config?.url;
     const safeReqData = isSensitiveEndpoint(error.config?.url) ? '[REDACTED]' : redact(error.config?.data);
     console.error("❌ API Response Error:", {
       message: error.message,

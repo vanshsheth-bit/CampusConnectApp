@@ -350,14 +350,3 @@ if CLOUDINARY_STORAGE and 'cloudinary' not in INSTALLED_APPS:
     INSTALLED_APPS.insert(1, 'cloudinary')
 
 # Auto-populate colleges on startup - moved to apps.py
-
-# Enforce DRF authentication globally in production
-REST_FRAMEWORK = {
-    'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
-    ],
-    'DEFAULT_PERMISSION_CLASSES': [
-        'rest_framework.permissions.IsAuthenticated',
-    ],
-}

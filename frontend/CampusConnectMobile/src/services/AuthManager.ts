@@ -80,51 +80,52 @@ export class AuthManager {
     return Date.now() + thresholdMs >= expMs;
   }
 
-  // Return best available token, preferring SecureStore, with AsyncStorage fallback
+  // Returns an Authorization header tuple using best available token.
+  // If JWT exists and is close to expiry and refresh exists, attempt refresh.
   async getValidToken(): Promise<AuthHeader> {
     await this.waitForReady();
-
-    // Try SecureStore first
     let access = await SecureKV.get('@jwt_access');
     let refresh = await SecureKV.get('@jwt_refresh');
     let legacy = await SecureKV.get('@auth_token');
-
-    if (__DEV__) {
-      console.log('[AuthManager][getValidToken] SecureStore:', {
-        hasAccess: !!access,
-        hasRefresh: !!refresh,
-        hasLegacy: !!legacy
-      });
+    if (!access || !refresh || !legacy) {
+      try {
+        if (!access) access = await AsyncStorage.getItem('@jwt_access');
+        if (!refresh) refresh = await AsyncStorage.getItem('@jwt_refresh');
+        if (!legacy) legacy = await AsyncStorage.getItem('@auth_token');
+      } catch {}
     }
 
-    // Fallback to AsyncStorage if needed
-    if (!access && !refresh && !legacy) {
-      try {
-        access = await AsyncStorage.getItem('@jwt_access');
-        refresh = await AsyncStorage.getItem('@jwt_refresh');
-        legacy = await AsyncStorage.getItem('@auth_token');
+    // If we have JWT and not expiring soon, prefer it
+    if (access && !(await this.isJwtExpiringSoon(60000))) {
+      return { scheme: 'Bearer', token: access };
+    }
 
-        if (__DEV__) {
-          console.log('[AuthManager][getValidToken] AsyncStorage fallback:', {
-            hasAccess: !!access,
-            hasRefresh: !!refresh,
-            hasLegacy: !!legacy
-          });
+    // If JWT present and refresh available, try to refresh proactively
+    if (access && refresh) {
+      try {
+        let baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://campusconnect-backend-366k.onrender.com/api';
+        if (!baseUrl.endsWith('/')) baseUrl += '/';
+        const bare = axios.create({ baseURL: baseUrl, timeout: 10000 });
+        const resp = await bare.post('/jwt/token/refresh/', { refresh });
+        const newAccess: string | undefined = resp.data?.access;
+        if (newAccess) {
+          await SecureKV.set('@jwt_access', newAccess);
+          return { scheme: 'Bearer', token: newAccess };
         }
-      } catch (e) {
-        console.error('[AuthManager][getValidToken] Fallback failed:', e);
+      } catch {
+        // fall through to legacy if available
       }
     }
 
-    // Return best available token
-    if (access) {
-      return { scheme: 'Bearer', token: access };
-    }
+    // If legacy DRF token exists, use it as fallback
     if (legacy) {
       return { scheme: 'Token', token: legacy };
     }
 
-    console.warn('[AuthManager][getValidToken] No tokens available!');
+    // If no legacy and JWT was present but couldn't refresh, still return Bearer access if present
+    if (access) {
+      return { scheme: 'Bearer', token: access };
+    }
     return { scheme: null, token: null };
   }
 }
