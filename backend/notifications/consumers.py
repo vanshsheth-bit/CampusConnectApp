@@ -223,9 +223,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
             
             @database_sync_to_async
             def create_message():
+                # Get fresh user objects in sync context
+                sender = CustomUser.objects.get(id=self.user_id)
+                receiver = CustomUser.objects.get(id=self.chat_partner_id)
+                
                 return ChatMessage.objects.create(
-                    sender=user,
-                    receiver_id=self.chat_partner_id,
+                    sender=sender,
+                    receiver=receiver,
                     message=message_text,
                     match_id=self.match_id,
                     status='sent'
