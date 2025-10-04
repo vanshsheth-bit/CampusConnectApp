@@ -245,13 +245,15 @@ useEffect(() => {
 
   // WebSocket connection
   useEffect(() => {
-    if (!matchId || !currentUserId) return;
+    // Don't block WS connect on currentUserId; it may not be populated yet from AsyncStorage.
+    if (!matchId) return;
 
     const connectWebSocket = async () => {
+      console.log('[WebSocket][DEBUG] currentUserId at connect time:', currentUserId);
       const access = await SecureKV.get('@jwt_access');
       const legacy = await SecureKV.get('@auth_token');
       if (!access && !legacy) {
-        if (__DEV__) console.log('[WebSocket] No auth available');
+        console.log('[WebSocket][DEBUG] No auth available', { matchId, currentUserId });
         setConnectionStatus('disconnected');
         return;
       }
@@ -260,12 +262,18 @@ useEffect(() => {
         ? `access=${encodeURIComponent(access)}`
         : `token=${encodeURIComponent(legacy!)}`;
       const wsUrl = `${WS_BASE_URL}/ws/chat/${matchId}/?${qs}`;
-      if (__DEV__) console.log('[WebSocket] Attempting to connect');
+      console.log('[WebSocket][DEBUG] Attempting to connect', {
+        WS_BASE_URL,
+        wsUrl,
+        tokenType: access ? 'JWT' : 'DRF',
+        matchId,
+        currentUserId,
+      });
       
       ws.current = new WebSocket(wsUrl);
       
       ws.current.onopen = () => {
-        if (__DEV__) console.log('[WebSocket] Connected successfully');
+        console.log('[WebSocket][DEBUG] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
         // Start heartbeat every 30s
@@ -288,7 +296,7 @@ useEffect(() => {
       };
       
       ws.current.onclose = (event) => {
-        if (__DEV__) console.log('[WebSocket] Disconnected:', event.code, event.reason);
+        console.log('[WebSocket][DEBUG] Disconnected', { code: event.code, reason: event.reason });
         setWsConnected(false);
         setConnectionStatus('disconnected');
         if (heartbeatIntervalRef.current) {
@@ -310,14 +318,15 @@ useEffect(() => {
       };
       
       ws.current.onerror = (e) => {
-        if (__DEV__) console.log('[WebSocket] Error:', e);
+        console.log('[WebSocket][DEBUG] Error event', e);
         setConnectionStatus('disconnected');
       };
       
       ws.current.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          if (__DEV__) console.log('[WebSocket] Received message');
+          // Lightweight type log for production tracing
+          if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
           
           switch (data.type) {
             case 'connected':
