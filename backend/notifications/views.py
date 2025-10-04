@@ -6,9 +6,10 @@ from rest_framework.authentication import TokenAuthentication
 from users.auth import DualAuthentication
 from .models import Notification
 from .serializers import NotificationSerializer
-from .consumers import online_users
 from django.utils import timezone
 from datetime import timedelta
+from django.core.cache import cache
+from matching.models import Match
 
 class NotificationListView(APIView):
     authentication_classes = [DualAuthentication]
@@ -57,8 +58,18 @@ class OnlineStatusView(APIView):
 
     def get(self, request, user_id):
         """Check if a specific user is online"""
-        is_online = user_id in online_users
-        
+        # Presence is tracked per-match. Resolve the match between requester and target user.
+        is_online = False
+        match = (
+            Match.objects.filter(is_unlocked=True, user1_id=request.user.id, user2_id=user_id).first()
+            or Match.objects.filter(is_unlocked=True, user2_id=request.user.id, user1_id=user_id).first()
+            or Match.objects.filter(user1_id=request.user.id, user2_id=user_id).first()
+            or Match.objects.filter(user2_id=request.user.id, user1_id=user_id).first()
+        )
+        if match:
+            cache_key = f'chat_online_{match.id}_{user_id}'
+            is_online = bool(cache.get(cache_key, False))
+
         # You can add more sophisticated online status logic here
         # For example, check last activity timestamp
         from users.models import CustomUser
@@ -66,7 +77,7 @@ class OnlineStatusView(APIView):
             user = CustomUser.objects.get(id=user_id)
             last_seen = None
             
-            # If user is not in online_users, you could check their last activity
+            # If not online, you could check their last activity
             # This would require adding a last_activity field to your user model
             if not is_online and hasattr(user, 'last_activity'):
                 last_seen = user.last_activity
