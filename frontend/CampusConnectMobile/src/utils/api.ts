@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SecureKV, migrateTokensToSecureStore, SECURE_KEYS } from "./secureStorage";
+import { SecureKV, migrateTokensToSecureStore } from "./secureStorage";
 import { AuthManager } from "../services/AuthManager";
 
 // Use environment variable or fallback to production backend
@@ -92,8 +92,8 @@ api.interceptors.request.use(async (config) => {
   // Ensure auth manager is ready and try proactive refresh if needed
   try {
     // Proactive refresh if JWT is about to expire (<60s)
-    const accessNow = await SecureKV.get(SECURE_KEYS.access);
-    const refresh = await SecureKV.get(SECURE_KEYS.refresh);
+    const accessNow = await SecureKV.get("@jwt_access");
+    const refresh = await SecureKV.get("@jwt_refresh");
     if (accessNow && refresh) {
       const expiring = await AuthManager.getInstance().isJwtExpiringSoon(60000);
       if (expiring) {
@@ -101,7 +101,7 @@ api.interceptors.request.use(async (config) => {
           const resp = await bare.post('/jwt/token/refresh/', { refresh });
           const newAccess: string = resp.data?.access;
           if (newAccess) {
-            await SecureKV.set(SECURE_KEYS.access, newAccess);
+            await SecureKV.set('@jwt_access', newAccess);
             try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
           }
         } catch {}
@@ -252,10 +252,10 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       // Ensure any pending migration is completed before deciding
       await migrateTokensToSecureStore();
-      const refresh = await SecureKV.get(SECURE_KEYS.refresh);
+      const refresh = await SecureKV.get('@jwt_refresh');
       if (!refresh) {
         // No refresh token. If we still have a legacy DRF token, fall back to it instead of forcing logout.
-        const legacyToken = await SecureKV.get(SECURE_KEYS.legacy);
+        const legacyToken = await SecureKV.get('@auth_token');
         if (legacyToken) {
           console.log('[API][401] No JWT refresh, falling back to DRF token for retry');
           originalRequest.headers = originalRequest.headers || {};
@@ -271,9 +271,9 @@ api.interceptors.response.use(
         const isUserAction = originalRequest.headers?.['X-User-Action'] === 'true';
         if (isExplicitAuthCheck && isUserAction) {
           await Promise.all([
-            SecureKV.delete(SECURE_KEYS.access),
-            SecureKV.delete(SECURE_KEYS.refresh),
-            SecureKV.delete(SECURE_KEYS.legacy)
+            SecureKV.delete('@jwt_access'),
+            SecureKV.delete('@jwt_refresh'),
+            SecureKV.delete('@auth_token')
           ]);
           if (typeof window === 'undefined') {
             const { DeviceEventEmitter } = require('react-native');
@@ -300,7 +300,7 @@ api.interceptors.response.use(
       try {
         const resp = await bare.post('/jwt/token/refresh/', { refresh });
         const newAccess: string = resp.data.access;
-        await SecureKV.set(SECURE_KEYS.access, newAccess);
+        await SecureKV.set('@jwt_access', newAccess);
         try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
         processQueue(newAccess);
         originalRequest.headers = originalRequest.headers || {};
@@ -309,7 +309,7 @@ api.interceptors.response.use(
       } catch (e) {
         // Refresh failed -> if legacy DRF token exists, fall back to it instead of forcing logout
         try {
-          const legacyToken = await SecureKV.get(SECURE_KEYS.legacy);
+          const legacyToken = await SecureKV.get('@auth_token');
           if (legacyToken) {
             console.log('[API][401][refresh-failed] Falling back to DRF token');
             api.defaults.headers.common.Authorization = `Token ${legacyToken}`;
@@ -345,8 +345,8 @@ api.interceptors.response.use(
   }
 );
 export async function setJwtTokens(access: string, refresh: string) {
-  await SecureKV.set(SECURE_KEYS.access, access);
-  await SecureKV.set(SECURE_KEYS.refresh, refresh);
+  await SecureKV.set('@jwt_access', access);
+  await SecureKV.set('@jwt_refresh', refresh);
   // Mirror to AsyncStorage as a fallback for early-cold-start reads
   try {
     await AsyncStorage.setItem('@jwt_access', access);
@@ -356,9 +356,9 @@ export async function setJwtTokens(access: string, refresh: string) {
 
 export async function clearAuthTokens() {
   await Promise.all([
-    SecureKV.delete(SECURE_KEYS.access),
-    SecureKV.delete(SECURE_KEYS.refresh),
-    SecureKV.delete(SECURE_KEYS.legacy)
+    SecureKV.delete('@jwt_access'),
+    SecureKV.delete('@jwt_refresh'),
+    SecureKV.delete('@auth_token')
   ]);
 }
 

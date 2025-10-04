@@ -1,24 +1,25 @@
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// SecureStore keys (VALID: alphanumeric, '.', '-', '_')
-export const SECURE_KEYS = {
-  access: 'jwt_access',
-  refresh: 'jwt_refresh',
-  legacy: 'auth_token'
-} as const;
+// Keys we use across the app
+export const TOKEN_KEYS = ['@jwt_access', '@jwt_refresh', '@auth_token'] as const;
 
-// Legacy AsyncStorage keys kept for backward compatibility
-export const LEGACY_ASYNC_KEYS = {
-  access: '@jwt_access',
-  refresh: '@jwt_refresh',
-  legacy: '@auth_token'
-} as const;
+// Map logical keys (which may include a leading '@' for AsyncStorage convention)
+// to SecureStore-compatible keys. SecureStore keys must be alphanumeric or
+// contain only '.', '-', and '_', and must not be empty. Leading '@' is invalid
+// for SecureStore, so we strip exactly one leading '@' when talking to SecureStore.
+function toSecureStoreKey(key: string): string {
+  if (typeof key !== 'string' || key.length === 0) return key;
+  // Remove a single leading '@' if present
+  const mapped = key.startsWith('@') ? key.slice(1) : key;
+  return mapped;
+}
 
 export const SecureKV = {
   async get(key: string): Promise<string | null> {
     try {
-      const value = await SecureStore.getItemAsync(key);
+      const secureKey = toSecureStoreKey(key);
+      const value = await SecureStore.getItemAsync(secureKey);
       if (__DEV__) console.log(`[SecureKV][GET] ${key}:`, value ? `EXISTS (len=${value.length})` : 'NULL');
       return value;
     } catch (e) {
@@ -28,8 +29,9 @@ export const SecureKV = {
   },
   async set(key: string, value: string | null): Promise<void> {
     try {
+      const secureKey = toSecureStoreKey(key);
       if (value == null) {
-        await SecureStore.deleteItemAsync(key);
+        await SecureStore.deleteItemAsync(secureKey);
         if (__DEV__) console.log(`[SecureKV][DELETE] ${key}`);
         return;
       }
@@ -38,10 +40,10 @@ export const SecureKV = {
       const maxAttempts = 3;
       while (attempts < maxAttempts) {
         try {
-          await SecureStore.setItemAsync(key, value);
+          await SecureStore.setItemAsync(secureKey, value);
           if (__DEV__) console.log(`[SecureKV][SET] ${key}: SUCCESS on attempt ${attempts + 1} (len=${value.length})`);
           // Verify write succeeded
-          const verify = await SecureStore.getItemAsync(key);
+          const verify = await SecureStore.getItemAsync(secureKey);
           if (verify === value) {
             return; // Success
           }
@@ -63,7 +65,8 @@ export const SecureKV = {
   },
   async delete(key: string): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(key);
+      const secureKey = toSecureStoreKey(key);
+      await SecureStore.deleteItemAsync(secureKey);
       if (__DEV__) console.log(`[SecureKV][DELETE] ${key}: SUCCESS`);
     } catch (e) {
       console.error(`[SecureKV][DELETE][ERROR] ${key}:`, e);
@@ -81,23 +84,26 @@ export async function migrateTokensToSecureStore(): Promise<void> {
   migrating = true;
   migratePromise = (async () => {
     try {
-      const pairs: Array<{ secure: string; legacy: string; name: string }> = [
-        { secure: SECURE_KEYS.access,  legacy: LEGACY_ASYNC_KEYS.access,  name: 'access' },
-        { secure: SECURE_KEYS.refresh, legacy: LEGACY_ASYNC_KEYS.refresh, name: 'refresh' },
-        { secure: SECURE_KEYS.legacy,  legacy: LEGACY_ASYNC_KEYS.legacy,  name: 'legacy' },
-      ];
-      for (const { secure, legacy, name } of pairs) {
-        const secureVal = await SecureKV.get(secure);
-        if (secureVal) continue;
+      for (const key of TOKEN_KEYS) {
+        // If already in SecureStore, skip
+        const secureVal = await SecureKV.get(key);
+        if (secureVal) {
+          continue;
+        }
+        // Otherwise, try legacy store
         let legacyVal: string | null = null;
-        try { legacyVal = await AsyncStorage.getItem(legacy); } catch {}
-        if (!legacyVal) continue;
-        await SecureKV.set(secure, legacyVal);
-        const verify = await SecureKV.get(secure);
+        try { legacyVal = await AsyncStorage.getItem(key); } catch {}
+        if (!legacyVal) {
+          continue; // nothing to migrate for this key
+        }
+        // Write to SecureStore and verify
+        await SecureKV.set(key, legacyVal);
+        const verify = await SecureKV.get(key);
         if (verify === legacyVal) {
-          try { await AsyncStorage.removeItem(legacy); } catch {}
+          // Only remove legacy if verification succeeded
+          try { await AsyncStorage.removeItem(key); } catch {}
         } else {
-          if (__DEV__) console.warn(`[migrateTokens] Verification failed for ${name}, keeping legacy value`);
+          if (__DEV__) console.warn(`[migrateTokens] Verification failed for ${key}, keeping legacy value`);
         }
       }
     } catch (e) {
