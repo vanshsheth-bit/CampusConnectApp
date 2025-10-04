@@ -7,8 +7,11 @@ export const TOKEN_KEYS = ['@jwt_access', '@jwt_refresh', '@auth_token'] as cons
 export const SecureKV = {
   async get(key: string): Promise<string | null> {
     try {
-      return await SecureStore.getItemAsync(key);
-    } catch {
+      const value = await SecureStore.getItemAsync(key);
+      if (__DEV__) console.log(`[SecureKV][GET] ${key}:`, value ? 'EXISTS' : 'NULL');
+      return value;
+    } catch (e) {
+      console.error(`[SecureKV][GET][ERROR] ${key}:`, e);
       return null;
     }
   },
@@ -16,20 +19,29 @@ export const SecureKV = {
     try {
       if (value == null) {
         await SecureStore.deleteItemAsync(key);
+        if (__DEV__) console.log(`[SecureKV][DELETE] ${key}`);
         return;
       }
-      await SecureStore.setItemAsync(key, value, {
-        keychainService: key,
-      });
-    } catch {
-      // no-op
+      // Remove keychainService - it causes issues on Android
+      await SecureStore.setItemAsync(key, value);
+      if (__DEV__) console.log(`[SecureKV][SET] ${key}: SUCCESS (len=${value.length})`);
+
+      // Verify write succeeded
+      const verify = await SecureStore.getItemAsync(key);
+      if (!verify) {
+        throw new Error('Write verification failed');
+      }
+    } catch (e) {
+      console.error(`[SecureKV][SET][ERROR] ${key}:`, e);
+      throw e; // Don't silently fail!
     }
   },
   async delete(key: string): Promise<void> {
     try {
       await SecureStore.deleteItemAsync(key);
-    } catch {
-      // no-op
+      if (__DEV__) console.log(`[SecureKV][DELETE] ${key}: SUCCESS`);
+    } catch (e) {
+      console.error(`[SecureKV][DELETE][ERROR] ${key}:`, e);
     }
   }
 };

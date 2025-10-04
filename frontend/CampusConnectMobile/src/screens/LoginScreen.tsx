@@ -88,204 +88,99 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
-  if (!form.username.trim() || !form.password.trim()) {
-    Alert.alert("Missing Fields", "Please enter both username and password.");
-    return;
-  }
-
-  try {
-    setLoading(true);
-    
-    console.log('[LOGIN][1] Starting login request');
-    if (__DEV__) {
-      console.log("🔍 Login attempt starting...");
-      console.log("  Username:", form.username);
-      console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
-    }
-    
-    // Clear any existing token for fresh login
-    await AsyncStorage.removeItem("@auth_token");
-    await AsyncStorage.removeItem("@jwt_access");
-    await AsyncStorage.removeItem("@jwt_refresh");
-    await AsyncStorage.removeItem("user_id");
-
-    const response = await api.post("/users/login/", {
-      username: form.username,
-      password: form.password,
-    });
-    console.log('[LOGIN][2] Login response received');
-    if (__DEV__) { console.log("✅ Login Success"); }
-
-    const { token, access, refresh, username, intent, warnings, user_id } = response.data;
-
-    console.log('[LOGIN][3] Extracted tokens:', { hasToken: !!token, hasAccess: !!access, hasRefresh: !!refresh, userId: user_id });
-
-    // CRITICAL: Set tokens in specific order with delays
-    console.log('[LOGIN][4] Starting token persistence...');
-    if (access && refresh) {
-      console.log('[LOGIN][5.1] Writing JWT tokens...');
-      await setJwtTokens(access, refresh);
-      console.log('[LOGIN][5.2] JWT tokens written via setJwtTokens');
-      // Also write to AsyncStorage immediately for cold-start fallback
-      console.log('[LOGIN][5.3] Writing JWT to AsyncStorage as fallback...');
-      await AsyncStorage.setItem("@jwt_access", access);
-      await AsyncStorage.setItem("@jwt_refresh", refresh);
-      console.log('[LOGIN][5.4] Fallback write complete');
-    }
-    if (token) {
-      console.log('[LOGIN][4.1] Writing legacy token to AsyncStorage...');
-      await AsyncStorage.setItem("@auth_token", token);
-      console.log('[LOGIN][4.2] Writing legacy token to SecureKV...');
-      await SecureKV.set("@auth_token", token);
-      console.log('[LOGIN][4.3] Legacy token written successfully');
-    }
-
-    // Wait for migration to complete
-    console.log('[LOGIN][6] Starting token migration...');
-    await migrateTokensToSecureStore();
-    console.log('[LOGIN][7] Migration complete');
-
-    // CRITICAL: Small delay to ensure SecureStore write completes
-    console.log('[LOGIN][8] Waiting 200ms for storage stabilization...');
-    await new Promise(resolve => setTimeout(resolve, 200));
-    console.log('[LOGIN][9] Delay complete');
-
-    // VERIFY tokens are actually stored
-    console.log('[LOGIN][10] Verifying token storage...');
-    const verifyAccess = await SecureKV.get('@jwt_access');
-    const verifyLegacy = await SecureKV.get('@auth_token');
-    const verifyAsyncAccess = await AsyncStorage.getItem('@jwt_access');
-    const verifyAsyncLegacy = await AsyncStorage.getItem('@auth_token');
-    console.log('[LOGIN][11] Verification results:', {
-      secureAccess: verifyAccess ? `EXISTS(len=${verifyAccess.length})`  : 'NULL',
-      secureLegacy: verifyLegacy ? `EXISTS(len=${verifyLegacy.length})`  : 'NULL',
-      asyncAccess: verifyAsyncAccess ? `EXISTS(len=${verifyAsyncAccess.length})`  : 'NULL',
-      asyncLegacy: verifyAsyncLegacy ? `EXISTS(len=${verifyAsyncLegacy.length})`  : 'NULL'
-    });
-
-    // NOW set axios headers (after tokens are persisted)
-    console.log('[LOGIN][12] Setting axios Authorization header...');
-    if (access) {
-      api.defaults.headers.common.Authorization = `Bearer ${access}` ;
-      console.log('[LOGIN][12.1] Set Bearer token in axios');
-    } else if (token) {
-      api.defaults.headers.common.Authorization = `Token ${token}` ;
-      console.log('[LOGIN][12.2] Set Token in axios');
-    }
-
-    if (user_id) {
-      console.log('[LOGIN][13] Saving user_id to AsyncStorage...');
-      await AsyncStorage.setItem("user_id", String(user_id));
-      console.log('[LOGIN][14] user_id saved');
-    }
-
-    // Small delay to ensure persistence before next calls
-    await new Promise(resolve => setTimeout(resolve, 100));
-
-    // Verify auth works before proceeding to app to avoid 401 cascades
-    console.log('[LOGIN][15] Verifying auth with profile API...');
-    try {
-      const verify = await api.get('/users/profile/');
-      console.log('[LOGIN][16] Auth verification SUCCESS, status:', verify.status);
-    } catch (e: any) {
-      console.error('[LOGIN][ERROR] Auth verification FAILED:', { status: e?.response?.status, message: e?.message, hasAuthHeader: !!api.defaults.headers.common.Authorization });
-      Alert.alert('Login Issue', 'Logged in, but failed to load your profile. Please try again.');
-      setLoading(false);
+    // ... existing validation ...
+    if (!form.username.trim() || !form.password.trim()) {
+      Alert.alert('Missing Fields', 'Please enter both username and password.');
       return;
     }
 
-    // Register for push notifications and send token to backend
-    
+    try {
+      setLoading(true);
 
-    let warningMessage = "";
-    if (warnings && warnings.length > 0) {
-      warningMessage = (warnings as string[]).map((w: string, i: number) => `• ${w}`).join("\n");
+      // 1. Login request
+      const response = await api.post('/users/login/', {
+        username: form.username,
+        password: form.password,
+      });
+
+      const { token, access, refresh, user_id } = response.data;
+
+      // 2. Clear old tokens first
+      await Promise.all([
+        SecureKV.delete('@jwt_access'),
+        SecureKV.delete('@jwt_refresh'),
+        SecureKV.delete('@auth_token'),
+        AsyncStorage.removeItem('@jwt_access'),
+        AsyncStorage.removeItem('@jwt_refresh'),
+        AsyncStorage.removeItem('@auth_token'),
+      ]);
+
+      // 3. Write new tokens with verification
+      if (access && refresh) {
+        await SecureKV.set('@jwt_access', access);
+        await SecureKV.set('@jwt_refresh', refresh);
+        // Dual-write to AsyncStorage as fallback
+        await AsyncStorage.setItem('@jwt_access', access);
+        await AsyncStorage.setItem('@jwt_refresh', refresh);
+      }
+
+      if (token) {
+        await SecureKV.set('@auth_token', token);
+        await AsyncStorage.setItem('@auth_token', token);
+      }
+
+      // 4. Wait for writes to stabilize
+      await new Promise(resolve => setTimeout(resolve, 500));
+
+      // 5. Verify tokens are readable
+      const verifyAccess = await SecureKV.get('@jwt_access');
+      if (!verifyAccess && access) {
+        throw new Error('Token persistence failed');
+      }
+
+      // 6. Set axios headers
+      if (access) {
+        api.defaults.headers.common.Authorization = `Bearer ${access}`;
+      } else if (token) {
+        api.defaults.headers.common.Authorization = `Token ${token}`;
+      }
+
+      // 7. Save user_id
+      if (user_id) {
+        await AsyncStorage.setItem('user_id', String(user_id));
+      }
+
+      // 8. Verify auth works
+      try {
+        await api.get('/users/profile/');
+      } catch (e: any) {
+        console.error('[LOGIN][ERROR] Auth verification failed:', e.response?.status);
+        throw new Error('Login succeeded but authentication failed. Please try again.');
+      }
+
+      // 9. Setup FCM
+      try {
+        const fcmToken = await getFcmToken();
+        if (fcmToken) {
+          await saveFcmTokenToBackend(fcmToken);
+        }
+        setupNotificationListeners(() => {});
+      } catch (err) {
+        console.warn('[Login] FCM setup failed:', err);
+      }
+
+      // 10. Navigate
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'Tabs' }],
+      });
+    } catch (error: any) {
+      console.error('Login error:', error);
+      Alert.alert('Login Failed', error.message || 'Something went wrong.');
+    } finally {
+      setLoading(false);
     }
-
-    // ✅ Check if it's the user's first login
-    const userFirstLoginKey = `user_${user_id}_first_login`;
-    const hasUserLoggedInBefore = await AsyncStorage.getItem(userFirstLoginKey);
-
-    Alert.alert(
-      "Login Successful",
-      warningMessage || `Welcome back, ${username}!`,
-      [
-        {
-          text: "Continue",
-          onPress: async () => {
-            if (!hasUserLoggedInBefore) {
-              // First time login for this user
-              await AsyncStorage.setItem(userFirstLoginKey, "true");
-              if (__DEV__) console.log("🎯 First-time user - navigating to Profile");
-              navigation.reset({
-                index: 0,
-                routes: [{ name: "Profile" }],
-              });
-            } else {
-              // Returning user
-              if (__DEV__) console.log("🎯 Returning user - navigating to Tabs");
-              
-              // Send FCM token to backend after login
-              if (__DEV__) console.log('[Login][DEBUG] Starting FCM setup process');
-              try {
-                if (__DEV__) console.log('[Login][DEBUG] About to call getFcmToken()');
-                const fcmToken = await getFcmToken();
-                if (__DEV__) console.log('[Login][DEBUG] getFcmToken() completed, token:', fcmToken ? 'received' : 'null');
-                
-                if (fcmToken) {
-                  if (__DEV__) console.log('[Login][DEBUG] About to save FCM token to backend');
-                  await saveFcmTokenToBackend(fcmToken);
-                  if (__DEV__) console.log('[Login][DEBUG] FCM token saved to backend successfully');
-                }
-                
-                // Set up notification listeners immediately after login
-                if (__DEV__) console.log('[Login][DEBUG] About to setup notification listeners');
-                setupNotificationListeners(remoteMessage => {
-                  if (__DEV__) console.log('[FCM][FG][DEBUG] Foreground message received in LoginScreen handler');
-                  // This callback will be called when a foreground message is received
-                  if (remoteMessage && remoteMessage.notification) {
-                    if (__DEV__) console.log('[FCM][FG][DEBUG] Processing notification in LoginScreen callback');
-                  }
-                });
-                if (__DEV__) console.log('[Login][DEBUG] Notification listeners setup completed successfully');
-              } catch (err) {
-                if (__DEV__) console.error('[Login][ERROR] FCM setup failed:', err);
-                if (__DEV__) console.warn('[Login] Unable to send FCM token:', err);
-              }
-              if (__DEV__) console.log('[Login][DEBUG] FCM setup process finished');
-              
-              // Navigate to main app
-              console.log('[LOGIN][17] Proceeding to navigation...');
-              navigation.reset({
-                index: 0,
-                routes: [{ name: "Tabs" }],
-              });
-            }
-          },
-        },
-      ]
-    );
-  } catch (error: any) {
-    if (__DEV__) console.error("❌ Login error details:", {
-      message: error.message,
-      response: error.response?.data,
-      status: error.response?.status,
-      url: error.config?.url,
-      fullError: error
-    });
-    
-    let errorMessage = "Something went wrong.";
-    if (error.response?.data?.error) {
-      errorMessage = error.response.data.error;
-    } else if (error.message) {
-      errorMessage = error.message;
-    }
-    
-    Alert.alert("Login Failed", errorMessage);
-  } finally {
-    setLoading(false);
-  }
-};
+  };
 
 
 
