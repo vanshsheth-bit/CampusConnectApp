@@ -31,30 +31,50 @@ export default function App() {
 
   useEffect(() => {
     console.log('[App][Bootstrap] Starting auth bootstrap...');
-    // Ensure any legacy tokens are migrated to secure storage
-    migrateTokensToSecureStore();
-
     // Bootstrap auth and then start listeners
     const bootstrap = async () => {
       try {
-        const [jwtAccess, legacyToken] = await Promise.all([
-          SecureKV.get('@jwt_access'),
-          SecureKV.get('@auth_token')
-        ]);
+        console.log('[src/App][Bootstrap] Starting auth bootstrap...');
+        // CRITICAL: Wait for migration first
+        await migrateTokensToSecureStore();
+        // Small delay for SecureStore to stabilize
+        await new Promise(resolve => setTimeout(resolve, 100));
+
+        // Try SecureStore first
+        let jwtAccess = await SecureKV.get('@jwt_access');
+        let legacyToken = await SecureKV.get('@auth_token');
+
+        // Fallback to AsyncStorage if SecureStore returns null for both
+        if (!jwtAccess && !legacyToken) {
+          const [a, l] = await Promise.all([
+            AsyncStorage.getItem('@jwt_access'),
+            AsyncStorage.getItem('@auth_token')
+          ]);
+          if (a) {
+            jwtAccess = a;
+            await SecureKV.set('@jwt_access', a); // backfill
+          }
+          if (l) {
+            legacyToken = l;
+            await SecureKV.set('@auth_token', l); // backfill
+          }
+        }
+
+        // Set headers and initial route
         if (jwtAccess) {
           api.defaults.headers.common['Authorization'] = `Bearer ${jwtAccess}`;
           setInitialRoute('Tabs');
-          console.log('[App][Bootstrap] Authorization set to JWT');
+          console.log('[src/App][Bootstrap] Authorization set to JWT');
         } else if (legacyToken) {
           api.defaults.headers.common['Authorization'] = `Token ${legacyToken}`;
           setInitialRoute('Tabs');
-          console.log('[App][Bootstrap] Authorization set to DRF Token');
+          console.log('[src/App][Bootstrap] Authorization set to DRF Token');
         } else {
           setInitialRoute('Login');
-          console.log('[App][Bootstrap] No tokens found, showing Login');
+          console.log('[src/App][Bootstrap] No tokens found, showing Login');
         }
       } catch (e) {
-        console.log('[App][Bootstrap] Error during token bootstrap:', e);
+        console.log('[src/App][Bootstrap] Error during token bootstrap:', e);
         setInitialRoute('Login');
       } finally {
         setBootstrapped(true);

@@ -1,4 +1,5 @@
 import { SecureKV, migrateTokensToSecureStore } from '../utils/secureStorage';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import axios from 'axios';
 
 // Lightweight JWT exp decoder with guards; returns exp (ms) or null
@@ -70,7 +71,10 @@ export class AuthManager {
 
   // True if token appears expiring within thresholdMs (default 60s)
   async isJwtExpiringSoon(thresholdMs: number = 60000): Promise<boolean> {
-    const access = await SecureKV.get('@jwt_access');
+    let access = await SecureKV.get('@jwt_access');
+    if (!access) {
+      try { access = (await AsyncStorage.getItem('@jwt_access')) as string | null; } catch {}
+    }
     const expMs = getJwtExpiryMs(access);
     if (!expMs) return false;
     return Date.now() + thresholdMs >= expMs;
@@ -80,9 +84,16 @@ export class AuthManager {
   // If JWT exists and is close to expiry and refresh exists, attempt refresh.
   async getValidToken(): Promise<AuthHeader> {
     await this.waitForReady();
-    const access = await SecureKV.get('@jwt_access');
-    const refresh = await SecureKV.get('@jwt_refresh');
-    const legacy = await SecureKV.get('@auth_token');
+    let access = await SecureKV.get('@jwt_access');
+    let refresh = await SecureKV.get('@jwt_refresh');
+    let legacy = await SecureKV.get('@auth_token');
+    if (!access || !refresh || !legacy) {
+      try {
+        if (!access) access = await AsyncStorage.getItem('@jwt_access');
+        if (!refresh) refresh = await AsyncStorage.getItem('@jwt_refresh');
+        if (!legacy) legacy = await AsyncStorage.getItem('@auth_token');
+      } catch {}
+    }
 
     // If we have JWT and not expiring soon, prefer it
     if (access && !(await this.isJwtExpiringSoon(60000))) {

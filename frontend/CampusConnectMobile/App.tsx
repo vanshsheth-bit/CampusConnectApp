@@ -107,11 +107,16 @@ export default function App() {
   (async () => {
     try {
       console.log('[App][Bootstrap] Starting auth bootstrap...');
+      // CRITICAL: Wait for migration first
       await migrateTokensToSecureStore();
+      // Small delay for SecureStore to stabilize
+      await new Promise(resolve => setTimeout(resolve, 100));
 
-      // Read from SecureStore first, fallback to AsyncStorage
+      // Try SecureStore first
       let access = await SecureKV.get('@jwt_access');
       let legacy = await SecureKV.get('@auth_token');
+
+      // Fallback to AsyncStorage if SecureStore returns null for both
       if (!access && !legacy) {
         const [a2, l2] = await Promise.all([
           AsyncStorage.getItem('@jwt_access'),
@@ -119,11 +124,11 @@ export default function App() {
         ]);
         if (a2) {
           access = a2;
-          await SecureKV.set('@jwt_access', a2);
+          await SecureKV.set('@jwt_access', a2); // backfill
         }
         if (l2) {
           legacy = l2;
-          await SecureKV.set('@auth_token', l2);
+          await SecureKV.set('@auth_token', l2); // backfill
         }
       }
 

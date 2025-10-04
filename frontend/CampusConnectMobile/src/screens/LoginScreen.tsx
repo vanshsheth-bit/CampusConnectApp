@@ -119,23 +119,31 @@ export default function LoginScreen() {
 
     const { token, access, refresh, username, intent, warnings, user_id } = response.data;
 
-    // Persist legacy token for backward compatibility (to both AsyncStorage and SecureKV)
+    // CRITICAL: Set tokens in specific order with delays
+    if (access && refresh) {
+      await setJwtTokens(access, refresh);
+      // Also write to AsyncStorage immediately for cold-start fallback
+      await AsyncStorage.setItem("@jwt_access", access);
+      await AsyncStorage.setItem("@jwt_refresh", refresh);
+    }
     if (token) {
       await AsyncStorage.setItem("@auth_token", token);
       await SecureKV.set("@auth_token", token);
     }
-    // Persist JWT tokens for new flow
-    if (access && refresh) {
-      await setJwtTokens(access, refresh);
-    }
-    // Ensure migration completes to avoid races on cold start
+
+    // Wait for migration to complete
     await migrateTokensToSecureStore();
-    // Ensure immediate authenticated calls by setting axios default header
+
+    // CRITICAL: Small delay to ensure SecureStore write completes
+    await new Promise(resolve => setTimeout(resolve, 200));
+
+    // NOW set axios headers (after tokens are persisted)
     if (access) {
-      api.defaults.headers.common.Authorization = `Bearer ${access}`;
+      api.defaults.headers.common.Authorization = `Bearer ${access}` ;
     } else if (token) {
-      api.defaults.headers.common.Authorization = `Token ${token}`;
+      api.defaults.headers.common.Authorization = `Token ${token}` ;
     }
+
     if (user_id) {
       await AsyncStorage.setItem("user_id", String(user_id));
     }

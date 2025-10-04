@@ -1,6 +1,7 @@
 // src/utils/api.ts
 
 import axios from "axios";
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SecureKV, migrateTokensToSecureStore } from "./secureStorage";
 import { AuthManager } from "../services/AuthManager";
 
@@ -87,6 +88,7 @@ const bare = axios.create({
 });
 
 api.interceptors.request.use(async (config) => {
+    await AuthManager.getInstance().waitForReady();
   // Ensure auth manager is ready and try proactive refresh if needed
   try {
     await AuthManager.getInstance().waitForReady();
@@ -102,6 +104,8 @@ api.interceptors.request.use(async (config) => {
           const newAccess: string = resp.data?.access;
           if (newAccess) {
             await SecureKV.set('@jwt_access', newAccess);
+            // Mirror to AsyncStorage for cold-start fallback
+            try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
           }
         } catch (e) {
           // best-effort; response interceptor will still handle 401 later
@@ -311,6 +315,7 @@ api.interceptors.response.use(
         const resp = await bare.post('/jwt/token/refresh/', { refresh });
         const newAccess: string = resp.data.access;
         await SecureKV.set('@jwt_access', newAccess);
+        try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
         processQueue(newAccess);
         originalRequest.headers = originalRequest.headers || {};
         originalRequest.headers.Authorization = `Bearer ${newAccess}`;
@@ -356,6 +361,11 @@ api.interceptors.response.use(
 export async function setJwtTokens(access: string, refresh: string) {
   await SecureKV.set('@jwt_access', access);
   await SecureKV.set('@jwt_refresh', refresh);
+  // Mirror to AsyncStorage as a fallback for early-cold-start reads
+  try {
+    await AsyncStorage.setItem('@jwt_access', access);
+    await AsyncStorage.setItem('@jwt_refresh', refresh);
+  } catch {}
 }
 
 export async function clearAuthTokens() {

@@ -36,6 +36,7 @@ import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, T
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
 import { WebSocketManager } from '../services/WebSocketManager';
+import { AuthManager } from '../services/AuthManager';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
@@ -255,112 +256,141 @@ useEffect(() => {
     if (!matchId) return;
     isUnmounting.current = false;
 
-    const manager = new WebSocketManager(matchId);
-    wsManagerRef.current = manager;
-
-    manager.on('connecting', () => {
-      setConnectionStatus('connecting');
-    });
-    manager.on('open', () => {
-      console.log('[WebSocketManager] Connected');
-      setWsConnected(true);
-      setConnectionStatus('connected');
-    });
-    manager.on('close', () => {
-      console.log('[WebSocketManager] Closed');
-      setWsConnected(false);
-      setConnectionStatus('disconnected');
-    });
-    manager.on('error', () => {
-      setConnectionStatus('disconnected');
-    });
-    manager.on('message', (data: any) => {
+    // CRITICAL: Wait for auth to be ready before connecting WebSocket
+    const initWebSocket = async () => {
       try {
-        if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
-        switch (data.type) {
-          case 'connected':
-            console.log('[WebSocket] Server confirmed connection');
-            break;
-          case 'chat_message':
-            console.log('[WebSocket] Adding new message to chat');
-            if (data.temp_id) {
-              setMessages(prev => prev.map(msg => 
-                msg.id === data.temp_id || msg.id === data.message.id
-                  ? data.message
-                  : msg
-              ));
-            } else {
-              setMessages(prev => {
-                const messageExists = prev.some(msg => 
-                  msg.id === data.message.id ||
-                  (msg.message === data.message.message &&
-                   msg.sender === data.message.sender &&
-                   Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
-                );
-                return messageExists ? prev : [...prev, data.message];
-              });
-            }
-            if (data.message.receiver === currentUserId) {
-              markMessageAsDelivered(data.message.id);
-            }
-            break;
-          case 'typing':
-            if (data.user_id !== currentUserId) {
-              setIsTyping(data.is_typing);
-              setTypingUserId(data.user_id);
-              if (typingTimeout.current) clearTimeout(typingTimeout.current);
-              if (data.is_typing) {
-                typingTimeout.current = setTimeout(() => {
-                  setIsTyping(false);
-                  setTypingUserId(null);
-                }, 3000);
-              }
-            }
-            break;
-          case 'status_update':
-            setMessages(prev => prev.map(msg => 
-              msg.id === data.message_id ? { ...msg, status: data.status } : msg
-            ));
-            break;
-          case 'user_status':
-            if (data.user_id === userId) setIsUserOnline(data.status === 'online');
-            break;
-          case 'pong':
-            break;
-          case 'message_deleted':
-            setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
-            if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
-            break;
-          case 'messages_deleted':
-            if (data.message_ids && Array.isArray(data.message_ids)) {
-              setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
-              if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
-              if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
-            }
-            break;
-          case 'error':
-            console.error('[WebSocket] Server error:', data.message);
-            Alert.alert('Chat Error', data.message);
-            break;
-          default:
-            console.log('[WebSocket] Unknown message type:', data.type);
+        await AuthManager.getInstance().waitForReady();
+        const auth = await AuthManager.getInstance().getValidToken();
+        if (!auth.token) {
+          console.warn('[ChatRoom] No token available for WebSocket');
+          // Retry after delay if still mounted
+          setTimeout(() => {
+            if (!isUnmounting.current) initWebSocket();
+          }, 1000);
+          return;
         }
-      } catch (e) {
-        console.log('[WebSocket] message handler error', e);
-      }
-    });
 
-    manager.start();
+        const manager = new WebSocketManager(matchId);
+        wsManagerRef.current = manager;
+
+        manager.on('connecting', () => {
+          setConnectionStatus('connecting');
+        });
+        manager.on('open', () => {
+          console.log('[WebSocketManager] Connected');
+          setWsConnected(true);
+          setConnectionStatus('connected');
+        });
+        manager.on('close', () => {
+          console.log('[WebSocketManager] Closed');
+          setWsConnected(false);
+          setConnectionStatus('disconnected');
+        });
+        manager.on('error', () => {
+          setConnectionStatus('disconnected');
+        });
+        manager.on('message', (data: any) => {
+          try {
+            if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
+            switch (data.type) {
+              case 'connected':
+                console.log('[WebSocket] Server confirmed connection');
+                break;
+              case 'chat_message':
+                console.log('[WebSocket] Adding new message to chat');
+                if (data.temp_id) {
+                  setMessages(prev => prev.map(msg => 
+                    msg.id === data.temp_id || msg.id === data.message.id
+                      ? data.message
+                      : msg
+                  ));
+                } else {
+                  setMessages(prev => {
+                    const messageExists = prev.some(msg => 
+                      msg.id === data.message.id ||
+                      (msg.message === data.message.message &&
+                       msg.sender === data.message.sender &&
+                       Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
+                    );
+                    return messageExists ? prev : [...prev, data.message];
+                  });
+                }
+                if (data.message.receiver === currentUserId) {
+                  markMessageAsDelivered(data.message.id);
+                }
+                break;
+              case 'typing':
+                if (data.user_id !== currentUserId) {
+                  setIsTyping(data.is_typing);
+                  setTypingUserId(data.user_id);
+                  if (typingTimeout.current) clearTimeout(typingTimeout.current);
+                  if (data.is_typing) {
+                    typingTimeout.current = setTimeout(() => {
+                      setIsTyping(false);
+                      setTypingUserId(null);
+                    }, 3000);
+                  }
+                }
+                break;
+              case 'status_update':
+                setMessages(prev => prev.map(msg => 
+                  msg.id === data.message_id ? { ...msg, status: data.status } : msg
+                ));
+                break;
+              case 'user_status':
+                if (data.user_id === userId) setIsUserOnline(data.status === 'online');
+                break;
+              case 'pong':
+                break;
+              case 'message_deleted':
+                setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
+                if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
+                break;
+              case 'messages_deleted':
+                if (data.message_ids && Array.isArray(data.message_ids)) {
+                  setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
+                  if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
+                  if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
+                }
+                break;
+              case 'error':
+                console.error('[WebSocket] Server error:', data.message);
+                Alert.alert('Chat Error', data.message);
+                break;
+              default:
+                console.log('[WebSocket] Unknown message type:', data.type);
+            }
+          } catch (e) {
+            console.log('[WebSocket] message handler error', e);
+          }
+        });
+
+        manager.start();
+      } catch (error) {
+        console.error('[ChatRoom] WebSocket init error:', error);
+      }
+    };
+
+    initWebSocket();
 
     return () => {
       isUnmounting.current = true;
-      try { manager.stop(); } catch {}
+      try { wsManagerRef.current?.stop(); } catch {}
       if (typingTimeout.current) clearTimeout(typingTimeout.current);
       if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
       if (reconnectTimeoutRef.current) { clearTimeout(reconnectTimeoutRef.current); reconnectTimeoutRef.current = null; }
       tokenRetryAttemptsRef.current = 0;
     };
   }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe, selectionMode, selectedMessages]);
+
+  // Poll for partner's online status every 15 seconds
+  useEffect(() => {
+    if (!wsConnected || !wsManagerRef.current) return;
+    const interval = setInterval(() => {
+      wsManagerRef.current?.sendObj({ type: 'check_presence' });
+    }, 15000);
+    return () => clearInterval(interval);
+  }, [wsConnected]);
 
   // Mark messages as read when user is active
   useEffect(() => {
