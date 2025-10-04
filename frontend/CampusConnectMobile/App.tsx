@@ -155,11 +155,6 @@ export default function App() {
     };
   }, [navigationRef]);
 
-  // Avoid flicker while deciding initial route
-  if (bootstrapping) {
-    return <Splash/>;
-  }
-
   // Post-splash background initialization for authenticated users
   React.useEffect(() => {
     if (initialRouteName !== 'Tabs') return;
@@ -188,6 +183,11 @@ export default function App() {
     })();
     return () => { cancelled = true; };
   }, [initialRouteName]);
+
+  // Avoid flicker while deciding initial route
+  if (bootstrapping) {
+    return <Splash/>;
+  }
 
   return (
     <NotificationsProvider>
