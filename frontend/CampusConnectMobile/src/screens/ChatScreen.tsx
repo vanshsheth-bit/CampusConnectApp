@@ -5,6 +5,7 @@ import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOp
 import api, { fetchBlockedUsers, clearChat, unmatch as unmatchApi, blockUser } from "../utils/api";
 import { getProfileImageSource } from '../utils/imageUtils';
 import { useNavigation } from '@react-navigation/native';
+import { webSocketPool } from '../services/WebSocketPool';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../context/ThemeContext';
@@ -197,12 +198,15 @@ const ChatScreen = () => {
     return (
       <TouchableOpacity
         style={themedStyles.chatCard}
-        onPress={() => navigation.navigate('ChatRoom', {
-          matchId: item.match_id,
-          userId: item.user_id,
-          username: isBlocked ? undefined : item.name,
-          photo: isBlocked ? undefined : item.photo
-        })}
+        onPress={() => {
+          try { if (item?.match_id) { webSocketPool.preconnect(item.match_id); } } catch {}
+          navigation.navigate('ChatRoom', {
+            matchId: item.match_id,
+            userId: item.user_id,
+            username: isBlocked ? undefined : item.name,
+            photo: isBlocked ? undefined : item.photo
+          });
+        }}
         activeOpacity={0.85}
       >
         <View style={themedStyles.avatarWrap}>

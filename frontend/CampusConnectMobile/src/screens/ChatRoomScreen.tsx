@@ -40,6 +40,7 @@ import { AuthManager } from '../services/AuthManager';
 import { getImageUrl } from '../utils/imageUtils';
 import { FlatList } from 'react-native';
 import VideoPlayer from '../components/VideoPlayer';
+import { webSocketPool } from '../services/WebSocketPool';
 
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com'; // <-- Production WebSocket URL
 
@@ -199,7 +200,15 @@ useEffect(() => {
       setLoading(true);
       try {
         const res = await api.get(`/chat/history/${userId}/`);
-        setMessages(res.data || []);
+        const incoming = Array.isArray(res.data) ? res.data : [];
+        setMessages(prev => {
+          const byId = new Map<any, any>();
+          for (const m of prev) byId.set(m.id, m);
+          for (const m of incoming) byId.set(m.id, { ...(byId.get(m.id) || {}), ...m });
+          return Array.from(byId.values()).sort(
+            (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+          );
+        });
         console.log('Fetched messages'); // Debug log
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
@@ -281,7 +290,7 @@ useEffect(() => {
           return;
         }
         console.log('[CHATROOM][WS][8] Creating WebSocketManager...');
-        const manager = new WebSocketManager(matchId);
+        const manager = webSocketPool.get(matchId);
         wsManagerRef.current = manager;
         console.log('[CHATROOM][WS][9] WebSocketManager created');
 
@@ -504,12 +513,7 @@ useEffect(() => {
         console.log('[WebSocket] Sending message via WebSocket');
         setMessages(prev => [...prev, optimisticMessage]);
         wsManagerRef.current?.sendObj({ type: 'message', message: messageText, temp_id: tempMessageId });
-        // Schedule a light history refresh to ensure persistence on re-entry
-        setTimeout(async () => {
-          try {
-            await api.get(`/chat/history/${userId}/`);
-          } catch {}
-        }, 1200);
+       
       };
 
       if (wsConnected) {

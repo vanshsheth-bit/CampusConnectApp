@@ -6,6 +6,7 @@ from channels.db import database_sync_to_async
 import asyncio
 import logging
 import time
+from chat.cache import push_message_to_cache, increment_unread, clear_unread
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -334,6 +335,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 }))
             except Exception as _e:
                 logger.warning(f"[WebSocket] Failed to send ack to sender for message {message_data.get('id')}: {_e}")
+
+            # Push to Redis chat cache for instant history loads
+            try:
+                push_message_to_cache(int(self.match_id), message_data)
+            except Exception as _e:
+                logger.warning(f"[Cache] push_message_to_cache failed for match_id={self.match_id}: {_e}")
+
+            # Increment unread counter for receiver (chat partner)
+            try:
+                increment_unread(int(self.chat_partner_id), int(self.match_id), 1)
+            except Exception as _e:
+                logger.warning(f"[Cache] increment_unread failed: {_e}")
             
             # Send push notification to chat partner if they're offline
             if not partner_online:
@@ -398,6 +411,11 @@ class ChatConsumer(AsyncWebsocketConsumer):
                         'read_by': self.user_id
                     }
                 )
+            # Clear unread counter for this user and match in Redis
+            try:
+                clear_unread(int(self.user_id), int(self.match_id))
+            except Exception as _e:
+                logger.warning(f"[Cache] clear_unread failed: {_e}")
                 
         except Exception as e:
             logger.error(f"Error marking messages as read: {e}")

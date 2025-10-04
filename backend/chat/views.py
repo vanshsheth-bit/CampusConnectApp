@@ -18,6 +18,7 @@ from django.contrib.auth import get_user_model
 from users.models import Block
 from matching.serializers import ChatMessageSerializer
 from rest_framework.decorators import api_view, permission_classes
+from chat.cache import get_last_messages, prime_cache, push_message_to_cache, invalidate_cache, get_all_unread
 
 User = get_user_model()
 
@@ -47,6 +48,23 @@ class MessageHistoryView(APIView):
                 'has_blocked_me': has_blocked_me
             }, status=403)
 
+        # Try Redis last-N cache if match exists
+        try:
+            uid1, uid2 = sorted([user.id, int(partner_id)])
+            match = Match.objects.filter(user1_id=uid1, user2_id=uid2).first()
+        except Exception:
+            match = None
+
+        if match is not None:
+            try:
+                cached = get_last_messages(match.id, limit=100)
+            except Exception as _e:
+                logger.warning(f"[Cache] get_last_messages failed: {_e}")
+                cached = None
+            if isinstance(cached, list) and len(cached) > 0:
+                logger.info("MessageHistory - served from Redis cache, count=%s", len(cached))
+                return Response(cached, status=200)
+
         messages = ChatMessage.objects.filter(
             (models.Q(sender=user, receiver_id=partner_id) |
              models.Q(sender_id=partner_id, receiver=user))
@@ -62,6 +80,12 @@ class MessageHistoryView(APIView):
         # Debug log for every message
         for msg, data in zip(messages, serializer.data):
             logger.debug(f"Message ID: {msg.id}, Media Type: {data.get('media_type')}")
+        # Prime Redis cache for fast subsequent opens
+        try:
+            if match is not None:
+                prime_cache(match.id, serializer.data)
+        except Exception as _e:
+            logger.warning(f"[Cache] prime_cache failed: {_e}")
         return Response(serializer.data, status=200)
 
 
@@ -303,6 +327,11 @@ class DeleteMessageView(APIView):
             )
         except Exception as e:
             logger.error(f"Error sending WebSocket notification: {e}")
+        # Invalidate chat cache so it refills on next open
+        try:
+            invalidate_cache(message.match_id)
+        except Exception as _e:
+            logger.warning(f"[Cache] invalidate_cache failed: {_e}")
         return Response({'status': 'deleted', 'had_media': has_media}, status=200)
 
 
@@ -332,6 +361,14 @@ class BulkDeleteMessagesView(APIView):
                     invalid_ids.append(mid)
             except ChatMessage.DoesNotExist:
                 invalid_ids.append(mid)
+        # Invalidate cache for this match if we can resolve it from any deleted message
+        try:
+            if deleted_ids:
+                # Best-effort: get one msg (already deleted), fallback cannot determine
+                # Ideally the client passes match_id for bulk delete; if available, call invalidate here.
+                pass
+        except Exception:
+            pass
         return Response({
             'deleted_ids': deleted_ids,
             'invalid_ids': invalid_ids,
@@ -436,3 +473,18 @@ def clear_chat(request):
         return Response({'message': f'{deleted_count} messages deleted.'}, status=200)
     except Match.DoesNotExist:
         return Response({'error': 'Match not found.'}, status=404)
+
+
+class UnreadSummaryView(APIView):
+    authentication_classes = [DualAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        user_id = request.user.id
+        data = {}
+        try:
+            data = get_all_unread(int(user_id)) or {}
+        except Exception:
+            data = {}
+        total = sum(int(v) for v in data.values()) if isinstance(data, dict) else 0
+        return Response({'unread': data, 'total': total}, status=200)

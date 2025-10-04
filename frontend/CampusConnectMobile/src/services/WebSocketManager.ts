@@ -14,6 +14,7 @@ export class WebSocketManager {
   private heartbeatTimer: any = null;
   private reconnectTimer: any = null;
   private listeners: Map<Events, Set<Listener>> = new Map();
+  private pendingQueue: any[] = [];
 
   constructor(matchId: number) {
     this.matchId = matchId;
@@ -48,8 +49,11 @@ export class WebSocketManager {
   }
 
   async sendObj(obj: any) {
+    // If socket is open, send immediately; otherwise buffer and flush on open
     if (this.ws && this.ws.readyState === 1) {
       try { this.ws.send(JSON.stringify(obj)); } catch {}
+    } else {
+      this.pendingQueue.push(obj);
     }
   }
 
@@ -103,11 +107,18 @@ export class WebSocketManager {
         console.log('[WSManager][heartbeat] Sending ping');
         this.sendObj({ type: 'ping' });
       }, 30000);
-      // request read receipts shortly after connect
+      // Flush any queued outbound messages immediately
+      try {
+        while (this.pendingQueue.length > 0 && this.ws && this.ws.readyState === 1) {
+          const next = this.pendingQueue.shift();
+          try { this.ws.send(JSON.stringify(next)); } catch {}
+        }
+      } catch {}
+      // Request read receipts shortly after connect (smaller delay)
       setTimeout(() => {
         console.log('[WSManager] Requesting read receipts');
         this.sendObj({ type: 'read' });
-      }, 500);
+      }, 200);
     };
 
     this.ws.onclose = (ev) => {
