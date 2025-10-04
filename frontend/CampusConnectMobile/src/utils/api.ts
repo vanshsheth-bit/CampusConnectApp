@@ -125,7 +125,7 @@ api.interceptors.request.use(async (config) => {
       config.url = config.url.slice(1);
     }
     // Construct the full URL for logging
-    const fullUrl = isAbsoluteUrl(config.url || '') ? config.url : `${BASE_URL}${config.url}`.replace(/\/\//g, '/');
+    const fullUrl = isAbsoluteUrl(config.url || '') ? config.url : `${BASE_URL}${config.url}`;
     const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
     console.log("🚀 API Request:", {
       url: config.url,

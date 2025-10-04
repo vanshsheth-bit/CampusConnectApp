@@ -7,7 +7,9 @@ export const TOKEN_KEYS = ['@jwt_access', '@jwt_refresh', '@auth_token'] as cons
 export const SecureKV = {
   async get(key: string): Promise<string | null> {
     try {
-      return await SecureStore.getItemAsync(key);
+      return await SecureStore.getItemAsync(key, {
+        keychainService: key,
+      });
     } catch {
       return null;
     }
@@ -15,7 +17,9 @@ export const SecureKV = {
   async set(key: string, value: string | null): Promise<void> {
     try {
       if (value == null) {
-        await SecureStore.deleteItemAsync(key);
+        await SecureStore.deleteItemAsync(key, {
+          keychainService: key,
+        });
         return;
       }
       await SecureStore.setItemAsync(key, value, {
@@ -27,7 +31,9 @@ export const SecureKV = {
   },
   async delete(key: string): Promise<void> {
     try {
-      await SecureStore.deleteItemAsync(key);
+      await SecureStore.deleteItemAsync(key, {
+        keychainService: key,
+      });
     } catch {
       // no-op
     }
