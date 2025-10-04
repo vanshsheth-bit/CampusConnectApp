@@ -51,6 +51,11 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
 };
 
 const ChatRoomScreen: React.FC = () => {
+  // Helper to safely log token meta without exposing token
+  const tokenMeta = (label: string, token: string | null) => {
+    if (!token) return `${label}: none`;
+    return `${label}: len=${token.length}`;
+  };
   // --- DEBUG LOGGING ---
   useEffect(() => {
     if (__DEV__) {
@@ -146,6 +151,8 @@ useEffect(() => {
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const lastTypingSentRef = useRef<number>(0);
+  // Retry WS auth discovery a few times in case login/storage is still initializing
+  const tokenRetryAttemptsRef = useRef<number>(0);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [isUserOnline, setIsUserOnline] = useState<boolean | null>(null);
@@ -250,12 +257,47 @@ useEffect(() => {
 
     const connectWebSocket = async () => {
       console.log('[WebSocket][DEBUG] currentUserId at connect time:', currentUserId);
-      const access = await SecureKV.get('@jwt_access');
-      const legacy = await SecureKV.get('@auth_token');
+      let access = await SecureKV.get('@jwt_access');
+      let legacy = await SecureKV.get('@auth_token');
+      console.log('[WebSocket][DEBUG] Initial token read from SecureStore:', tokenMeta('JWT', access), '|', tokenMeta('DRF', legacy));
+      // Fallback to AsyncStorage if secure store is empty (first-run or migration race)
       if (!access && !legacy) {
-        console.log('[WebSocket][DEBUG] No auth available', { matchId, currentUserId });
-        setConnectionStatus('disconnected');
+        const [a2, l2] = await Promise.all([
+          AsyncStorage.getItem('@jwt_access'),
+          AsyncStorage.getItem('@auth_token'),
+        ]);
+        if (a2) {
+          access = a2;
+          // backfill into secure store for future
+          await SecureKV.set('@jwt_access', a2);
+        }
+        if (l2) {
+          legacy = l2;
+          await SecureKV.set('@auth_token', l2);
+        }
+        console.log('[WebSocket][DEBUG] Fallback token read from AsyncStorage:', tokenMeta('JWT', access), '|', tokenMeta('DRF', legacy));
+      }
+      if (!access && !legacy) {
+        tokenRetryAttemptsRef.current += 1;
+        console.log('[WebSocket][DEBUG] No auth available', {
+          matchId,
+          currentUserId,
+          attempt: tokenRetryAttemptsRef.current,
+        });
+        if (tokenRetryAttemptsRef.current <= 5) {
+          // try again shortly; login or migration may complete
+          setConnectionStatus('connecting');
+          if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+          reconnectTimeoutRef.current = setTimeout(() => {
+            if (!isUnmounting.current) connectWebSocket();
+          }, 1500);
+        } else {
+          setConnectionStatus('disconnected');
+        }
         return;
+      } else {
+        // reset counter on success
+        tokenRetryAttemptsRef.current = 0;
       }
 
       const qs = access
@@ -266,6 +308,8 @@ useEffect(() => {
         WS_BASE_URL,
         wsUrl,
         tokenType: access ? 'JWT' : 'DRF',
+        jwt_meta: tokenMeta('JWT', access),
+        drf_meta: tokenMeta('DRF', legacy),
         matchId,
         currentUserId,
       });
@@ -466,6 +510,7 @@ useEffect(() => {
         clearTimeout(reconnectTimeoutRef.current);
         reconnectTimeoutRef.current = null;
       }
+      tokenRetryAttemptsRef.current = 0;
     };
   }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe]);
 

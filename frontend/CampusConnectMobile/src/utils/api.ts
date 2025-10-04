@@ -19,6 +19,11 @@ if (__DEV__) {
   console.log("  EXPO_PUBLIC_API_URL:", process.env.EXPO_PUBLIC_API_URL);
 }
 
+// Helper to safely log token meta (length only)
+function tokenMeta(label: string, token: string | null) {
+  return token ? `${label}: len=${token.length}` : `${label}: none`;
+}
+
 // Migrate any legacy tokens from AsyncStorage to SecureStore once on module load
 // This helps keep users logged in after the upgrade
 migrateTokensToSecureStore();
@@ -90,6 +95,8 @@ api.interceptors.request.use(async (config) => {
         method: config.method,
         hasAuth: Boolean(access || legacyToken),
         authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
+        jwt_meta: tokenMeta('JWT', access),
+        drf_meta: tokenMeta('DRF', legacyToken),
         // Do not log headers to avoid leaking Authorization
         data: safeData
       });
@@ -98,9 +105,11 @@ api.interceptors.request.use(async (config) => {
 
   if (access) {
     config.headers.Authorization = `Bearer ${access}`;
+    if (__DEV__) console.log('[API][Auth] Using JWT for Authorization header', tokenMeta('JWT', access));
   } else if (legacyToken) {
     // Backward compatibility during migration
     config.headers.Authorization = `Token ${legacyToken}`;
+    if (__DEV__) console.log('[API][Auth] Using DRF Token for Authorization header', tokenMeta('DRF', legacyToken));
   } else {
     // Log a warning if no token is found for authenticated endpoints
     const isAuthEndpoint = config.url?.includes('payments') || 
@@ -225,15 +234,29 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       const refresh = await SecureKV.get('@jwt_refresh');
       if (!refresh) {
-        // No refresh token -> force logout
-        await Promise.all([
-          SecureKV.delete('@jwt_access'),
-          SecureKV.delete('@jwt_refresh'),
-          SecureKV.delete('@auth_token')
-        ]);
-        if (typeof window === 'undefined') {
-          const { DeviceEventEmitter } = require('react-native');
-          DeviceEventEmitter.emit('forceLogout');
+        // No refresh token. If we still have a legacy DRF token, fall back to it instead of forcing logout.
+        const legacyToken = await SecureKV.get('@auth_token');
+        if (legacyToken) {
+          if (__DEV__) console.log('[API][401] No JWT refresh, falling back to DRF token for retry');
+          originalRequest.headers = originalRequest.headers || {};
+          originalRequest.headers.Authorization = `Token ${legacyToken}`;
+          // Also switch axios default for subsequent requests in this session
+          api.defaults.headers.common.Authorization = `Token ${legacyToken}`;
+          return api(originalRequest);
+        }
+        // If no legacy token either, only force logout for explicit auth checks (e.g., profile)
+        const url = (originalRequest.url || '').toString();
+        const isExplicitAuthCheck = url.includes('/users/profile');
+        if (isExplicitAuthCheck) {
+          await Promise.all([
+            SecureKV.delete('@jwt_access'),
+            SecureKV.delete('@jwt_refresh'),
+            SecureKV.delete('@auth_token')
+          ]);
+          if (typeof window === 'undefined') {
+            const { DeviceEventEmitter } = require('react-native');
+            DeviceEventEmitter.emit('forceLogout');
+          }
         }
         return Promise.reject(error);
       }

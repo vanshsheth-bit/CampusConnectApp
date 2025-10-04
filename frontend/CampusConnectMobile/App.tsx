@@ -19,6 +19,8 @@ import { setNavigationRef, handleNotificationPress, processPendingNotificationNa
 import { StatusBar } from 'react-native';
 import { useTheme, ThemeContext } from './src/context/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import api from './src/utils/api';
+import { SecureKV, migrateTokensToSecureStore } from './src/utils/secureStorage';
 
 export default function App() {
   const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number } | null>(null);
@@ -100,29 +102,65 @@ export default function App() {
       })();
     });
 
-    // Bootstrap auth state to pick initial route
-    (async () => {
-      try {
-        const access = await AsyncStorage.getItem('@jwt_access');
-        const legacy = await AsyncStorage.getItem('@auth_token');
-        if (access || legacy) {
-          setInitialRouteName('Tabs');
-        } else {
-          setInitialRouteName('Login');
+    // Bootstrap auth state to pick initial route (with token migration and header setup)
+  (async () => {
+    try {
+      console.log('[App][Bootstrap] Starting auth bootstrap...');
+      await migrateTokensToSecureStore();
+
+      // Read from SecureStore first, fallback to AsyncStorage
+      let access = await SecureKV.get('@jwt_access');
+      let legacy = await SecureKV.get('@auth_token');
+      if (!access && !legacy) {
+        const [a2, l2] = await Promise.all([
+          AsyncStorage.getItem('@jwt_access'),
+          AsyncStorage.getItem('@auth_token'),
+        ]);
+        if (a2) {
+          access = a2;
+          await SecureKV.set('@jwt_access', a2);
         }
-      } catch (e) {
-        console.log('[App][DEBUG] Bootstrap auth read failed, defaulting to Login', e);
-        setInitialRouteName('Login');
-      } finally {
-        setBootstrapping(false);
+        if (l2) {
+          legacy = l2;
+          await SecureKV.set('@auth_token', l2);
+        }
       }
-    })();
+
+      // Set axios default Authorization header if available
+      if (access) {
+        api.defaults.headers.common.Authorization = `Bearer ${access}`;
+        console.log('[App][Bootstrap] Authorization set to JWT');
+      } else if (legacy) {
+        api.defaults.headers.common.Authorization = `Token ${legacy}`;
+        console.log('[App][Bootstrap] Authorization set to DRF Token');
+      }
+
+      // Optionally verify auth with a single profile call, but do not force logout on failure
+      let authLooksValid = Boolean(access || legacy);
+      if (authLooksValid) {
+        try {
+          const resp = await api.get('/users/profile/');
+          console.log('[App][Bootstrap] Profile verification status:', resp.status);
+          authLooksValid = resp.status >= 200 && resp.status < 300;
+        } catch (e: any) {
+          console.log('[App][Bootstrap] Profile verification failed (not fatal at bootstrap):', e?.response?.status);
+          // Keep authLooksValid true if we have any token; transient 401s will be handled by interceptors
+        }
+      }
+
+      setInitialRouteName(authLooksValid ? 'Tabs' : 'Login');
+    } catch (e) {
+      console.log('[App][Bootstrap] Error during auth bootstrap; defaulting to Login', e);
+      setInitialRouteName('Login');
+    } finally {
+      setBootstrapping(false);
+    }
+  })();
 
     return () => {
       console.log('[App][DEBUG] Cleaning up event listeners');
       bannerSub.remove();
       logoutSub.remove();
-      unsubscribeFcm();
     };
   }, [navigationRef]);
 
