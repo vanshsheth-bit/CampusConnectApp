@@ -146,6 +146,8 @@ useEffect(() => {
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
   const heartbeatIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  // Exponential backoff for reconnection (starts at 1s, caps at 30s)
+  const reconnectDelayRef = useRef<number>(1000);
   const lastTypingSentRef = useRef<number>(0);
   // Retry WS auth discovery a few times in case login/storage is still initializing
   const tokenRetryAttemptsRef = useRef<number>(0);
@@ -316,6 +318,8 @@ useEffect(() => {
         console.log('[WebSocket][DEBUG] Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
+        // Reset reconnection backoff on successful connect
+        reconnectDelayRef.current = 1000;
         // Start heartbeat every 30s
         if (heartbeatIntervalRef.current) clearInterval(heartbeatIntervalRef.current);
         heartbeatIntervalRef.current = setInterval(() => {
@@ -345,15 +349,21 @@ useEffect(() => {
         }
         
         if (!isUnmounting.current && event.code !== 1000) {
-          // Attempt to reconnect after 3 seconds
+          // Attempt to reconnect with exponential backoff and jitter
           if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
+          // Jitter: +/-20%
+          const baseDelay = reconnectDelayRef.current;
+          const jitter = baseDelay * 0.2;
+          const randomizedDelay = Math.max(500, Math.floor(baseDelay + (Math.random() * 2 - 1) * jitter));
           reconnectTimeoutRef.current = setTimeout(() => {
             if (!isUnmounting.current) {
               console.log('[WebSocket] Attempting to reconnect...');
               setConnectionStatus('connecting');
               connectWebSocket();
             }
-          }, 3000);
+          }, randomizedDelay);
+          // Increase delay for next attempt (cap at 30s)
+          reconnectDelayRef.current = Math.min(reconnectDelayRef.current * 2, 30000);
         }
       };
       

@@ -306,6 +306,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
             
             logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
             
+            # Also send an immediate confirmation to the sender so the client can
+            # replace the optimistic message using temp_id. We keep group echo disabled
+            # for the sender to avoid duplicates, so we send directly here.
+            try:
+                await self.send(text_data=json.dumps({
+                    'type': 'chat_message',
+                    'message': message_data,
+                    'temp_id': temp_id
+                }))
+            except Exception as _e:
+                logger.warning(f"[WebSocket] Failed to send ack to sender for message {message_data.get('id')}: {_e}")
+            
             # Send push notification to chat partner if they're offline
             if not partner_online:
                 await self.send_push_notification(saved_message)

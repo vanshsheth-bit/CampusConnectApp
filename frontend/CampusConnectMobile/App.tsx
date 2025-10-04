@@ -135,19 +135,9 @@ export default function App() {
         console.log('[App][Bootstrap] Authorization set to DRF Token');
       }
 
-      // Optionally verify auth with a single profile call, but do not force logout on failure
-      let authLooksValid = Boolean(access || legacy);
-      if (authLooksValid) {
-        try {
-          const resp = await api.get('/users/profile/');
-          console.log('[App][Bootstrap] Profile verification status:', resp.status);
-          authLooksValid = resp.status >= 200 && resp.status < 300;
-        } catch (e: any) {
-          console.log('[App][Bootstrap] Profile verification failed (not fatal at bootstrap):', e?.response?.status);
-          // Keep authLooksValid true if we have any token; transient 401s will be handled by interceptors
-        }
-      }
-
+      // Decide initial route based on token presence only. Avoid network calls here to
+      // prevent race conditions that could force-logout during app cold start.
+      const authLooksValid = Boolean(access || legacy);
       setInitialRouteName(authLooksValid ? 'Tabs' : 'Login');
     } catch (e) {
       console.log('[App][Bootstrap] Error during auth bootstrap; defaulting to Login', e);

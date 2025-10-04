@@ -4,8 +4,7 @@ import AppNavigator from './navigation/AppNavigator';
 import { ThemeProvider } from './context/ThemeContext';
 import { NotificationsProvider } from './context/NotificationsContext';
 
-import { useNavigationContainerRef, NavigationContainerRef } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { RootStackParamList } from './navigation/AppNavigator';
 
@@ -13,9 +12,10 @@ import { DeviceEventEmitter, StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import InAppNotificationBanner from './components/InAppNotificationBanner';
 import { registerFCMTokenWithBackend, setupNotificationListeners } from './firebaseMessaging';
+import { SecureKV, migrateTokensToSecureStore } from './utils/secureStorage';
+import { navigationRef } from './utils/navigationRef';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import api from './utils/api';
-import { SecureKV, migrateTokensToSecureStore } from './utils/secureStorage';
 
 import { useTheme } from './context/ThemeContext';
 
@@ -24,7 +24,8 @@ export default function App() {
   const [initialRoute, setInitialRoute] = React.useState<keyof RootStackParamList>('Login');
   const [bootstrapped, setBootstrapped] = React.useState(false);
 
-  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  // Use global navigationRef from utils/navigationRef so other modules (e.g., firebaseMessaging.ts)
+  // can accurately read the current route for banner suppression and deep links.
   // Removed NotificationResponse reference after expo-notifications migration
 // const lastNotificationResponse = useRef<NotificationResponse | null>(null);
 
@@ -121,8 +122,8 @@ export default function App() {
                 try {
                   // Ensure we have fresh user data
                   const currentUserId = await AsyncStorage.getItem('user_id');
-                  const jwtAccess = await AsyncStorage.getItem('@jwt_access');
-                  const legacyToken = await AsyncStorage.getItem('@auth_token');
+                  const jwtAccess = await SecureKV.get('@jwt_access');
+                  const legacyToken = await SecureKV.get('@auth_token');
                   if (!currentUserId) {
                     console.warn('No current user ID found');
                     setBanner(null);

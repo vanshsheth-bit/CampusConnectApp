@@ -1311,26 +1311,14 @@ class FCMTokenView(APIView):
             user.save(update_fields=['fcm_token'])
             return Response({'success': True, 'fcm_tokens': cleaned}, status=200)
 
-        # Backward-compat: accept single token and APPEND (deduped) to support multi-device
+        # Single token path: replace existing tokens with this token (prune stale tokens)
         if not single_token or not isinstance(single_token, str) or not single_token.strip():
             return Response({'error': 'fcm_token or fcm_tokens is required.'}, status=400)
         cleaned_token = single_token.strip()
-        # Load existing tokens (list or single string)
-        existing = []
-        if user.fcm_token:
-            try:
-                parsed = json.loads(user.fcm_token)
-                if isinstance(parsed, list):
-                    existing = parsed
-                elif isinstance(parsed, str):
-                    existing = [parsed]
-            except Exception:
-                existing = [user.fcm_token]
-        if cleaned_token not in existing:
-            existing.append(cleaned_token)
-        user.fcm_token = json.dumps(existing) if existing else None
+        # replace all stored tokens with this single token to avoid stale tokens
+        user.fcm_token = json.dumps([cleaned_token])
         user.save(update_fields=['fcm_token'])
-        return Response({'success': True, 'fcm_tokens': existing}, status=200)
+        return Response({'success': True, 'fcm_tokens': [cleaned_token]}, status=200)
 
     def delete(self, request):
         token = request.data.get('fcm_token')
