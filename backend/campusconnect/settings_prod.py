@@ -199,6 +199,22 @@ else:
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
+# --- Startup diagnostics: cache and channel layer ---
+try:
+    from django.core.cache import caches
+    _default_cache = caches['default']
+    _cache_backend = f"{_default_cache.__class__.__module__}.{_default_cache.__class__.__name__}"
+    _channel_backend = CHANNEL_LAYERS.get('default', {}).get('BACKEND')
+    _channel_hosts = CHANNEL_LAYERS.get('default', {}).get('CONFIG', {}).get('hosts')
+    # probe cache
+    _default_cache.set('startup_probe', 'ok', 60)
+    _probe_value = _default_cache.get('startup_probe')
+    logger.warning(f"[Startup] Cache backend: {_cache_backend}")
+    logger.warning(f"[Startup] Channel layer: {_channel_backend} hosts={_channel_hosts}")
+    logger.warning(f"[Startup] Cache probe value: {_probe_value}")
+except Exception as _e:
+    logger.warning(f"[Startup] Diagnostics failed: {_e}")
+
 # Media files - Use Cloudinary for production
 CLOUDINARY_STORAGE = {
     'CLOUD_NAME': os.environ.get('CLOUDINARY_CLOUD_NAME'),

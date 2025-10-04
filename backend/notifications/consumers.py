@@ -107,6 +107,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.close(code=4004)
             return
 
+        # Log channel layer backend for diagnostics
+        try:
+            from channels.layers import get_channel_layer
+            _layer = get_channel_layer()
+            logger.info(f"[WS][Diagnostics] Channel layer backend: {type(_layer).__module__}.{type(_layer).__name__}")
+        except Exception as _e:
+            logger.warning(f"[WS][Diagnostics] Could not inspect channel layer: {_e}")
+
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
 
         # Presence: Mark user as online in cache for this chat
@@ -486,14 +494,25 @@ class ChatConsumer(AsyncWebsocketConsumer):
     def set_user_online(self, is_online: bool):
         from django.core.cache import cache
         cache_key = f'chat_online_{self.match_id}_{self.user_id}'
-        if is_online:
-            cache.set(cache_key, True, timeout=300)
-        else:
-            cache.delete(cache_key)
+        try:
+            if is_online:
+                cache.set(cache_key, True, timeout=300)
+                logger.info(f"[Presence] SET online key={cache_key} -> True")
+            else:
+                cache.delete(cache_key)
+                logger.info(f"[Presence] DEL online key={cache_key}")
+        except Exception as e:
+            logger.warning(f"[Presence] Cache write error for key={cache_key}: {e}")
 
     @database_sync_to_async
     def is_user_online(self, user_id: int) -> bool:
         from django.core.cache import cache
         cache_key = f'chat_online_{self.match_id}_{user_id}'
-        return bool(cache.get(cache_key, False))
+        try:
+            val = bool(cache.get(cache_key, False))
+            logger.info(f"[Presence] GET online key={cache_key} -> {val}")
+            return val
+        except Exception as e:
+            logger.warning(f"[Presence] Cache read error for key={cache_key}: {e}")
+            return False
 
