@@ -57,6 +57,11 @@ function redact(obj: any): any {
   }
 }
 
+// Helper: detect absolute URLs to avoid double-joining with baseURL
+function isAbsoluteUrl(url: string): boolean {
+  return /^https?:\/\//i.test(url);
+}
+
 function isSensitiveEndpoint(url?: string): boolean {
   if (!url) return false;
   const u = url.toLowerCase();
@@ -79,37 +84,33 @@ api.interceptors.request.use(async (config) => {
   const legacyToken = await SecureKV.get("@auth_token");
   const access = await SecureKV.get("@jwt_access");
   
-  // Ensure proper URL construction
   if (config.url) {
     // Normalize: remove leading slash so baseURL path (/api) is preserved
     if (config.url.startsWith('/')) {
       config.url = config.url.slice(1);
     }
     // Construct the full URL for logging
-    const fullUrl = `${BASE_URL}${config.url}`;
-    if (__DEV__) {
-      const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
-      console.log("🚀 API Request:", {
-        url: config.url,
-        fullUrl: fullUrl,
-        method: config.method,
-        hasAuth: Boolean(access || legacyToken),
-        authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
-        jwt_meta: tokenMeta('JWT', access),
-        drf_meta: tokenMeta('DRF', legacyToken),
-        // Do not log headers to avoid leaking Authorization
-        data: safeData
-      });
-    }
+    const fullUrl = isAbsoluteUrl(config.url || '') ? config.url : `${BASE_URL}${config.url}`.replace(/\/\//g, '/');
+    const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
+    console.log("🚀 API Request:", {
+      url: config.url,
+      fullUrl: fullUrl,
+      method: config.method,
+      hasAuth: Boolean(access || legacyToken),
+      authType: access ? 'jwt' : (legacyToken ? 'legacy' : 'none'),
+      jwt_meta: tokenMeta('JWT', access),
+      drf_meta: tokenMeta('DRF', legacyToken),
+      // Do not log headers to avoid leaking Authorization
+      data: safeData
+    });
   }
-
   if (access) {
     config.headers.Authorization = `Bearer ${access}`;
-    if (__DEV__) console.log('[API][Auth] Using JWT for Authorization header', tokenMeta('JWT', access));
+    console.log('[API][Auth] Using JWT for Authorization header', tokenMeta('JWT', access));
   } else if (legacyToken) {
     // Backward compatibility during migration
     config.headers.Authorization = `Token ${legacyToken}`;
-    if (__DEV__) console.log('[API][Auth] Using DRF Token for Authorization header', tokenMeta('DRF', legacyToken));
+    console.log('[API][Auth] Using DRF Token for Authorization header', tokenMeta('DRF', legacyToken));
   } else {
     // Log a warning if no token is found for authenticated endpoints
     const isAuthEndpoint = config.url?.includes('payments') || 
@@ -136,39 +137,35 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    if (__DEV__) {
-      // Construct the full URL for logging
-      const fullUrl = response.config.baseURL ? 
-        `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
-        response.config.url;
-      console.log("✅ API Response Success:", {
-        status: response.status,
-        url: response.config.url,
-        fullUrl: fullUrl
-      });
-    }
+    // Construct the full URL for logging
+    const fullUrl = response.config.baseURL ? 
+      `${response.config.baseURL}/${response.config.url}`.replace(/\/\//g, '/') : 
+      response.config.url;
+    console.log("✅ API Response Success:", {
+      status: response.status,
+      url: response.config.url,
+      fullUrl: fullUrl
+    });
     return response;
   },
   (error) => {
-    if (__DEV__) {
-      // Construct the full URL for logging
-      const fullUrl = error.config?.baseURL ? 
-        `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
-        error.config?.url;
-      const safeReqData = isSensitiveEndpoint(error.config?.url) ? '[REDACTED]' : redact(error.config?.data);
-      console.error("❌ API Response Error:", {
-        message: error.message,
-        status: error.response?.status,
-        url: error.config?.url,
-        fullUrl: fullUrl,
-        method: error.config?.method,
-        isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
-        requestData: safeReqData
-      });
-      // Log stack trace for network errors
-      if (!error.response) {
-        console.error("Network error details:", error);
-      }
+    // Construct the full URL for logging
+    const fullUrl = error.config?.baseURL ? 
+      `${error.config.baseURL}/${error.config.url}`.replace(/\/\//g, '/') : 
+      error.config?.url;
+    const safeReqData = isSensitiveEndpoint(error.config?.url) ? '[REDACTED]' : redact(error.config?.data);
+    console.error("❌ API Response Error:", {
+      message: error.message,
+      status: error.response?.status,
+      url: error.config?.url,
+      fullUrl: fullUrl,
+      method: error.config?.method,
+      isPaymentEndpoint: error.config?.url?.includes('payment') || error.config?.url?.includes('dodo'),
+      requestData: safeReqData
+    });
+    // Log stack trace for network errors
+    if (!error.response) {
+      console.error("Network error details:", error);
     }
     
     return Promise.reject(error);
@@ -226,8 +223,8 @@ const processQueue = (token: string | null) => {
 };
 
 api.interceptors.response.use(
-  response => response,
-  async error => {
+  (response) => response,
+  async (error) => {
     const originalRequest = error.config || {};
     const status = error.response?.status;
     if (status === 401 && !originalRequest._retry) {
@@ -237,7 +234,7 @@ api.interceptors.response.use(
         // No refresh token. If we still have a legacy DRF token, fall back to it instead of forcing logout.
         const legacyToken = await SecureKV.get('@auth_token');
         if (legacyToken) {
-          if (__DEV__) console.log('[API][401] No JWT refresh, falling back to DRF token for retry');
+          console.log('[API][401] No JWT refresh, falling back to DRF token for retry');
           originalRequest.headers = originalRequest.headers || {};
           originalRequest.headers.Authorization = `Token ${legacyToken}`;
           // Also switch axios default for subsequent requests in this session
@@ -284,16 +281,33 @@ api.interceptors.response.use(
         originalRequest.headers.Authorization = `Bearer ${newAccess}`;
         return api(originalRequest);
       } catch (e) {
-        // Refresh failed -> force logout and clear tokens
-        await Promise.all([
-          SecureKV.delete('@jwt_access'),
-          SecureKV.delete('@jwt_refresh'),
-          SecureKV.delete('@auth_token')
-        ]);
+        // Refresh failed -> if legacy DRF token exists, fall back to it instead of forcing logout
+        try {
+          const legacyToken = await SecureKV.get('@auth_token');
+          if (legacyToken) {
+            console.log('[API][401][refresh-failed] Falling back to DRF token');
+            api.defaults.headers.common.Authorization = `Token ${legacyToken}`;
+            originalRequest.headers = originalRequest.headers || {};
+            originalRequest.headers.Authorization = `Token ${legacyToken}`;
+            processQueue(null);
+            return api(originalRequest);
+          }
+        } catch {}
+
+        // If no legacy token either, only force logout for explicit auth checks (e.g., profile)
         processQueue(null);
-        if (typeof window === 'undefined') {
-          const { DeviceEventEmitter } = require('react-native');
-          DeviceEventEmitter.emit('forceLogout');
+        const url = (originalRequest.url || '').toString();
+        const isExplicitAuthCheck = url.includes('/users/profile');
+        if (isExplicitAuthCheck) {
+          await Promise.all([
+            SecureKV.delete('@jwt_access'),
+            SecureKV.delete('@jwt_refresh'),
+            SecureKV.delete('@auth_token')
+          ]);
+          if (typeof window === 'undefined') {
+            const { DeviceEventEmitter } = require('react-native');
+            DeviceEventEmitter.emit('forceLogout');
+          }
         }
         return Promise.reject(e);
       } finally {
@@ -303,8 +317,6 @@ api.interceptors.response.use(
     return Promise.reject(error);
   }
 );
-
-// Helpers to set and clear JWT tokens from app code
 export async function setJwtTokens(access: string, refresh: string) {
   await SecureKV.set('@jwt_access', access);
   await SecureKV.set('@jwt_refresh', refresh);
