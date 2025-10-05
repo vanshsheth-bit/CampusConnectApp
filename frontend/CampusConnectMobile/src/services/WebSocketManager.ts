@@ -3,20 +3,23 @@ import { AuthManager } from './AuthManager';
 const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com';
 
 type Listener = (payload?: any) => void;
-
 type Events = 'open' | 'close' | 'error' | 'message' | 'connecting';
 
 export class WebSocketManager {
   private matchId: number;
   private ws: WebSocket | null = null;
   private stopped = false;
-  private reconnectDelay = 1000; // start 1s
+  private reconnectDelay = 1000;
   private heartbeatTimer: any = null;
   private reconnectTimer: any = null;
   private listeners: Map<Events, Set<Listener>> = new Map();
   private pendingQueue: any[] = [];
-  private isConnecting = false; // Track connection attempts
-  private lastMessageTime = 0; // Track last successful message
+  private isConnecting = false;
+  private lastMessageTime = 0;
+  
+  // FIX 1: Single-flight connection protection
+  private static connectingInstances = new Map<number, Promise<void>>();
+  private connectionPromise: Promise<void> | null = null;
 
   constructor(matchId: number) {
     this.matchId = matchId;
@@ -35,9 +38,28 @@ export class WebSocketManager {
     });
   }
 
+  // FIX 1: Prevent multiple simultaneous connections
   async start() {
     this.stopped = false;
-    await this.connect();
+    
+    // Check if already connecting for this match
+    const existing = WebSocketManager.connectingInstances.get(this.matchId);
+    if (existing) {
+      console.log('[WSManager] Already connecting, waiting for existing connection');
+      await existing;
+      return;
+    }
+    
+    // Create new connection promise
+    this.connectionPromise = this.connect();
+    WebSocketManager.connectingInstances.set(this.matchId, this.connectionPromise);
+    
+    try {
+      await this.connectionPromise;
+    } finally {
+      WebSocketManager.connectingInstances.delete(this.matchId);
+      this.connectionPromise = null;
+    }
   }
 
   stop() {
@@ -51,7 +73,6 @@ export class WebSocketManager {
   }
 
   async sendObj(obj: any) {
-    // If socket is open, send immediately; otherwise buffer and flush on open
     if (this.ws && this.ws.readyState === 1) {
       try { 
         this.ws.send(JSON.stringify(obj)); 
@@ -65,12 +86,17 @@ export class WebSocketManager {
       console.log('[WSManager] Socket not ready, queueing message type:', obj.type);
       this.pendingQueue.push(obj);
       
-      // If not connecting yet, try to connect
-      if (!this.isConnecting && !this.stopped) {
+      // Don't trigger new connection if already connecting
+      if (!this.isConnecting && !this.stopped && !this.connectionPromise) {
         console.log('[WSManager] Attempting to connect for queued message');
-        this.connect();
+        this.start();
       }
     }
+  }
+  
+  // FIX 1B: Expose ready state for external checks
+  isReady(): boolean {
+    return this.ws !== null && this.ws.readyState === 1;
   }
 
   private async connect() {
@@ -101,6 +127,7 @@ export class WebSocketManager {
     });
     if (!auth.scheme || !auth.token) {
       console.warn('[WSManager][connect][6] No auth available, scheduling reconnect');
+      this.isConnecting = false;
       this.scheduleReconnect(1000);
       return;
     }
@@ -115,30 +142,32 @@ export class WebSocketManager {
       console.log('[WSManager][connect][8] WebSocket object created');
     } catch (e) {
       console.error('[WSManager][connect][ERROR] WebSocket creation failed:', e);
+      this.isConnecting = false;
       this.scheduleReconnect();
       return;
     }
 
     this.ws.onopen = () => {
       console.log('[WSManager][onopen] WebSocket opened successfully');
-      this.isConnecting = false; // Reset connecting flag
+      this.isConnecting = false;
       this.emit('open');
-      // reset backoff
       this.reconnectDelay = 1000;
-      // heartbeat every 45s (was 30s) to reduce concurrent requests
+      
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = setInterval(() => {
         console.log('[WSManager][heartbeat] Sending ping');
         this.sendObj({ type: 'ping' });
       }, 45000);
-      // Flush any queued outbound messages immediately
+      
+      // Flush pending queue
       try {
         while (this.pendingQueue.length > 0 && this.ws && this.ws.readyState === 1) {
           const next = this.pendingQueue.shift();
           try { this.ws.send(JSON.stringify(next)); } catch {}
         }
       } catch {}
-      // Request read receipts shortly after connect (smaller delay)
+      
+      // Request read receipts
       setTimeout(() => {
         console.log('[WSManager] Requesting read receipts');
         this.sendObj({ type: 'read' });
@@ -147,7 +176,7 @@ export class WebSocketManager {
 
     this.ws.onclose = (ev) => {
       console.log('[WSManager][onclose] WebSocket closed:', { code: ev.code, reason: ev.reason });
-      this.isConnecting = false; // Reset connecting flag
+      this.isConnecting = false;
       this.emit('close', ev);
       if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
       if (!this.stopped && ev.code !== 1000) {
@@ -158,19 +187,17 @@ export class WebSocketManager {
 
     this.ws.onerror = (e) => {
       console.error('[WSManager][onerror] WebSocket error:', e);
+      this.isConnecting = false;
       this.emit('error', e);
     };
 
     this.ws.onmessage = (event) => {
       const t_received = Date.now();
-      console.log(`[WS RECEIVE] Got message at: ${t_received}`);
       try {
         const data = JSON.parse(event.data);
         const t_parsed = Date.now();
         console.log(`[WS RECEIVE] Parsed in ${t_parsed - t_received}ms, type: ${data?.type}`);
         this.emit('message', data);
-        const t_emitted = Date.now();
-        console.log(`[WS RECEIVE] Emitted in ${t_emitted - t_parsed}ms (total: ${t_emitted - t_received}ms)`);
       } catch (err) {
         console.error('[WSManager][onmessage] Parse error:', err);
       }
@@ -183,7 +210,7 @@ export class WebSocketManager {
     const base = delay ?? this.reconnectDelay;
     const jitter = base * 0.2;
     const randomized = Math.max(500, Math.floor(base + (Math.random() * 2 - 1) * jitter));
-    this.reconnectTimer = setTimeout(() => this.connect(), randomized);
+    this.reconnectTimer = setTimeout(() => this.start(), randomized);
     this.reconnectDelay = Math.min(this.reconnectDelay * 2, 30000);
   }
 }

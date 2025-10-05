@@ -173,6 +173,9 @@ if USE_REDIS_CHANNEL_LAYER:
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
             'CONFIG': {
                 'hosts': [REDIS_URL],
+                "capacity": 1500,  # Increased from default 100
+                "expiry": 10,      # Reduced from default 60 
+                "symmetric_encryption_keys": [SECRET_KEY],
             },
         },
     }

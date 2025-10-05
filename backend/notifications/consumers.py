@@ -371,6 +371,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # Attach temp_id if present
             if temp_id:
                 message_data['temp_id'] = temp_id
+                logger.info(f"[BACKEND] Attaching temp_id to message: {temp_id}")
+
 
             # Server-side latency check
             try:

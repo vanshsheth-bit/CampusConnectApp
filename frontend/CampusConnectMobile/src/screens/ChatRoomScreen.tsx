@@ -53,6 +53,24 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
   return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? '✓✓' : '✓'}</Text>;
 };
 
+// ADD THIS RIGHT AFTER ALL IMPORTS
+// FIX 2: Helper to wait for WebSocket connection
+const waitForCondition = (condition: () => boolean, timeout: number): Promise<boolean> => {
+  return new Promise(resolve => {
+    if (condition()) return resolve(true);
+    const startTime = Date.now();
+    const interval = setInterval(() => {
+      if (condition()) {
+        clearInterval(interval);
+        resolve(true);
+      } else if (Date.now() - startTime >= timeout) {
+        clearInterval(interval);
+        resolve(false);
+      }
+    }, 50); // Check every 50ms
+  });
+};
+
 const ChatRoomScreen: React.FC = () => {
   // Helper to safely log token meta without exposing token
   const tokenMeta = (label: string, token: string | null) => {
@@ -415,182 +433,190 @@ useEffect(() => {
   }, [userId]);
 
   // WebSocket connection via WebSocketManager
-  useEffect(() => {
-    if (!matchId) return;
-    isUnmounting.current = false;
+  // FIX 6: Prevent duplicate WebSocket initialization
+const isInitializedRef = useRef(false);
 
-    // CRITICAL: Wait for auth to be ready before connecting WebSocket
-    const initWebSocket = async () => {
-      try {
-        console.log('[CHATROOM][WS][1] Starting WebSocket initialization for match:', matchId);
-        console.log('[CHATROOM][WS][2] Waiting for AuthManager to be ready...');
-        await AuthManager.getInstance().waitForReady();
-        console.log('[CHATROOM][WS][3] AuthManager ready');
-        console.log('[CHATROOM][WS][4] Getting valid token from AuthManager...');
-        const auth = await AuthManager.getInstance().getValidToken();
-        console.log('[CHATROOM][WS][5] AuthManager returned:', {
-          scheme: auth.scheme,
-          hasToken: !!auth.token,
-          tokenLength: auth.token?.length || 0
-        });
-        if (!auth.token) {
-          console.warn('[CHATROOM][WS][6] No token available, will retry in 1s');
-          setTimeout(() => {
-            if (!isUnmounting.current) {
-              console.log('[CHATROOM][WS][7] Retrying WebSocket init...');
-              initWebSocket();
-            }
-          }, 1000);
-          return;
-        }
-        console.log('[CHATROOM][WS][8] Creating WebSocketManager...');
-        const manager = webSocketPool.get(matchId);
-        wsManagerRef.current = manager;
-        console.log('[CHATROOM][WS][9] WebSocketManager created');
+useEffect(() => {
+  if (!matchId) return;
+  if (isInitializedRef.current) {
+    console.log('[CHATROOM][WS] Already initialized, skipping');
+    return;
+  }
+  isInitializedRef.current = true;
+  isUnmounting.current = false;
 
-        manager.on('connecting', () => {
-          console.log('[CHATROOM][WS][EVENT] CONNECTING');
-          setConnectionStatus('connecting');
-        });
-        manager.on('open', () => {
-          console.log('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
-          setWsConnected(true);
-          setConnectionStatus('connected');
-        });
-        manager.on('close', () => {
-          console.log('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
-          setWsConnected(false);
-          setConnectionStatus('disconnected');
-        });
-        manager.on('error', (err) => {
-          console.error('[CHATROOM][WS][EVENT] ERROR:', err);
-          setConnectionStatus('disconnected');
-        });
-        manager.on('message', (data: any) => {
-          try {
-            if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
-            switch (data.type) {
-              case 'connected':
-                console.log('[WebSocket] Server confirmed connection');
-                break;
-              case 'chat_message':
-                const t_before_setMessages = Date.now();
-                console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
-
-        
-                // REPLACE this block with the following dedupe logic:
-                setMessages(prev => {
-                  const t_inside_setState = Date.now();
-                  console.log(`[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`);
-
-                  const messageId = data?.message?.id;
-                  const tempId = data?.temp_id;
-                  // 1) Remove optimistic message if temp_id present
-                  let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
-        
-                  // 2) Ignore duplicate server message (by id)
-                  if (messageId && updated.some(m => String(m.id) === String(messageId))) {
-                    console.log('[CHATROOM][MSG] Duplicate message ignored:', messageId);
-                    return updated;
-                  }
-        
-                  // 3) Append new server message
-                  console.log('[CHATROOM][MSG] Adding new message:', messageId);
-                  return [...updated, data.message];
-                });
-
-                const t_after_setMessages = Date.now();
-                console.log(`[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`);
-
-        
-                // Keep the delivered/read logic unchanged
-                if (data.message.receiver === currentUserId) {
-                  const isInThisChat = global.currentChatRoom?.matchId === matchId;
-                  if (!isInThisChat) {
-                    markMessageAsDelivered(data.message.id);
-                  } else {
-                    if (wsManagerRef.current) {
-                      wsManagerRef.current.sendObj({ type: 'read' });
-                    }
-                  }
-                }
-                break;
-              case 'typing':
-                if (data.user_id !== currentUserId) {
-                  setIsTyping(data.is_typing);
-                  setTypingUserId(data.user_id);
-                  if (typingTimeout.current) clearTimeout(typingTimeout.current);
-                  if (data.is_typing) {
-                    typingTimeout.current = setTimeout(() => {
-                      setIsTyping(false);
-                      setTypingUserId(null);
-                    }, 3000);
-                  }
-                }
-                break;
-              case 'status_update':
-                setMessages(prev => prev.map(msg => 
-                  msg.id === data.message_id ? { ...msg, status: data.status } : msg
-                ));
-                break;
-              case 'user_status':
-                if (data.user_id === userId) setIsUserOnline(data.status === 'online');
-                break;
-              case 'pong':
-              case 'message_deleted':
-                setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
-                if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
-                break;
-              case 'messages_deleted':
-                if (data.message_ids && Array.isArray(data.message_ids)) {
-                  setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
-                  if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
-                  if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
-                }
-                break;
-              case 'message_ack':
-                // Server acknowledged message receipt
-                console.log('[WebSocket] Received message ACK for temp_id:', data.temp_id);
-                if (data.temp_id && data.message) {
-                  setMessages(prev => prev.map(msg => 
-                    msg.id === data.temp_id 
-                      ? { ...msg, ...data.message, status: 'sent' }
-                      : msg
-                  ));
-                }
-                break;
-              case 'error':
-                console.error('[WebSocket] Server error:', data.message);
-                Alert.alert('Chat Error', data.message);
-                break;
-              default:
-                console.log('[WebSocket] Unknown message type:', data.type);
-            }
-          } catch (e) {
-            console.log('[WebSocket] message handler error', e);
+  const initWebSocket = async () => {
+    try {
+      console.log('[CHATROOM][WS][1] Starting WebSocket initialization for match:', matchId);
+      console.log('[CHATROOM][WS][2] Waiting for AuthManager to be ready...');
+      await AuthManager.getInstance().waitForReady();
+      console.log('[CHATROOM][WS][3] AuthManager ready');
+      console.log('[CHATROOM][WS][4] Getting valid token from AuthManager...');
+      const auth = await AuthManager.getInstance().getValidToken();
+      console.log('[CHATROOM][WS][5] AuthManager returned:', {
+        scheme: auth.scheme,
+        hasToken: !!auth.token,
+        tokenLength: auth.token?.length || 0
+      });
+      if (!auth.token) {
+        console.warn('[CHATROOM][WS][6] No token available, will retry in 1s');
+        setTimeout(() => {
+          if (!isUnmounting.current) {
+            console.log('[CHATROOM][WS][7] Retrying WebSocket init...');
+            isInitializedRef.current = false;
+            initWebSocket();
           }
-        });
-
-        console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
-        manager.start();
-        console.log('[CHATROOM][WS][11] WebSocket start() called');
-      } catch (error) {
-        console.error('[CHATROOM][WS][ERROR] Exception during init:', error);
+        }, 1000);
+        return;
       }
-    };
+      console.log('[CHATROOM][WS][8] Creating WebSocketManager...');
+      const manager = webSocketPool.get(matchId);
+      wsManagerRef.current = manager;
+      console.log('[CHATROOM][WS][9] WebSocketManager created');
 
-    initWebSocket();
+      manager.on('connecting', () => {
+        console.log('[CHATROOM][WS][EVENT] CONNECTING');
+        setConnectionStatus('connecting');
+      });
+      manager.on('open', () => {
+        console.log('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
+        setWsConnected(true);
+        setConnectionStatus('connected');
+      });
+      manager.on('close', () => {
+        console.log('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
+        setWsConnected(false);
+        setConnectionStatus('disconnected');
+      });
+      manager.on('error', (err) => {
+        console.error('[CHATROOM][WS][EVENT] ERROR:', err);
+        setConnectionStatus('disconnected');
+      });
+      manager.on('message', (data: any) => {
+        try {
+          if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
+          switch (data.type) {
+            case 'connected':
+              console.log('[WebSocket] Server confirmed connection');
+              break;
+            case 'chat_message':
+              const t_before_setMessages = Date.now();
+              console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
 
-    return () => {
-      console.log('[CHATROOM][WS][CLEANUP] Unmounting, stopping WebSocket');
-      isUnmounting.current = true;
-      try { wsManagerRef.current?.stop(); } catch {}
-      if (typingTimeout.current) clearTimeout(typingTimeout.current);
-      if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
-      if (reconnectTimeoutRef.current) { clearTimeout(reconnectTimeoutRef.current); reconnectTimeoutRef.current = null; }
-      tokenRetryAttemptsRef.current = 0;
-    };
-  }, [matchId, currentUserId, isBlockedByMe, hasBlockedMe, selectionMode, selectedMessages]);
+              // FIX 4: Better deduplication logic
+              setMessages(prev => {
+                const t_inside_setState = Date.now();
+                console.log(`[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`);
+
+                const messageId = data?.message?.id;
+                const tempId = data?.temp_id;
+                
+                // Remove optimistic message if temp_id present
+                let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
+      
+                // Ignore duplicate server message (by id)
+                if (messageId && updated.some(m => String(m.id) === String(messageId))) {
+                  console.log('[CHATROOM][MSG] Duplicate message ignored:', messageId);
+                  return updated;
+                }
+      
+                // Append new server message
+                console.log('[CHATROOM][MSG] Adding new message:', messageId);
+                return [...updated, data.message];
+              });
+
+              const t_after_setMessages = Date.now();
+              console.log(`[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`);
+
+              // Delivered/read logic
+              if (data.message.receiver === currentUserId) {
+                const isInThisChat = global.currentChatRoom?.matchId === matchId;
+                if (!isInThisChat) {
+                  markMessageAsDelivered(data.message.id);
+                } else {
+                  if (wsManagerRef.current) {
+                    wsManagerRef.current.sendObj({ type: 'read' });
+                  }
+                }
+              }
+              break;
+            case 'typing':
+              if (data.user_id !== currentUserId) {
+                setIsTyping(data.is_typing);
+                setTypingUserId(data.user_id);
+                if (typingTimeout.current) clearTimeout(typingTimeout.current);
+                if (data.is_typing) {
+                  typingTimeout.current = setTimeout(() => {
+                    setIsTyping(false);
+                    setTypingUserId(null);
+                  }, 3000);
+                }
+              }
+              break;
+            case 'status_update':
+              setMessages(prev => prev.map(msg => 
+                msg.id === data.message_id ? { ...msg, status: data.status } : msg
+              ));
+              break;
+            case 'user_status':
+              if (data.user_id === userId) setIsUserOnline(data.status === 'online');
+              break;
+            case 'pong':
+            case 'message_deleted':
+              setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
+              if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
+              break;
+            case 'messages_deleted':
+              if (data.message_ids && Array.isArray(data.message_ids)) {
+                setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
+                if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
+                if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
+              }
+              break;
+            case 'message_ack':
+              console.log('[WebSocket] Received message ACK for temp_id:', data.temp_id);
+              if (data.temp_id && data.message) {
+                setMessages(prev => prev.map(msg => 
+                  msg.id === data.temp_id 
+                    ? { ...msg, ...data.message, status: 'sent' }
+                    : msg
+                ));
+              }
+              break;
+            case 'error':
+              console.error('[WebSocket] Server error:', data.message);
+              Alert.alert('Chat Error', data.message);
+              break;
+            default:
+              console.log('[WebSocket] Unknown message type:', data.type);
+          }
+        } catch (e) {
+          console.log('[WebSocket] message handler error', e);
+        }
+      });
+
+      console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
+      manager.start();
+      console.log('[CHATROOM][WS][11] WebSocket start() called');
+    } catch (error) {
+      console.error('[CHATROOM][WS][ERROR] Exception during init:', error);
+      isInitializedRef.current = false;
+    }
+  };
+
+  initWebSocket();
+
+  return () => {
+    console.log('[CHATROOM][WS][CLEANUP] Unmounting, stopping WebSocket');
+    isUnmounting.current = true;
+    isInitializedRef.current = false;
+    try { wsManagerRef.current?.stop(); } catch {}
+    if (typingTimeout.current) clearTimeout(typingTimeout.current);
+    if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
+    if (reconnectTimeoutRef.current) { clearTimeout(reconnectTimeoutRef.current); reconnectTimeoutRef.current = null; }
+    tokenRetryAttemptsRef.current = 0;
+  };
+}, [matchId, currentUserId, isBlockedByMe, hasBlockedMe, selectionMode, selectedMessages]);
 
   // Poll for partner's online status every 15 seconds
   useEffect(() => {
@@ -676,122 +702,106 @@ useEffect(() => {
   //   const messageText = input.trim();
   //   setInput('');
   //   setSending(true);
-  const handleSend = async () => {
-    if (!input.trim() || sending) return;
-    const messageText = input.trim();
-    setInput('');
-    setSending(true);
-    isSendingMessage.current = true;
+  // FIX 2: Wait for WebSocket before sending
+const handleSend = async () => {
+  if (!input.trim() || sending) return;
+  const messageText = input.trim();
+  setInput('');
+  setSending(true);
+  isSendingMessage.current = true;
 
-    // Generate unique temp ID with random suffix to prevent collisions
-    const tempMessageId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}` ;
+  const tempMessageId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  
+  const optimisticMessage = {
+    id: tempMessageId,
+    sender: currentUserId,
+    receiver: userId,
+    message: messageText,
+    timestamp: new Date().toISOString(),
+    status: 'sending',
+    match_id: matchId,
+    is_read: false,
+    _isOptimistic: true
+  };
+
+  try {
+    console.log('[WebSocket] Preparing to send message');
     
-    const optimisticMessage = {
-      id: tempMessageId,
-      sender: currentUserId,
-      receiver: userId,
-      message: messageText,
-      timestamp: new Date().toISOString(),
-      status: 'sending', // Changed from 'sent' to 'sending'
-      match_id: matchId,
-      is_read: false,
-      _isOptimistic: true
-    };
+    // Add optimistic message immediately
+    setMessages(prev => [...prev, optimisticMessage]);
 
-    try {
-      console.log('[WebSocket] Preparing to send message');
+    // FIX 2: Wait up to 3 seconds for WebSocket to be ready
+    const wsReady = await waitForCondition(
+      () => wsManagerRef.current?.isReady() === true,
+      3000
+    );
+
+    if (wsReady && wsManagerRef.current) {
+      console.log('[WebSocket] Sending via WebSocket (confirmed ready)');
+      wsManagerRef.current.sendObj({ 
+        type: 'message', 
+        message: messageText, 
+        temp_id: tempMessageId 
+      });
+    } else {
+      // WebSocket not ready after 3 seconds, use REST API
+      console.log('[REST] WebSocket not ready after 3s, using REST API');
+      const response = await api.post('/chat/send/', { 
+        receiver_id: userId, 
+        message: messageText 
+      });
       
-      // Add optimistic message immediately
-      setMessages(prev => [...prev, optimisticMessage]);
-
-      if (wsConnected && wsManagerRef.current) {
-        console.log('[WebSocket] Sending via WebSocket');
-        
-        // Send message
-        wsManagerRef.current.sendObj({ 
-          type: 'message', 
-          message: messageText, 
-          temp_id: tempMessageId 
-        });
-        
-        // The WebSocket 'message' event handler will replace this optimistic message
-        // when server confirms with 'chat_message' type
-        
-      } else {
-        // WebSocket not ready, use REST API
-        console.log('[REST] WebSocket not connected, using REST API fallback');
-        
-        // Wait a moment for WebSocket to potentially connect
-        await new Promise(r => setTimeout(r, 500));
-        
-        if (wsConnected && wsManagerRef.current) {
-          // WebSocket connected during wait
-          console.log('[WebSocket] Connection established during wait, sending via WebSocket');
-          wsManagerRef.current.sendObj({ 
-            type: 'message', 
-            message: messageText, 
-            temp_id: tempMessageId 
-          });
-        } else {
-          // Still not connected, use REST
-          console.log('[REST] Sending message via REST API');
-          const response = await api.post('/chat/send/', { 
-            receiver_id: userId, 
-            message: messageText 
-          });
-          
-          if (response.data) {
-            // Replace optimistic message with server response
-            setMessages(prev => prev.map(msg => 
-              msg.id === tempMessageId ? response.data : msg
-            ));
-            console.log('[REST] Message sent successfully via REST API');
+      if (response.data) {
+        // Replace optimistic message with server response
+        setMessages(prev => prev.map(msg => 
+          msg.id === tempMessageId ? response.data : msg
+        ));
+        console.log('[REST] Message sent successfully via REST API');
+      }
+    }
+    
+    // Emit event to refresh chat list
+    DeviceEventEmitter.emit('refreshAfterSend');
+    
+  } catch (error: any) {
+    console.error('Error sending message:', error);
+    
+    // Mark message as failed
+    setMessages(prev => prev.map(msg => 
+      msg.id === tempMessageId 
+        ? { ...msg, status: 'failed', _isFailed: true } 
+        : msg
+    ));
+    
+    isSendingMessage.current = false;
+    
+    // Show retry option
+    Alert.alert(
+      'Failed to send message', 
+      'Would you like to retry?',
+      [
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: () => {
+            setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
+          }
+        },
+        { 
+          text: 'Retry', 
+          onPress: () => {
+            setInput(messageText);
+            setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
           }
         }
-      }
-      
-      // Emit event to refresh chat list
-      DeviceEventEmitter.emit('refreshAfterSend');
-      
-    } catch (error: any) {
-      console.error('Error sending message:', error);
-      
-      // Mark message as failed instead of removing it
-      setMessages(prev => prev.map(msg => 
-        msg.id === tempMessageId 
-          ? { ...msg, status: 'failed', _isFailed: true } 
-          : msg
-      ));
-      
-      isSendingMessage.current = false;
-      
-      // Show retry option
-      Alert.alert(
-        'Failed to send message', 
-        'Would you like to retry?',
-        [
-          { 
-            text: 'Delete', 
-            style: 'destructive',
-            onPress: () => {
-              setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
-            }
-          },
-          { 
-            text: 'Retry', 
-            onPress: () => {
-              setInput(messageText);
-              setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
-            }
-          }
-        ]
-      );
-      
-      return; // Exit early, don't restore input
-    } finally {
-      setSending(false);
-    }
-  };
+      ]
+    );
+    
+    return;
+  } finally {
+    setSending(false);
+  }
+};
 
   // Handler for attachment button
   const handleAttachment = () => {
