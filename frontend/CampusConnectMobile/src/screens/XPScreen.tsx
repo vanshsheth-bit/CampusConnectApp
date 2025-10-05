@@ -391,6 +391,9 @@ const XPScreen = () => {
   const { theme } = useTheme();
   const themedStyles = theme === 'dark' ? stylesDark : styles;
 
+  // Track whether we already showed cached snapshot to avoid flicker
+  const hasShownCacheRef = useRef(false);
+
   // Interface for payment in progress tracking
   interface PaymentInProgress {
     inProgress: boolean;
@@ -440,10 +443,11 @@ useEffect(() => {
         if (typeof snap.remainingAdsToday === 'number') setRemainingAdsToday(snap.remainingAdsToday);
         if (Array.isArray(snap.transactionHistory)) setTransactionHistory(snap.transactionHistory);
         setLoading(false);
+        hasShownCacheRef.current = true;
       }
     } catch {}
     // Kick fresh fetch after showing cache
-    fetchXPData();
+    fetchXPData({ silent: hasShownCacheRef.current });
     fetchReferralCode();
   })();
   return () => { mounted = false; };
@@ -456,14 +460,14 @@ useEffect(() => {
     // Listen for XP refresh events
     const sub = DeviceEventEmitter.addListener('refreshXPData', () => {
       if (__DEV__) console.log('[XPScreen] refreshXPData event received, refreshing XP');
-      fetchXPData();
+      fetchXPData({ silent: true });
     });
     
     // Listen for app foreground events to refresh XP data
     const appStateListener = AppState.addEventListener('change', nextAppState => {
       if (nextAppState === 'active') {
         if (__DEV__) console.log('[XPScreen] App came to foreground, refreshing XP data');
-        fetchXPData();
+        fetchXPData({ silent: hasShownCacheRef.current });
         
         // If there was a payment in progress, check its status
         if (paymentInProgressRef.current && paymentInProgressRef.current.inProgress) {
@@ -587,6 +591,23 @@ useEffect(() => {
     };
   }, []);
 
+  // Listen for XP changes from anywhere in the app and refresh silently
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('xpChanged', (payload?: { xp?: number; delta?: number }) => {
+      if (__DEV__) console.log('[XPScreen] xpChanged event received:', payload);
+      // Optimistic local update if a value/delta is provided
+      if (typeof payload?.xp === 'number') {
+        setCurrentXP(payload.xp);
+      } else if (typeof payload?.delta === 'number') {
+        const delta = payload.delta; // safely narrowed to number by the typeof check above
+        setCurrentXP(prev => Math.max(0, (prev ?? 0) + delta));
+      }
+      // Silent refresh to sync packs/history/remaining ads, update snapshot
+      fetchXPData({ silent: true });
+    });
+    return () => sub.remove();
+  }, []);
+
   // Function to fetch referral code
   const fetchReferralCode = async () => {
     try {
@@ -603,8 +624,8 @@ useEffect(() => {
     setRefreshing(false);
   };
 
-  const fetchXPData = async () => {
-    setLoading(true);
+  const fetchXPData = async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) setLoading(true);
     try {
       if (__DEV__) console.log('[XPScreen][fetchXPData] Fetching XP data...');
       
@@ -803,6 +824,7 @@ useEffect(() => {
           
           // Update XP
           setCurrentXP(res.data.new_xp);
+          DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
           
           // Refresh transaction history to show the latest activity
           await fetchXPData();
@@ -917,6 +939,7 @@ const handleEarnAction = async (action: any) => {
     try {
       const res = await api.post('/users/xp/earn/', payload);
       setCurrentXP(res.data.new_xp);
+      DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
       fetchXPData();
       Alert.alert('XP Earned!', res.data.message || `You earned XP from ${action.title}`);
     } catch (err: any) {
@@ -971,6 +994,15 @@ const handleEarnAction = async (action: any) => {
   const spendXPRequest = async (payload: any, action: any) => {
     try {
       const res = await api.post('/users/xp/spend/', payload);
+  
+      // Emit xpChanged so other screens update instantly
+      const newXp = res?.data?.new_xp;
+      if (typeof newXp === 'number') {
+        DeviceEventEmitter.emit('xpChanged', { xp: newXp });
+      } else if (action?.xpCost) {
+        DeviceEventEmitter.emit('xpChanged', { delta: -Math.abs(action.xpCost) });
+      }
+  
       fetchXPData();
       Alert.alert('XP Spent!', res.data.message || `You spent XP on ${action.title}`);
     } catch (err: any) {

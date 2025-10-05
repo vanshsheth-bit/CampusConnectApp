@@ -102,6 +102,26 @@ const ChatRoomScreen: React.FC = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
+  // Instant render from cached chat history for this user, then fetch fresh
+  useEffect(() => {
+    if (!userId) return;
+    let mounted = true;
+    (async () => {
+      try {
+        const key = `@chat_history_${userId}`;
+        const cached = await AsyncStorage.getItem(key);
+        if (cached && mounted) {
+          const snap = JSON.parse(cached);
+          if (Array.isArray(snap?.messages)) {
+            setMessages(snap.messages);
+            setLoading(false); // show UI immediately
+          }
+        }
+      } catch {}
+      // Existing fetchHistory will refresh afterward
+    })();
+    return () => { mounted = false; };
+  }, [userId]);
   const [wsConnected, setWsConnected] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connecting'|'connected'|'disconnected'>('connecting');
@@ -110,8 +130,17 @@ const ChatRoomScreen: React.FC = () => {
   const wsManagerRef = useRef<WebSocketManager | null>(null);
   // Change flatListRef type to React.RefObject<FlatList<any>>
   const flatListRef = useRef<FlatList<any>>(null);
-// Track if we've auto-scrolled to end on initial load
-const hasScrolledToEndInitially = useRef(false);
+  // Track if we've auto-scrolled to end on initial load
+  const hasScrolledToEndInitially = useRef(false);
+
+  // For inverted lists, offset 0 corresponds to latest (bottom)
+  useEffect(() => {
+    if (!hasScrolledToEndInitially.current && messages.length > 0 && flatListRef.current) {
+      // Jump without animation to avoid flicker
+      flatListRef.current.scrollToOffset({ offset: 0, animated: false });
+      hasScrolledToEndInitially.current = true;
+    }
+  }, [messages.length]);
 
   // Local header state for other user's identity, so we can refresh after unblock
   const [otherUsername, setOtherUsername] = useState<string | undefined>(username ?? undefined);
@@ -194,6 +223,8 @@ useEffect(() => {
     fetchUserId();
   }, []);
 
+  
+
   // Fetch chat history on mount
   useEffect(() => {
     const fetchHistory = async () => {
@@ -209,6 +240,11 @@ useEffect(() => {
             (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
           );
         });
+        // Persist compact chat snapshot for instant next open
+        try {
+          const key = `@chat_history_${userId}`;
+          await AsyncStorage.setItem(key, JSON.stringify({ messages: incoming }));
+        } catch {}
         console.log('Fetched messages'); // Debug log
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
@@ -450,7 +486,7 @@ useEffect(() => {
       // If user is near bottom, scroll to end
       if (isNearBottom) {
         setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: true });
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
         }, 100);
       }
     }
@@ -1217,10 +1253,11 @@ useEffect(() => {
                 ref={flatListRef}
                 data={[...messages].slice().reverse()}
                 inverted
-                maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+                maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 50 }}
                 renderItem={renderItem}
                 keyExtractor={(item: any, idx: number) => String(item.id ?? item.temp_id ?? idx)}
-                contentContainerStyle={{ paddingVertical: 8, paddingBottom: 32 }}
+                contentContainerStyle={{ paddingVertical: 8 }}
+                ListFooterComponent={<View style={{ height: 32 }} />}
                 style={{ flex: 1 }}
                 keyboardShouldPersistTaps="always"
                 initialNumToRender={20}

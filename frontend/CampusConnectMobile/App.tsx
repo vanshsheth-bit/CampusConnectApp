@@ -222,7 +222,7 @@ export default function App() {
         await Promise.allSettled([
           api.get('/chat/unread-summary/'),
           api.get('/matching/matches/'),
-          api.get('/xp/summary/'), // adjust if your XP endpoint differs
+          api.get('/users/xp/status/'), // adjust if your XP endpoint differs
         ]);
       } catch {}
     };
