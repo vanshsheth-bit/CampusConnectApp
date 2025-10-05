@@ -183,6 +183,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
 
     async def receive(self, text_data):
+        import time
+        logger.info(f"[RECEIVE] Time: {time.time()}, Data: {text_data[:100]}")  # Add this line
         try:
             user = self.scope["user"]
             data = json.loads(text_data)
