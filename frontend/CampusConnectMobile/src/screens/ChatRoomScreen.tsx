@@ -504,26 +504,34 @@ useEffect(() => {
               const t_before_setMessages = Date.now();
               console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
               setMessages(prev => {
-                const t_inside_setState = Date.now();
-                console.log(
-                  `[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`
-                );
-
-                const messageId = data?.message?.id;
-                const tempId = data?.temp_id;
-
-                // Remove optimistic message if temp_id present
-                let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
-
-                // Ignore duplicate server message (by id)
-                if (messageId && updated.some(m => String(m.id) === String(messageId))) {
-                  console.log('[CHATROOM][MSG] Duplicate message ignored:', messageId);
-                  return updated;
+                const serverMsg = data.message;
+                const tempId = data.temp_id;
+                const serverId = serverMsg?.id;
+              
+                // O(1) lookups by normalized string key
+                const msgMap = new Map(prev.map(m => [String(m.id), m]));
+              
+                // If temp_id exists, replace optimistic message
+                if (tempId && msgMap.has(String(tempId))) {
+                  msgMap.delete(String(tempId));
+                  if (serverId) {
+                    msgMap.set(String(serverId), serverMsg);
+                  }
                 }
-
-                // Append new server message
-                console.log('[CHATROOM][MSG] Adding new message:', messageId);
-                return [...updated, data.message];
+                // If server ID already exists, merge/update it
+                else if (serverId && msgMap.has(String(serverId))) {
+                  const existing = msgMap.get(String(serverId)) || {};
+                  msgMap.set(String(serverId), { ...existing, ...serverMsg });
+                }
+                // Otherwise, add as new
+                else if (serverId) {
+                  msgMap.set(String(serverId), serverMsg);
+                }
+              
+                // Back to sorted array (chronological)
+                return Array.from(msgMap.values()).sort(
+                  (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+                );
               });
 
               const t_after_setMessages = Date.now();
@@ -705,7 +713,7 @@ useEffect(() => {
       const now = Date.now();
       if (isTypingNow) {
         // Only send typing indicator every  seconds to avoid flooding
-        if (now - lastTypingSentRef.current > 800) {
+        if (now - lastTypingSentRef.current > 2000) {
           wsManagerRef.current.sendObj({ type: 'typing', is_typing: true });
           lastTypingSentRef.current = now;
         }

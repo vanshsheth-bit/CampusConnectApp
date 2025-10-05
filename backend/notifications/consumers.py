@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 from datetime import datetime
-from chat.cache import push_message_to_cache, increment_unread, clear_unread
+from chat.cache import push_message_to_cache, push_message_to_cache_async, increment_unread, clear_unread
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -340,9 +340,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
             except Exception as _e:
                 logger.warning(f"[MSG_TIMING] Failed to send optimistic to user groups: {_e}")
 
-            # Cache optimistic (best-effort)
+            # Cache optimistic (best-effort, non-blocking)
             try:
-                push_message_to_cache(int(self.match_id), optimistic_msg)
+                await push_message_to_cache_async(int(self.match_id), optimistic_msg)
             except Exception as _e:
                 logger.warning(f"[Cache] push failed: {_e}")
 
@@ -398,9 +398,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'timestamp': saved_msg.timestamp.isoformat(),
             }
 
-            # Update cache with real message
+            # Update cache with real message (non-blocking)
             try:
-                push_message_to_cache(int(self.match_id), real_msg)
+                await push_message_to_cache_async(int(self.match_id), real_msg)
             except Exception as _e:
                 logger.warning(f"[Cache] push_message_to_cache failed for real msg: {_e}")
 

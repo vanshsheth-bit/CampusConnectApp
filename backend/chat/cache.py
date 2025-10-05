@@ -2,6 +2,7 @@ import json
 import logging
 from typing import List, Optional
 from django.conf import settings
+from asgiref.sync import sync_to_async
 
 logger = logging.getLogger(__name__)
 
@@ -36,15 +37,32 @@ def cache_key_for_chat(match_id: int) -> str:
 
 
 def push_message_to_cache(match_id: int, message: dict, max_items: int = 100):
+    """Synchronous push (legacy). Uses a pipeline to minimize round-trips."""
     client = _get_client()
     if not client:
         return
     try:
         key = cache_key_for_chat(match_id)
-        client.lpush(key, json.dumps(message))
-        client.ltrim(key, 0, max_items - 1)
+        pipe = client.pipeline()
+        pipe.lpush(key, json.dumps(message))
+        pipe.ltrim(key, 0, max_items - 1)
+        pipe.execute()
     except Exception as e:
         logger.warning('[chat.cache] push_message_to_cache failed: %s', e)
+
+
+# --- Async wrappers to avoid blocking event loop ---
+@sync_to_async
+def _push_message_to_cache_sync(match_id: int, message: dict, max_items: int = 100):
+    push_message_to_cache(match_id, message, max_items)
+
+
+async def push_message_to_cache_async(match_id: int, message: dict, max_items: int = 100):
+    """Async, non-blocking cache push using thread offloading."""
+    try:
+        await _push_message_to_cache_sync(match_id, message, max_items)
+    except Exception as e:  # pragma: no cover
+        logger.warning('[chat.cache] push_message_to_cache_async failed: %s', e)
 
 
 def get_last_messages(match_id: int, limit: int = 100) -> Optional[List[dict]]:

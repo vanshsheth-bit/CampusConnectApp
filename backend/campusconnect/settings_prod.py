@@ -144,27 +144,32 @@ logging.getLogger('channels.layers').setLevel(logging.DEBUG)
 logger.info("Using PostgreSQL database")
 
 
-# Channel layers - Prefer Redis in production, but do not crash if unavailable
+# Channel layers - Force in-memory by default (safer single-instance), keep Redis only for Django cache
 REDIS_URL = os.environ.get('REDIS_URL')
+# Allow explicit opt-in to Redis channel layer by setting FORCE_INMEMORY_CHANNEL_LAYER=false
+FORCE_INMEMORY_CHANNEL_LAYER = os.environ.get('FORCE_INMEMORY_CHANNEL_LAYER', 'true').lower() == 'true'
 USE_REDIS_CHANNEL_LAYER = False
 
-if not REDIS_URL:
-    logger.warning("REDIS_URL is not set. Falling back to InMemoryChannelLayer. WebSocket scale-out will be limited.")
+if FORCE_INMEMORY_CHANNEL_LAYER:
+    logger.warning("FORCE_INMEMORY_CHANNEL_LAYER=true -> Using InMemoryChannelLayer for websockets. Scale-out across instances is disabled.")
 else:
-    try:
-        import redis
-        # Validate connection at startup with short timeouts so boot is not blocked indefinitely
-        r = redis.from_url(
-            REDIS_URL,
-            decode_responses=False,
-            socket_connect_timeout=2,
-            socket_timeout=2,
-        )
-        r.ping()
-        USE_REDIS_CHANNEL_LAYER = True
-        logger.info("Redis connection successful, using Redis for channels")
-    except Exception as e:
-        logger.warning(f"Redis not reachable at REDIS_URL. Falling back to InMemoryChannelLayer. Error: {e}")
+    if not REDIS_URL:
+        logger.warning("REDIS_URL is not set. Falling back to InMemoryChannelLayer. WebSocket scale-out will be limited.")
+    else:
+        try:
+            import redis
+            # Validate connection at startup with short timeouts so boot is not blocked indefinitely
+            r = redis.from_url(
+                REDIS_URL,
+                decode_responses=False,
+                socket_connect_timeout=2,
+                socket_timeout=2,
+            )
+            r.ping()
+            USE_REDIS_CHANNEL_LAYER = True
+            logger.info("Redis connection successful, using Redis for channels")
+        except Exception as e:
+            logger.warning(f"Redis not reachable at REDIS_URL. Falling back to InMemoryChannelLayer. Error: {e}")
 
 # CRITICAL FIX: Optimize Redis Channel Layer
 if USE_REDIS_CHANNEL_LAYER:

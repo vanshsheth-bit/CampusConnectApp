@@ -92,14 +92,19 @@ const ChatScreen = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches.length, setUnreadChatUsersCount]);
 
-  // FIX 4: Increase debounce to prevent API storms
+  // FIX: Debounced refresh to prevent API storms
   const scheduleFetchMatches = useCallback(() => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    
-    // INCREASED from 800ms to 1500ms
+
+    // Increased debounce to 3000ms and guard by lastFetchAtRef (>5s)
     debounceTimerRef.current = setTimeout(() => {
-      fetchMatches();
-    }, 1500);
+      const now = Date.now();
+      if (now - lastFetchAtRef.current > 5000) {
+        fetchMatches();
+      } else {
+        console.log('[ChatScreen] Skipping fetch (debounced within 5s window)');
+      }
+    }, 3000);
   }, [fetchMatches]);
 
   const handleDeleteChat = useCallback(async (match_id: number) => {
