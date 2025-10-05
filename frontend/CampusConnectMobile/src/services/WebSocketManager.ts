@@ -125,12 +125,12 @@ export class WebSocketManager {
       this.emit('open');
       // reset backoff
       this.reconnectDelay = 1000;
-      // heartbeat every 30s
+      // heartbeat every 45s (was 30s) to reduce concurrent requests
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = setInterval(() => {
         console.log('[WSManager][heartbeat] Sending ping');
         this.sendObj({ type: 'ping' });
-      }, 30000);
+      }, 45000);
       // Flush any queued outbound messages immediately
       try {
         while (this.pendingQueue.length > 0 && this.ws && this.ws.readyState === 1) {

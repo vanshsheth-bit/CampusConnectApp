@@ -90,6 +90,7 @@ const bare = axios.create({
 // Single-flight guard for proactive refresh to prevent 429 Too Many Requests
 let proactiveRefreshing = false;
 let lastProactiveAt = 0;
+let refreshPromise: Promise<void> | null = null; // shared promise for in-flight proactive refresh
 
 api.interceptors.request.use(async (config) => {
   // Add retry/trace configuration to config object
@@ -107,23 +108,35 @@ api.interceptors.request.use(async (config) => {
       const expiring = await AuthManager.getInstance().isJwtExpiringSoon(60000);
       if (expiring) {
         const now = Date.now();
+        // If already refreshing, wait for that refresh to complete
+        if (proactiveRefreshing && refreshPromise) {
+          console.log('[API] Token refresh in progress, waiting...');
+          await refreshPromise;
+        }
         // Only allow one proactive refresh per 30s window
-        if (!proactiveRefreshing && now - lastProactiveAt > 30000) {
+        else if (!proactiveRefreshing && now - lastProactiveAt > 30000) {
           proactiveRefreshing = true;
-          try {
-            const resp = await bare.post('/jwt/token/refresh/', { refresh });
-            const newAccess: string = resp.data?.access;
-            if (newAccess) {
-              await SecureKV.set('@jwt_access', newAccess);
-              // Mirror to AsyncStorage for cold-start fallback
-              try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+          // Create a promise that other requests can await
+          refreshPromise = (async () => {
+            try {
+              console.log('[API] Starting proactive token refresh');
+              const resp = await bare.post('/jwt/token/refresh/', { refresh });
+              const newAccess: string = resp.data?.access;
+              if (newAccess) {
+                await SecureKV.set('@jwt_access', newAccess);
+                // Mirror to AsyncStorage for cold-start fallback
+                try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+                console.log('[API] Proactive token refresh succeeded');
+              }
+            } catch (e) {
+              console.error('[API] Proactive token refresh failed:', e);
+            } finally {
+              lastProactiveAt = Date.now();
+              proactiveRefreshing = false;
+              refreshPromise = null;
             }
-          } catch (e) {
-            // best-effort; response interceptor will still handle 401 later
-          } finally {
-            lastProactiveAt = Date.now();
-            proactiveRefreshing = false;
-          }
+          })();
+          await refreshPromise;
         }
       }
     }
