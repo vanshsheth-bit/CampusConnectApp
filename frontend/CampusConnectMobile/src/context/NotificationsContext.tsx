@@ -34,6 +34,8 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatUsersCount, setUnreadChatUsersCount] = useState(0);
   const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
+  // Track distinct matches that currently have unread messages (optimistic)
+  const unreadMatchIdsRef = React.useRef<Set<number>>(new Set());
   
   // Load cached notifications and badge counts instantly
   useEffect(() => {
@@ -57,6 +59,7 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       setUnreadCount(0);
       setUnreadChatUsersCount(0);
       setUnreadLikedByCount(0);
+      unreadMatchIdsRef.current.clear();
     });
     
     // Listen for refreshAfterRead event to update badge counts
@@ -76,12 +79,22 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
       if (__DEV__) console.log('[NotificationsContext] refreshNotifications event received, fetching notifications');
       fetchNotifications();
     });
+    // When a chat is opened, clear optimistic unread for that match
+    const chatOpenedListener = DeviceEventEmitter.addListener('chatOpened', (evt: any) => {
+      const matchId = evt?.matchId;
+      if (!matchId) return;
+      if (unreadMatchIdsRef.current.has(matchId)) {
+        unreadMatchIdsRef.current.delete(matchId);
+        setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
+      }
+    });
     
     return () => {
       logoutListener.remove();
       readListener.remove();
       chatListListener.remove();
       notificationsListener.remove();
+      chatOpenedListener.remove();
     };
   }, []);
 
@@ -137,10 +150,13 @@ const fetchNotifications = async () => {
       const chatRes = await api.get('/matching/matches/');
       if (__DEV__) console.log('[NotificationsContext] chatRes.data:', chatRes.data);
       const matchesList = chatRes.data.matches || [];
-      const unreadUserIds = new Set(
-  matchesList.filter((m: any) => m.unread_count > 0 && m.user_id != null).map((m: any) => m.user_id)
-);
-const unreadUsers = unreadUserIds.size;
+      // Rebuild unread matches set from server truth
+      const newSet = new Set<number>();
+      for (const m of matchesList) {
+        if (m.unread_count > 0 && typeof m.match_id === 'number') newSet.add(m.match_id);
+      }
+      unreadMatchIdsRef.current = newSet;
+      const unreadUsers = newSet.size;
       setUnreadChatUsersCount((prev) => {
         if (prev !== unreadUsers) {
           if (__DEV__) console.log(`[NotificationsContext] setUnreadChatUsersCount: ${prev} -> ${unreadUsers}`);
@@ -215,11 +231,13 @@ const unreadUsers = unreadUserIds.size;
                     global.currentChatRoom.matchId !== data.match_id ||
                     global.currentChatRoom.userId !== data.sender_id
                   ) {
-                    // Real-time update of unreadChatUsersCount without requiring API call
-                    setUnreadChatUsersCount(prev => {
-                      if (__DEV__) console.log(`[NotificationsContext] Real-time increment of unreadChatUsersCount: ${prev} -> ${prev + 1}`);
-                      return prev + 1;
-                    });
+                    // Real-time per-match tracking to avoid double count
+                    if (!unreadMatchIdsRef.current.has(data.match_id)) {
+                      unreadMatchIdsRef.current.add(data.match_id);
+                      setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
+                    }
+                    // Inform ChatScreen to bump that chat's unread_count immediately
+                    DeviceEventEmitter.emit('chatUnreadIncrement', { matchId: data.match_id });
                   }
                 }
                 

@@ -574,14 +574,14 @@ useEffect(() => {
 
   // Mark messages as read when user is active
   useEffect(() => {
-    if (messages.length > 0 && ws.current && ws.current.readyState === 1) {
-      const unreadMessages = messages.filter(msg => 
-        msg.sender !== currentUserId && !msg.is_read
-      );
-      
-      if (unreadMessages.length > 0) {
-        ws.current.send(JSON.stringify({ type: 'read' }));
-      }
+    if (!wsManagerRef.current) return;
+    if (messages.length === 0) return;
+    const unreadMessages = messages.filter(msg => msg.sender !== currentUserId && !msg.is_read);
+    if (unreadMessages.length > 0) {
+      // Use WebSocketManager to send read receipts
+      wsManagerRef.current.sendObj({ type: 'read' });
+      // Nudge UI to refresh badges optimistically
+      DeviceEventEmitter.emit('refreshAfterRead');
     }
   }, [messages, currentUserId, wsConnected]);
 

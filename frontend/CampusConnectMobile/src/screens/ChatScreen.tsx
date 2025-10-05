@@ -141,8 +141,18 @@ const ChatScreen = () => {
       const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); fetchMatches(); });
       const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); fetchMatches(); });
       const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); fetchMatches(); });
+      // Increment unread for a specific match instantly when notified by NotificationsContext
+      const sub7 = DeviceEventEmitter.addListener('chatUnreadIncrement', (evt: any) => {
+        try {
+          const matchId = evt?.matchId;
+          if (!matchId) return;
+          setMatches(prev => prev.map(m => (
+            m.match_id === matchId ? { ...m, unread_count: (m.unread_count || 0) + 1 } : m
+          )));
+        } catch {}
+      });
 
-      return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); };
+      return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); if (sub7) sub7.remove(); };
     };
 
     (async () => {
@@ -202,6 +212,16 @@ const ChatScreen = () => {
         style={themedStyles.chatCard}
         onPress={() => {
           try { if (item?.match_id) { webSocketPool.preconnect(item.match_id); } } catch {}
+          // Optimistically clear unread badge for this chat
+          try {
+            if (item?.match_id) {
+              setMatches(prev => prev.map(m => (
+                m.match_id === item.match_id ? { ...m, unread_count: 0 } : m
+              )));
+              // Inform global context that this chat is opened
+              DeviceEventEmitter.emit('chatOpened', { matchId: item.match_id });
+            }
+          } catch {}
           navigation.navigate('ChatRoom', {
             matchId: item.match_id,
             userId: item.user_id,
