@@ -102,26 +102,32 @@ const ChatRoomScreen: React.FC = () => {
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(true);
+  // Track if user is near the bottom of the chat
+  const [isNearBottom, setIsNearBottom] = useState(true);
+  const hasInitiallyScrolled = useRef(false);
+  const isSendingMessage = useRef(false);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const [unreadCountInScroll, setUnreadCountInScroll] = useState(0);
   // Instant render from cached chat history for this user, then fetch fresh
-  useEffect(() => {
-    if (!userId) return;
-    let mounted = true;
-    (async () => {
-      try {
-        const key = `@chat_history_${userId}`;
-        const cached = await AsyncStorage.getItem(key);
-        if (cached && mounted) {
-          const snap = JSON.parse(cached);
-          if (Array.isArray(snap?.messages)) {
-            setMessages(snap.messages);
-            setLoading(false); // show UI immediately
-          }
-        }
-      } catch {}
-      // Existing fetchHistory will refresh afterward
-    })();
-    return () => { mounted = false; };
-  }, [userId]);
+  // useEffect(() => {
+  //   if (!userId) return;
+  //   let mounted = true;
+  //   (async () => {
+  //     try {
+  //       const key = `@chat_history_${userId}`;
+  //       const cached = await AsyncStorage.getItem(key);
+  //       if (cached && mounted) {
+  //         const snap = JSON.parse(cached);
+  //         if (Array.isArray(snap?.messages)) {
+  //           setMessages(snap.messages);
+  //           setLoading(false); // show UI immediately
+  //         }
+  //       }
+  //     } catch {}
+  //     // Existing fetchHistory will refresh afterward
+  //   })();
+  //   return () => { mounted = false; };
+  // }, [userId]);
   const [wsConnected, setWsConnected] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'connecting'|'connected'|'disconnected'>('connecting');
@@ -131,16 +137,16 @@ const ChatRoomScreen: React.FC = () => {
   // Change flatListRef type to React.RefObject<FlatList<any>>
   const flatListRef = useRef<FlatList<any>>(null);
   // Track if we've auto-scrolled to end on initial load
-  const hasScrolledToEndInitially = useRef(false);
+  //const hasScrolledToEndInitially = useRef(false);
 
   // For inverted lists, offset 0 corresponds to latest (bottom)
-  useEffect(() => {
-    if (!hasScrolledToEndInitially.current && messages.length > 0 && flatListRef.current) {
-      // Jump without animation to avoid flicker
-      flatListRef.current.scrollToOffset({ offset: 0, animated: false });
-      hasScrolledToEndInitially.current = true;
-    }
-  }, [messages.length]);
+  // useEffect(() => {
+  //   if (!hasScrolledToEndInitially.current && messages.length > 0 && flatListRef.current) {
+  //     // Jump without animation to avoid flicker
+  //     flatListRef.current.scrollToOffset({ offset: 0, animated: false });
+  //     hasScrolledToEndInitially.current = true;
+  //   }
+  // }, [messages.length]);
 
   // Local header state for other user's identity, so we can refresh after unblock
   const [otherUsername, setOtherUsername] = useState<string | undefined>(username ?? undefined);
@@ -149,31 +155,114 @@ const ChatRoomScreen: React.FC = () => {
 const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
 // Always scroll to bottom when chatroom is focused (WhatsApp-like)
+// useEffect(() => {
+//   const unsubscribe = navigation.addListener('focus', () => {
+//     setTimeout(() => {
+//       if (flatListRef.current && messages.length > 0) {
+//         flatListRef.current.scrollToEnd({ animated: false });
+//         hasScrolledToEndInitially.current = true;
+//       }
+//     }, 100);
+//   });
+//   return unsubscribe;
+// }, [navigation, messages.length]);
+
+// Auto-scroll to latest message on initial load or when new message arrives and user is near bottom
+// useEffect(() => {
+//   if (messages.length > 0 && flatListRef.current) {
+//     if (!hasScrolledToEndInitially.current || isNearBottom) {
+//       try {
+//         flatListRef.current.scrollToEnd({ animated: true });
+//         hasScrolledToEndInitially.current = true;
+//       } catch (e) {
+//         // fail silently if ref is not ready
+//       }
+//     }
+//   }
+// }, [messages]);
+
+
+// Instant render from cached chat history for this user, then fetch fresh
+useEffect(() => {
+  if (!userId) return;
+  let mounted = true;
+  (async () => {
+    try {
+      const key = `@chat_history_${userId}`;
+      const cached = await AsyncStorage.getItem(key);
+      if (cached && mounted) {
+        const snap = JSON.parse(cached);
+        if (Array.isArray(snap?.messages)) {
+          setMessages(snap.messages);
+          setLoading(false);
+        }
+      }
+    } catch {}
+  })();
+  return () => { mounted = false; };
+}, [userId]);
+
+// UNIFIED SCROLL LOGIC - handles all scenarios
+useEffect(() => {
+  if (!flatListRef.current || messages.length === 0) return;
+  
+  const scrollToBottom = (animated: boolean = false) => {
+    try {
+      flatListRef.current?.scrollToOffset({ offset: 0, animated });
+    } catch (e) {
+      console.log('Scroll failed:', e);
+    }
+  };
+
+  // Initial mount - scroll immediately without animation
+  if (!hasInitiallyScrolled.current) {
+    setTimeout(() => {
+      scrollToBottom(false);
+      hasInitiallyScrolled.current = true;
+    }, 100);
+    return;
+  }
+
+  // User just sent a message - scroll with animation
+  if (isSendingMessage.current) {
+    setTimeout(() => {
+      scrollToBottom(true);
+      isSendingMessage.current = false;
+      setShowScrollToBottom(false);
+      setUnreadCountInScroll(0);
+    }, 150);
+    return;
+  }
+
+  // New message arrived while near bottom - auto scroll
+  if (isNearBottom) {
+    setTimeout(() => {
+      scrollToBottom(true);
+      setUnreadCountInScroll(0);
+    }, 100);
+  } else {
+    // User scrolled up, increment unread count for incoming messages
+    const lastMessage = messages[messages.length - 1];
+    if (lastMessage && lastMessage.sender !== currentUserId) {
+      setUnreadCountInScroll(prev => prev + 1);
+    }
+  }
+}, [messages.length, isNearBottom, currentUserId]);
+
+// Navigation focus - scroll to bottom when returning to chat
 useEffect(() => {
   const unsubscribe = navigation.addListener('focus', () => {
-    setTimeout(() => {
-      if (flatListRef.current && messages.length > 0) {
-        flatListRef.current.scrollToEnd({ animated: false });
-        hasScrolledToEndInitially.current = true;
-      }
-    }, 100);
+    if (messages.length > 0 && flatListRef.current) {
+      setTimeout(() => {
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        hasInitiallyScrolled.current = true;
+        setShowScrollToBottom(false);
+        setUnreadCountInScroll(0);
+      }, 150);
+    }
   });
   return unsubscribe;
 }, [navigation, messages.length]);
-
-// Auto-scroll to latest message on initial load or when new message arrives and user is near bottom
-useEffect(() => {
-  if (messages.length > 0 && flatListRef.current) {
-    if (!hasScrolledToEndInitially.current || isNearBottom) {
-      try {
-        flatListRef.current.scrollToEnd({ animated: true });
-        hasScrolledToEndInitially.current = true;
-      } catch (e) {
-        // fail silently if ref is not ready
-      }
-    }
-  }
-}, [messages]);
 
   const insets = useSafeAreaInsets();
   const typingTimeout = useRef<NodeJS.Timeout | null>(null);
@@ -211,9 +300,7 @@ useEffect(() => {
   const [selectedMessages, setSelectedMessages] = useState<number[]>([]);
   const [longPressedMessage, setLongPressedMessage] = useState<number | null>(null);
 
-  // Track if user is near the bottom of the chat
-  const [isNearBottom, setIsNearBottom] = useState(true);
-
+  
   // Get current user ID from AsyncStorage
   useEffect(() => {
     const fetchUserId = async () => {
@@ -223,7 +310,38 @@ useEffect(() => {
     fetchUserId();
   }, []);
 
-  
+  // Helper: Group messages by date
+  const getMessagesByDate = (messages: any[]) => {
+    const groups: { [key: string]: any[] } = {};
+    messages.forEach(msg => {
+      const date = new Date(msg.timestamp);
+      const today = new Date();
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      
+      let dateKey: string;
+      if (date.toDateString() === today.toDateString()) {
+        dateKey = 'Today';
+      } else if (date.toDateString() === yesterday.toDateString()) {
+        dateKey = 'Yesterday';
+      } else {
+        dateKey = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      }
+      
+      if (!groups[dateKey]) groups[dateKey] = [];
+      groups[dateKey].push(msg);
+    });
+    return groups;
+  };
+
+  // Helper: Check if messages should be grouped
+  const shouldGroupWithPrevious = (currentMsg: any, previousMsg: any) => {
+    if (!previousMsg || currentMsg.sender !== previousMsg.sender) return false;
+    const currentTime = new Date(currentMsg.timestamp).getTime();
+    const previousTime = new Date(previousMsg.timestamp).getTime();
+    const timeDiff = currentTime - previousTime;
+    return timeDiff < 120000; // 2 minutes
+  };
 
   // Fetch chat history on mount
   useEffect(() => {
@@ -479,19 +597,19 @@ useEffect(() => {
   }, [attachmentSheetVisible]);
 
   // Smart auto-scroll: only scroll to bottom if user is near bottom or sending a message
-  const prevMessagesLength = useRef(messages.length);
-  useEffect(() => {
-    // Only auto-scroll if new message(s) arrived and user is near bottom
-    if (messages.length > prevMessagesLength.current) {
-      // If user is near bottom, scroll to end
-      if (isNearBottom) {
-        setTimeout(() => {
-          flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
-        }, 100);
-      }
-    }
-    prevMessagesLength.current = messages.length;
-  }, [messages, isNearBottom]);
+  //const prevMessagesLength = useRef(messages.length);
+  // useEffect(() => {
+  //   // Only auto-scroll if new message(s) arrived and user is near bottom
+  //   if (messages.length > prevMessagesLength.current) {
+  //     // If user is near bottom, scroll to end
+  //     if (isNearBottom) {
+  //       setTimeout(() => {
+  //         flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  //       }, 100);
+  //     }
+  //   }
+  //   prevMessagesLength.current = messages.length;
+  // }, [messages, isNearBottom]);
 
   // Mark message as delivered
   const markMessageAsDelivered = async (messageId: number) => {
@@ -521,12 +639,18 @@ useEffect(() => {
   };
 
   // Send message with optimistic UI and REST fallback
+  // const handleSend = async () => {
+  //   if (!input.trim() || sending) return;
+  //   const messageText = input.trim();
+  //   setInput('');
+  //   setSending(true);
   const handleSend = async () => {
     if (!input.trim() || sending) return;
     const messageText = input.trim();
     setInput('');
     setSending(true);
-    
+    isSendingMessage.current = true; // ADD THIS LINE
+
     // Generate a unique temporary ID for this message to track it
     const tempMessageId = `temp-${Date.now()}`;
     
@@ -593,6 +717,8 @@ useEffect(() => {
       Alert.alert('Error', errorMessage);
       // Restore the message text if sending failed
       setInput(messageText);
+      isSendingMessage.current = false; // ADD THIS LINE
+
       
       // Remove the optimistic message if there was an error
       setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
@@ -608,6 +734,7 @@ useEffect(() => {
 
   // Update sendMediaMessage to upload to backend
   const sendMediaMessage = async (uri: string, type: 'image' | 'video') => {
+    isSendingMessage.current = true; // ADD THIS LINE
     try {
       console.log(`Sending ${type} message`);
       
@@ -716,7 +843,8 @@ useEffect(() => {
       
       // Remove any optimistic messages
       setMessages(prev => prev.filter(msg => !msg.is_optimistic));
-      
+      isSendingMessage.current = false; // ADD THIS LINE
+
       Alert.alert('Error', errorMessage);
     }
   };
@@ -927,18 +1055,23 @@ useEffect(() => {
   }, [searchQuery, searchMode, messages]);
 
   // Update renderItem to show image/video preview
+  // Update renderItem to show image/video preview WITH GROUPING AND DATE SEPARATORS
   const renderItem = ({ item, index }: { item: any, index: number }) => {
     const isMe = currentUserId && item.sender === currentUserId;
+    const reversedMessages = [...messages].reverse();
+    const previousMsg = reversedMessages[index + 1];
+    const isGrouped = shouldGroupWithPrevious(item, previousMsg);
+    
+    // Check if we need a date separator
+    const showDateSeparator = !previousMsg || 
+      new Date(item.timestamp).toDateString() !== new Date(previousMsg.timestamp).toDateString();
     
     // Handle media URLs properly
     let mediaUrl = null;
     if (item.media) {
-      // For optimistic messages (local files)
       if (item.is_optimistic || item.media.startsWith('file:')) {
         mediaUrl = item.media;
-      } 
-      // For all other cases, use getImageUrl helper which handles both relative and absolute URLs
-      else {
+      } else {
         mediaUrl = getImageUrl(item.media);
       }
     }
@@ -949,135 +1082,169 @@ useEffect(() => {
     const isHighlighted = searchMode && searchMatches[searchMatchIndex] === index;
     const isSelected = selectionMode && selectedMessages.includes(item.id);
     
-    console.log('Rendering message:', { 
-      id: item.id, 
-      originalMedia: item.media,
-      processedMediaUrl: mediaUrl, 
-      mediaType: item.media_type,
-      isOptimistic: item.is_optimistic || false,
-      API_BASE_URL
-    });
-    
-    // Message container with selection handling
-    const messageContainer = (
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onLongPress={() => handleMessageLongPress(item)}
-        onPress={() => {
-          if (selectionMode) {
-            toggleMessageSelection(item.id);
-          }
-        }}
-        style={{ alignItems: isMe ? 'flex-end' : 'flex-start', marginBottom: 12, width: '100%' }}
-      >
-        <View style={[
-          !isMediaOnly && {
-            backgroundColor: isSelected 
-              ? '#4a5568' // Dark selection color
-              : (isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6')),
-            borderRadius: 18,
-            borderBottomRightRadius: isMe ? 6 : 18,
-            borderBottomLeftRadius: isMe ? 18 : 6,
-            paddingVertical: 12,
-            paddingHorizontal: 16,
-            maxWidth: '80%',
-            minWidth: 60,
-            shadowColor: '#000',
-            shadowOpacity: 0.04,
-            shadowRadius: 2,
-            elevation: 1,
-          },
-          isSelected && {
-            borderWidth: 2,
-            borderColor: '#3182ce', // Selection border color
-          }
-        ]}>
-          {mediaUrl && isImage ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
-              <View style={{ 
-                width: 180, 
-                height: 180, 
-                borderRadius: 12,
-                marginBottom: item.message ? 6 : 0,
-                backgroundColor: '#18181b',
-                justifyContent: 'center',
-                alignItems: 'center',
-                overflow: 'hidden',
-                position: 'relative'
+    return (
+      <>
+        {/* Date Separator */}
+        {showDateSeparator && (
+          <View style={{ 
+            alignItems: 'center', 
+            marginVertical: 16,
+            marginTop: index === 0 ? 8 : 16 
+          }}>
+            <View style={{ 
+              backgroundColor: theme === 'dark' ? 'rgba(99, 99, 108, 0.3)' : 'rgba(0,0,0,0.08)',
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 12
+            }}>
+              <Text style={{ 
+                color: theme === 'dark' ? '#a1a1aa' : '#6b7280',
+                fontSize: 12,
+                fontWeight: '600'
               }}>
-                <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
-                <Image 
-                  source={{ uri: mediaUrl }} 
-                  style={{ 
-                    width: 180, 
-                    height: 180, 
-                    borderRadius: 12
-                  }} 
-                  resizeMode="cover"
-                  onError={(error) => {
-                    console.log('Image load error:', error.nativeEvent);
-                    console.log('Failed URL:', mediaUrl);
-                    console.log('Original media path:', item.media);
-                    console.log('API_BASE_URL:', API_BASE_URL);
-                  }}
-                  onLoad={() => {
-                    console.log('Image loaded successfully:', mediaUrl);
-                  }}
-                />
-              </View>
-            </TouchableOpacity>
-          ) : null}
-          
-          {mediaUrl && isVideo ? (
-            <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'video' })}>
-              <View style={{ 
-                width: 180, 
-                height: 180, 
-                borderRadius: 12,
-                marginBottom: item.message ? 6 : 0,
-                backgroundColor: '#18181b',
-                justifyContent: 'center',
-                alignItems: 'center',
-                overflow: 'hidden',
-                position: 'relative'
-              }}>
-                <VideoPlayer 
-                   uri={mediaUrl}
-                   style={{ 
-                     width: 180, 
-                     height: 180, 
-                     borderRadius: 12
-                   }} 
-                 />
-                <View style={{ 
-                  position: 'absolute', 
-                  backgroundColor: 'rgba(0,0,0,0.3)', 
-                  borderRadius: 20, 
-                  padding: 8,
-                  zIndex: 10
-                }}>
-                  <Ionicons name="play" size={24} color="#fff" />
-                </View>
-              </View>
-            </TouchableOpacity>
-          ) : null}
-          
-          {item.message ? (
-            <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
-              {item.message}
-            </Text>
-          ) : null}
+                {(() => {
+                  const msgDate = new Date(item.timestamp);
+                  const today = new Date();
+                  const yesterday = new Date(today);
+                  yesterday.setDate(yesterday.getDate() - 1);
+                  
+                  if (msgDate.toDateString() === today.toDateString()) return 'Today';
+                  if (msgDate.toDateString() === yesterday.toDateString()) return 'Yesterday';
+                  return msgDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+                })()}
+              </Text>
+            </View>
           </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-          <Text style={{ fontSize: 11, color: '#A1A1AA', marginRight: 2 }}>
-            {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-          </Text>
-          {isMe && <Tick status={item.status} />}
-        </View>
-      </TouchableOpacity>
+        )}
+        
+        {/* Message Bubble */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onLongPress={() => handleMessageLongPress(item)}
+          onPress={() => {
+            if (selectionMode) {
+              toggleMessageSelection(item.id);
+            }
+          }}
+          style={{ 
+            alignItems: isMe ? 'flex-end' : 'flex-start',
+            marginBottom: isGrouped ? 2 : 12,
+            marginTop: isGrouped ? 0 : 4,
+            width: '100%'
+          }}
+        >
+          <View style={[
+            !isMediaOnly && {
+              backgroundColor: isSelected 
+                ? '#4a5568'
+                : (isHighlighted ? '#ffe066' : (isMe ? '#6C63FF' : '#F3F4F6')),
+              borderRadius: 18,
+              borderBottomRightRadius: isMe ? (isGrouped ? 18 : 6) : 18,
+              borderBottomLeftRadius: isMe ? 18 : (isGrouped ? 18 : 6),
+              borderTopRightRadius: 18,
+              borderTopLeftRadius: 18,
+              paddingVertical: 12,
+              paddingHorizontal: 16,
+              maxWidth: '80%',
+              minWidth: 60,
+              shadowColor: '#000',
+              shadowOpacity: isGrouped ? 0.02 : 0.04,
+              shadowRadius: 2,
+              elevation: isGrouped ? 0 : 1,
+            },
+            isSelected && {
+              borderWidth: 2,
+              borderColor: '#3182ce',
+            }
+          ]}>
+            {mediaUrl && isImage ? (
+              <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'image' })}>
+                <View style={{ 
+                  width: 180, 
+                  height: 180, 
+                  borderRadius: 12,
+                  marginBottom: item.message ? 6 : 0,
+                  backgroundColor: '#18181b',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  overflow: 'hidden',
+                  position: 'relative'
+                }}>
+                  <ActivityIndicator size="large" color="#6366f1" style={{position: 'absolute'}} />
+                  <Image 
+                    source={{ uri: mediaUrl }} 
+                    style={{ 
+                      width: 180, 
+                      height: 180, 
+                      borderRadius: 12
+                    }} 
+                    resizeMode="cover"
+                    onError={(error) => {
+                      console.log('Image load error:', error.nativeEvent);
+                      console.log('Failed URL:', mediaUrl);
+                      console.log('Original media path:', item.media);
+                      console.log('API_BASE_URL:', API_BASE_URL);
+                    }}
+                    onLoad={() => {
+                      console.log('Image loaded successfully:', mediaUrl);
+                    }}
+                  />
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            
+            {mediaUrl && isVideo ? (
+              <TouchableOpacity onPress={() => setMediaPreview({ uri: mediaUrl, type: 'video' })}>
+                <View style={{ 
+                  width: 180, 
+                  height: 180, 
+                  borderRadius: 12,
+                  marginBottom: item.message ? 6 : 0,
+                  backgroundColor: '#18181b',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  overflow: 'hidden',
+                  position: 'relative'
+                }}>
+                  <VideoPlayer 
+                     uri={mediaUrl}
+                     style={{ 
+                       width: 180, 
+                       height: 180, 
+                       borderRadius: 12
+                     }} 
+                   />
+                  <View style={{ 
+                    position: 'absolute', 
+                    backgroundColor: 'rgba(0,0,0,0.3)', 
+                    borderRadius: 20, 
+                    padding: 8,
+                    zIndex: 10
+                  }}>
+                    <Ionicons name="play" size={24} color="#fff" />
+                  </View>
+                </View>
+              </TouchableOpacity>
+            ) : null}
+            
+            {item.message ? (
+              <Text style={{ color: isMe ? '#fff' : '#23232b', fontSize: 16 }}>
+                {item.message}
+              </Text>
+            ) : null}
+          </View>
+          
+          {!isGrouped && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
+              <Text style={{ fontSize: 11, color: '#A1A1AA', marginRight: 2 }}>
+                {item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
+              </Text>
+              {isMe && <Tick status={item.status} />}
+            </View>
+          )}
+        </TouchableOpacity>
+      </>
     );
-    
-    return messageContainer;
   };
 
   // --- UI rendering with Ready.AI structure ---
@@ -1253,7 +1420,10 @@ useEffect(() => {
                 ref={flatListRef}
                 data={[...messages].slice().reverse()}
                 inverted
-                maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: 50 }}
+                maintainVisibleContentPosition={{ 
+                  minIndexForVisible: 0, 
+                  autoscrollToTopThreshold: 100
+                }}
                 renderItem={renderItem}
                 keyExtractor={(item: any, idx: number) => String(item.id ?? item.temp_id ?? idx)}
                 contentContainerStyle={{ paddingVertical: 8 }}
@@ -1261,11 +1431,13 @@ useEffect(() => {
                 style={{ flex: 1 }}
                 keyboardShouldPersistTaps="always"
                 initialNumToRender={20}
-                windowSize={7}
-                maxToRenderPerBatch={8}
+                maxToRenderPerBatch={10}
+                windowSize={10}
+                removeClippedSubviews={true}
                 onScroll={({ nativeEvent }) => {
-                  // In inverted lists, contentOffset.y ~ 0 means you're at the latest messages (bottom)
-                  setIsNearBottom(nativeEvent.contentOffset.y <= 100);
+                  const offsetY = nativeEvent.contentOffset.y;
+                  setIsNearBottom(offsetY <= 100);
+                  setShowScrollToBottom(offsetY > 200);
                 }}
                 scrollEventThrottle={16}
               />
@@ -1410,7 +1582,60 @@ useEffect(() => {
             <Button icon="video" mode="text" onPress={() => handleAttachmentOption('video')} style={{ marginBottom: 8 }} labelStyle={{ color: '#6C63FF', fontSize: 17 }}>Choose Video</Button>
             <Button mode="text" onPress={() => setAttachmentSheetVisible(false)} labelStyle={{ color: '#A1A1AA', fontSize: 17 }}>Cancel</Button>
           </PaperModal>
-        </Portal>
+          </Portal>
+        
+        {/* Scroll to Bottom FAB */}
+        {showScrollToBottom && (
+          <TouchableOpacity
+            style={{
+              position: 'absolute',
+              bottom: 90,
+              right: 20,
+              backgroundColor: '#6C63FF',
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+              justifyContent: 'center',
+              alignItems: 'center',
+              elevation: 5,
+              shadowColor: '#000',
+              shadowOpacity: 0.25,
+              shadowRadius: 6,
+              shadowOffset: { width: 0, height: 2 },
+            }}
+            onPress={() => {
+              flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+              setShowScrollToBottom(false);
+              setUnreadCountInScroll(0);
+            }}
+          >
+            <Ionicons name="chevron-down" size={24} color="#fff" />
+            {unreadCountInScroll > 0 && (
+              <View style={{
+                position: 'absolute',
+                top: -6,
+                right: -6,
+                backgroundColor: '#ef4444',
+                borderRadius: 12,
+                minWidth: 22,
+                height: 22,
+                justifyContent: 'center',
+                alignItems: 'center',
+                borderWidth: 2,
+                borderColor: theme === 'dark' ? '#18181b' : '#f8fafc',
+              }}>
+                <Text style={{ 
+                  color: '#fff', 
+                  fontSize: 11, 
+                  fontWeight: 'bold',
+                  paddingHorizontal: 4
+                }}>
+                  {unreadCountInScroll > 99 ? '99+' : unreadCountInScroll}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        )}
     </SafeAreaView>
     </PaperProvider>
   );
