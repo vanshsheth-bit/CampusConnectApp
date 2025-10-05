@@ -166,16 +166,24 @@ else:
     except Exception as e:
         logger.warning(f"Redis not reachable at REDIS_URL. Falling back to InMemoryChannelLayer. Error: {e}")
 
-# Configure Channels to use Redis when available, otherwise in-memory
+# CRITICAL FIX: Optimize Redis Channel Layer
 if USE_REDIS_CHANNEL_LAYER:
     CHANNEL_LAYERS = {
         'default': {
             'BACKEND': 'channels_redis.core.RedisChannelLayer',
             'CONFIG': {
                 'hosts': [REDIS_URL],
-                "capacity": 1500,  # Increased from default 100
-                "expiry": 10,      # Reduced from default 60 
+                "capacity": 100,  # REDUCED from 1500 (prevent memory bloat)
+                "expiry": 5,      # REDUCED from 10 (faster cleanup)
                 "symmetric_encryption_keys": [SECRET_KEY],
+                # CRITICAL: Add connection pooling
+                "channel_capacity": {
+                    "http.request": 200,
+                    "http.response*": 10,
+                    "websocket.send*": 20,  # Prioritize WebSocket
+                },
+                # Add timeout to prevent blocking
+                "group_expiry": 3600,
             },
         },
     }

@@ -6,6 +6,7 @@ from channels.db import database_sync_to_async
 import asyncio
 import logging
 import time
+from datetime import datetime
 from chat.cache import push_message_to_cache, increment_unread, clear_unread
 
 # Set up logging
@@ -256,7 +257,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.send(text_data=json.dumps({'type': 'error', 'message': 'Internal error processing message'}))
 
     async def handle_chat_message(self, message_text, temp_id=None):
-        """Handle incoming chat message"""
+        """Handle incoming chat message with optimistic broadcast and async DB write"""
         import time
         t0 = time.time()
         logger.info(f"[MSG_TIMING][T+0.000] handle_chat_message started, temp_id={temp_id}")
@@ -283,61 +284,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             logger.info(f"[MSG_TIMING][T+{(t2-t0):.3f}] Typing=false broadcasted")
         except Exception:
             pass
-        
+
         try:
-            logger.info(f"[WebSocket] Handling chat message from {user.username} to {self.chat_partner_id}")
-            logger.info(f"[WebSocket] Match ID: {self.match_id}, Message: {message_text}")
-            
-            # Verify match exists and is unlocked
-            from matching.models import ChatMessage, Match
-            from users.models import CustomUser
-            
-            # Wrap all ORM operations with database_sync_to_async
+            # Ensure match exists and unlocked (lightweight guard)
             @database_sync_to_async
-            def get_match():
+            def fetch_match():
                 return Match.objects.get(id=self.match_id)
-            
-            @database_sync_to_async
-            def get_receiver():
-                return CustomUser.objects.get(id=self.chat_partner_id)
-            
-            @database_sync_to_async
-            def create_message():
-                # Get fresh user objects in sync context
-                sender = CustomUser.objects.get(id=self.user_id)
-                receiver = CustomUser.objects.get(id=self.chat_partner_id)
-                
-                return ChatMessage.objects.create(
-                    sender=sender,
-                    receiver=receiver,
-                    message=message_text,
-                    match_id=self.match_id,
-                    status='sent'
-                )
-            
-            @database_sync_to_async
-            def get_saved_message(message_id):
-                return ChatMessage.objects.get(id=message_id)
-            
-            @database_sync_to_async
-            def serialize_message(message_obj):
-                """Serialize message for WebSocket broadcast"""
-                return {
-                    'id': message_obj.id,
-                    'sender': message_obj.sender.id,
-                    'receiver': message_obj.receiver.id,
-                    'message': message_obj.message,
-                    'timestamp': message_obj.timestamp.isoformat(),
-                    'status': message_obj.status,
-                    'match_id': message_obj.match_id
-                }
-            
-            # Get match
-            t3 = time.time(); logger.info(f"[MSG_TIMING][T+{(t3-t0):.3f}] About to get_match()")
-            match = await get_match()
-            t4 = time.time(); logger.info(f"[MSG_TIMING][T+{(t4-t0):.3f}] get_match() completed (took {(t4-t3):.3f}s)")
-            logger.info(f"[WebSocket] Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
-            
+
+            match = await fetch_match()
             if not match.is_unlocked:
                 logger.warning(f"[WebSocket] Match {match.id} is not unlocked")
                 await self.send(text_data=json.dumps({
@@ -345,112 +299,56 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'message': 'Match is not unlocked. Please unlock the match first.'
                 }))
                 return
-            
-            # Get receiver
-            t5 = time.time(); logger.info(f"[MSG_TIMING][T+{(t5-t0):.3f}] About to get_receiver()")
-            receiver = await get_receiver()
-            t6 = time.time(); logger.info(f"[MSG_TIMING][T+{(t6-t0):.3f}] get_receiver() completed (took {(t6-t5):.3f}s)")
-            logger.info(f"[WebSocket] Receiver: {receiver.username}")
-            
-            # Save message to database
-            t7 = time.time(); logger.info(f"[MSG_TIMING][T+{(t7-t0):.3f}] About to create_message()")
-            chat_message = await create_message()
-            t8 = time.time(); logger.info(f"[MSG_TIMING][T+{(t8-t0):.3f}] create_message() completed (took {(t8-t7):.3f}s)")
-            logger.info(f"[WebSocket] Message created successfully: ID {chat_message.id}")
 
-            # Get the saved message with all fields
-            t9 = time.time(); logger.info(f"[MSG_TIMING][T+{(t9-t0):.3f}] About to get_saved_message()")
-            saved_message = await get_saved_message(chat_message.id)
-            t10 = time.time(); logger.info(f"[MSG_TIMING][T+{(t10-t0):.3f}] get_saved_message() completed (took {(t10-t9):.3f}s)")
+            # Build optimistic message
+            optimistic_msg = {
+                'id': temp_id or f'opt-{int(time.time()*1000)}',
+                'sender': self.user_id,
+                'receiver': self.chat_partner_id,
+                'message': message_text,
+                'timestamp': datetime.utcnow().isoformat(),
+                'status': 'sending',
+                'match_id': self.match_id,
+                '_isOptimistic': True
+            }
 
-            # Serialize the message for broadcast
-            t11 = time.time(); logger.info(f"[MSG_TIMING][T+{(t11-t0):.3f}] About to serialize_message()")
-            message_data = await serialize_message(saved_message)
-            t12 = time.time(); logger.info(f"[MSG_TIMING][T+{(t12-t0):.3f}] serialize_message() completed (took {(t12-t11):.3f}s)")
-
-            # Attach temp_id if present
-            if temp_id:
-                message_data['temp_id'] = temp_id
-                logger.info(f"[BACKEND] Attaching temp_id to message: {temp_id}")
-
-
-            # Server-side latency check
-            try:
-                message_age_ms = (time.time() * 1000) - (saved_message.timestamp.timestamp() * 1000)
-                if message_age_ms > 500:
-                    logger.warning(f"[LATENCY] Message {saved_message.id} delayed by {int(message_age_ms)}ms")
-            except Exception:
-                pass
-            
-            # Determine if partner is online (used for push notification decision)
-            try:
-                partner_online = await self.is_user_online(self.chat_partner_id)
-            except Exception:
-                partner_online = False
-            
-            # Push to Redis cache FIRST (for instant history loads), then broadcast
-            try:
-                t13 = time.time(); logger.info(f"[MSG_TIMING][T+{(t13-t0):.3f}] About to push_message_to_cache()")
-                push_message_to_cache(int(self.match_id), message_data)
-                t14 = time.time(); logger.info(f"[MSG_TIMING][T+{(t14-t0):.3f}] push_message_to_cache() completed (took {(t14-t13):.3f}s)")
-            except Exception as _e:
-                t14 = time.time(); logger.warning(f"[MSG_TIMING][T+{(t14-t0):.3f}] push_message_to_cache() failed: {_e}")
-
-            # Broadcast message to all users in the chat
-            t15 = time.time(); logger.info(f"[MSG_TIMING][T+{(t15-t0):.3f}] ⚠️ About to call channel_layer.group_send() - THIS IS THE CRITICAL MOMENT")
+            t_b0 = time.time()
+            logger.info(f"[MSG_TIMING][T+{(t_b0-t0):.3f}] Broadcasting optimistic message")
+            # Broadcast optimistic to chat group
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
                     'type': 'chat_message',
-                    'message': message_data,
+                    'message': optimistic_msg,
                     'temp_id': temp_id,
                     'sender_id': self.user_id
                 }
             )
-            t16 = time.time(); logger.info(f"[MSG_TIMING][T+{(t16-t0):.3f}] ⚠️ channel_layer.group_send() RETURNED (took {(t16-t15):.3f}s)")
-            logger.info(f"[MSG_TIMING][T+{(t16-t0):.3f}] NOTE: group_send() returning does NOT mean message was delivered!")
+            t_b1 = time.time()
+            logger.info(f"[MSG_TIMING][T+{(t_b1-t0):.3f}] Broadcast completed (took {(t_b1-t_b0):.3f}s)")
 
-            logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
-
-            # Also notify per-user notification groups so chat list/badges update instantly
+            # Also notify per-user notification groups for instant chat list updates
             try:
-                t17 = time.time(); logger.info(f"[MSG_TIMING][T+{(t17-t0):.3f}] About to send to user notification groups")
-                # Receiver
                 await self.channel_layer.group_send(
                     f'user_{self.chat_partner_id}',
-                    {
-                        'type': 'chat_message',
-                        'message': message_data,
-                    }
+                    {'type': 'chat_message', 'message': optimistic_msg}
                 )
-                # Sender (so own chat list reflects latest state too)
                 await self.channel_layer.group_send(
                     f'user_{self.user_id}',
-                    {
-                        'type': 'chat_message',
-                        'message': message_data,
-                    }
+                    {'type': 'chat_message', 'message': optimistic_msg}
                 )
-                t18 = time.time(); logger.info(f"[MSG_TIMING][T+{(t18-t0):.3f}] User notification groups sent (took {(t18-t17):.3f}s)")
             except Exception as _e:
-                t18 = time.time(); logger.warning(f"[MSG_TIMING][T+{(t18-t0):.3f}] Failed to send to user notification groups: {_e}")
+                logger.warning(f"[MSG_TIMING] Failed to send optimistic to user groups: {_e}")
 
-            # Push to Redis chat cache for instant history loads
+            # Cache optimistic (best-effort)
             try:
-                push_message_to_cache(int(self.match_id), message_data)
+                push_message_to_cache(int(self.match_id), optimistic_msg)
             except Exception as _e:
-                logger.warning(f"[Cache] push_message_to_cache failed for match_id={self.match_id}: {_e}")
+                logger.warning(f"[Cache] push failed: {_e}")
 
-            # Increment unread counter for receiver (chat partner)
-            try:
-                increment_unread(int(self.chat_partner_id), int(self.match_id), 1)
-            except Exception as _e:
-                logger.warning(f"[Cache] increment_unread failed: {_e}")
-            
-            # Send push notification to chat partner if they're offline
-            if not partner_online:
-                await self.send_push_notification(saved_message)
-                
+            # Fire-and-forget DB save and real broadcast
+            asyncio.create_task(self._save_message_async(message_text, temp_id, optimistic_msg))
+
         except Match.DoesNotExist:
             logger.error(f"[WebSocket] Match {self.match_id} not found")
             await self.send(text_data=json.dumps({
@@ -472,6 +370,82 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'type': 'error',
                 'message': f'Failed to send message: {str(e)}'
             }))
+
+    async def _save_message_async(self, message_text, temp_id, optimistic_msg):
+        """Background task to save message, then broadcast real message update"""
+        try:
+            @database_sync_to_async
+            def save_to_db(user_id, partner_id, match_id, msg_text):
+                from matching.models import ChatMessage
+                from users.models import CustomUser
+                sender = CustomUser.objects.get(id=user_id)
+                receiver = CustomUser.objects.get(id=partner_id)
+                return ChatMessage.objects.create(
+                    sender=sender,
+                    receiver=receiver,
+                    message=msg_text,
+                    match_id=match_id,
+                    status='sent'
+                )
+
+            saved_msg = await save_to_db(self.user_id, self.chat_partner_id, self.match_id, message_text)
+
+            real_msg = {
+                **optimistic_msg,
+                'id': saved_msg.id,
+                'status': 'sent',
+                '_isOptimistic': False,
+                'timestamp': saved_msg.timestamp.isoformat(),
+            }
+
+            # Update cache with real message
+            try:
+                push_message_to_cache(int(self.match_id), real_msg)
+            except Exception as _e:
+                logger.warning(f"[Cache] push_message_to_cache failed for real msg: {_e}")
+
+            # Increment unread for receiver
+            try:
+                increment_unread(int(self.chat_partner_id), int(self.match_id), 1)
+            except Exception as _e:
+                logger.warning(f"[Cache] increment_unread failed: {_e}")
+
+            # Broadcast update to chat group so clients can replace optimistic with real
+            await self.channel_layer.group_send(
+                self.room_group_name,
+                {
+                    'type': 'message_update',
+                    'message': real_msg,
+                    'temp_id': temp_id,
+                }
+            )
+
+            # Notify per-user groups with real message (keeps lists in sync)
+            try:
+                await self.channel_layer.group_send(
+                    f'user_{self.chat_partner_id}',
+                    {'type': 'chat_message', 'message': real_msg}
+                )
+                await self.channel_layer.group_send(
+                    f'user_{self.user_id}',
+                    {'type': 'chat_message', 'message': real_msg}
+                )
+            except Exception as _e:
+                logger.warning(f"[UserGroup] Failed to send real message to user groups: {_e}")
+
+            # Push notification if receiver offline
+            try:
+                partner_online = await self.is_user_online(self.chat_partner_id)
+            except Exception:
+                partner_online = False
+            if not partner_online:
+                try:
+                    await self.send_push_notification(saved_msg)
+                except Exception as _e:
+                    logger.warning(f"[Push] Failed to send push: {_e}")
+
+        except Exception as e:
+            logger.error(f"[DB] Async save failed: {e}")
 
     async def mark_messages_as_read(self):
         """Mark messages as read"""
@@ -573,6 +547,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'user_id': event['user_id'],
                 'is_typing': event['is_typing']
             }))
+
+    async def message_update(self, event):
+        """Forward real message update so client can replace optimistic message by temp_id"""
+        try:
+            await self.send(text_data=json.dumps({
+                'type': 'message_ack',
+                'temp_id': event.get('temp_id'),
+                'message': event.get('message')
+            }))
+        except Exception as _e:
+            logger.warning(f"[WebSocket] Failed to send message_update: {_e}")
 
     async def status_update(self, event):
         """Handle message status update"""
