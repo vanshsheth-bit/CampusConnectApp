@@ -161,7 +161,7 @@ export class AuthManager {
 
     // If we have a Bearer that is not expiring soon, use it
     try {
-      const expSoon = await this.isJwtExpiringSoon(60000);
+      const expSoon = await this.isJwtExpiringSoon(120000);
       if (access && !expSoon) {
         return { scheme: 'Bearer', token: access };
       }
