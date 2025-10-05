@@ -474,30 +474,34 @@ useEffect(() => {
                 console.log('[WebSocket] Server confirmed connection');
                 break;
               case 'chat_message':
-                console.log('[WebSocket] Received chat_message event', {
-                  hasTempId: !!data.temp_id,
-                  messageId: data.message?.id,
-                  sender: data.message?.sender,
-                  receiver: data.message?.receiver
-                });
+                const t_before_setMessages = Date.now();
+                console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
+
         
                 // REPLACE this block with the following dedupe logic:
                 setMessages(prev => {
+                  const t_inside_setState = Date.now();
+                  console.log(`[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`);
+
                   const messageId = data?.message?.id;
                   const tempId = data?.temp_id;
-        
                   // 1) Remove optimistic message if temp_id present
                   let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
         
                   // 2) Ignore duplicate server message (by id)
-                  if (messageId && updated.some(m => m.id === messageId)) {
-                    console.log('[WebSocket] Duplicate message ignored:', messageId);
+                  if (messageId && updated.some(m => String(m.id) === String(messageId))) {
+                    console.log('[CHATROOM][MSG] Duplicate message ignored:', messageId);
                     return updated;
                   }
         
                   // 3) Append new server message
+                  console.log('[CHATROOM][MSG] Adding new message:', messageId);
                   return [...updated, data.message];
                 });
+
+                const t_after_setMessages = Date.now();
+                console.log(`[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`);
+
         
                 // Keep the delivered/read logic unchanged
                 if (data.message.receiver === currentUserId) {

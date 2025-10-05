@@ -137,6 +137,10 @@ DATABASES = {
         ssl_require=True,
     )
 }
+
+# Increase Channels logging verbosity for diagnostics
+logging.getLogger('channels').setLevel(logging.DEBUG)
+logging.getLogger('channels.layers').setLevel(logging.DEBUG)
 logger.info("Using PostgreSQL database")
 
 

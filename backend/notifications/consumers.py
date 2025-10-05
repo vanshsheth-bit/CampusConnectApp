@@ -184,10 +184,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def receive(self, text_data):
         import time
-        logger.info(f"[RECEIVE] Time: {time.time()}, Data: {text_data[:100]}")  # Add this line
+        t_start = time.time()
+        logger.info(f"[TIMING][T+0.000] receive() started, data: {text_data[:100]}")
         try:
             user = self.scope["user"]
             data = json.loads(text_data)
+            t_parse = time.time()
+            logger.info(f"[TIMING][T+{(t_parse-t_start):.3f}] JSON parsed")
             logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
             message_type = data.get('type', 'message')
             temp_id = data.get('temp_id') if isinstance(data, dict) else None
@@ -232,14 +235,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
             # Handle chat message
             if data.get('message'):
+                t_before_ratelimit = time.time()
+                logger.info(f"[TIMING][T+{(t_before_ratelimit-t_start):.3f}] About to check rate limit")
                 if not self.rate_limiter.check(f"{user.id}_messages", 30):
-                    logger.warning(f"Rate limit exceeded for messages: user {user.id}")
+                    logger.warning(f"[TIMING][T+{(time.time()-t_start):.3f}] RATE LIMITED user {user.id}")
                     await self.send(text_data=json.dumps({
                         'type': 'error',
                         'message': 'Rate limit exceeded. Please wait before sending more messages.'
                     }))
                     return
+                t_after_ratelimit = time.time()
+                logger.info(f"[TIMING][T+{(t_after_ratelimit-t_start):.3f}] Rate limit passed")
                 await self.handle_chat_message(data['message'], temp_id)
+                t_end = time.time()
+                logger.info(f"[TIMING][T+{(t_end-t_start):.3f}] receive() completed")
         except json.JSONDecodeError:
             await self.send(text_data=json.dumps({'type': 'error', 'message': 'Invalid message format'}))
         except Exception as e:
@@ -248,6 +257,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def handle_chat_message(self, message_text, temp_id=None):
         """Handle incoming chat message"""
+        import time
+        t0 = time.time()
+        logger.info(f"[MSG_TIMING][T+0.000] handle_chat_message started, temp_id={temp_id}")
         user = self.scope["user"]
         # Cancel any pending typing clear task immediately and broadcast typing=false
         if self.typing_task:
@@ -256,6 +268,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             except Exception:
                 pass
             self.typing_task = None
+        t1 = time.time()
+        logger.info(f"[MSG_TIMING][T+{(t1-t0):.3f}] Typing task cancelled")
         try:
             await self.channel_layer.group_send(
                 self.room_group_name,
@@ -265,6 +279,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'is_typing': False
                 }
             )
+            t2 = time.time()
+            logger.info(f"[MSG_TIMING][T+{(t2-t0):.3f}] Typing=false broadcasted")
         except Exception:
             pass
         
@@ -317,7 +333,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 }
             
             # Get match
+            t3 = time.time(); logger.info(f"[MSG_TIMING][T+{(t3-t0):.3f}] About to get_match()")
             match = await get_match()
+            t4 = time.time(); logger.info(f"[MSG_TIMING][T+{(t4-t0):.3f}] get_match() completed (took {(t4-t3):.3f}s)")
             logger.info(f"[WebSocket] Match found: ID {match.id}, Unlocked: {match.is_unlocked}")
             
             if not match.is_unlocked:
@@ -329,18 +347,26 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 return
             
             # Get receiver
+            t5 = time.time(); logger.info(f"[MSG_TIMING][T+{(t5-t0):.3f}] About to get_receiver()")
             receiver = await get_receiver()
+            t6 = time.time(); logger.info(f"[MSG_TIMING][T+{(t6-t0):.3f}] get_receiver() completed (took {(t6-t5):.3f}s)")
             logger.info(f"[WebSocket] Receiver: {receiver.username}")
             
             # Save message to database
+            t7 = time.time(); logger.info(f"[MSG_TIMING][T+{(t7-t0):.3f}] About to create_message()")
             chat_message = await create_message()
+            t8 = time.time(); logger.info(f"[MSG_TIMING][T+{(t8-t0):.3f}] create_message() completed (took {(t8-t7):.3f}s)")
             logger.info(f"[WebSocket] Message created successfully: ID {chat_message.id}")
 
             # Get the saved message with all fields
+            t9 = time.time(); logger.info(f"[MSG_TIMING][T+{(t9-t0):.3f}] About to get_saved_message()")
             saved_message = await get_saved_message(chat_message.id)
+            t10 = time.time(); logger.info(f"[MSG_TIMING][T+{(t10-t0):.3f}] get_saved_message() completed (took {(t10-t9):.3f}s)")
 
             # Serialize the message for broadcast
+            t11 = time.time(); logger.info(f"[MSG_TIMING][T+{(t11-t0):.3f}] About to serialize_message()")
             message_data = await serialize_message(saved_message)
+            t12 = time.time(); logger.info(f"[MSG_TIMING][T+{(t12-t0):.3f}] serialize_message() completed (took {(t12-t11):.3f}s)")
 
             # Attach temp_id if present
             if temp_id:
@@ -362,11 +388,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
             
             # Push to Redis cache FIRST (for instant history loads), then broadcast
             try:
+                t13 = time.time(); logger.info(f"[MSG_TIMING][T+{(t13-t0):.3f}] About to push_message_to_cache()")
                 push_message_to_cache(int(self.match_id), message_data)
+                t14 = time.time(); logger.info(f"[MSG_TIMING][T+{(t14-t0):.3f}] push_message_to_cache() completed (took {(t14-t13):.3f}s)")
             except Exception as _e:
-                logger.warning(f"[Cache] push_message_to_cache failed for match_id={self.match_id}: {_e}")
+                t14 = time.time(); logger.warning(f"[MSG_TIMING][T+{(t14-t0):.3f}] push_message_to_cache() failed: {_e}")
 
             # Broadcast message to all users in the chat
+            t15 = time.time(); logger.info(f"[MSG_TIMING][T+{(t15-t0):.3f}] ⚠️ About to call channel_layer.group_send() - THIS IS THE CRITICAL MOMENT")
             await self.channel_layer.group_send(
                 self.room_group_name,
                 {
@@ -376,11 +405,14 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'sender_id': self.user_id
                 }
             )
+            t16 = time.time(); logger.info(f"[MSG_TIMING][T+{(t16-t0):.3f}] ⚠️ channel_layer.group_send() RETURNED (took {(t16-t15):.3f}s)")
+            logger.info(f"[MSG_TIMING][T+{(t16-t0):.3f}] NOTE: group_send() returning does NOT mean message was delivered!")
 
             logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
 
             # Also notify per-user notification groups so chat list/badges update instantly
             try:
+                t17 = time.time(); logger.info(f"[MSG_TIMING][T+{(t17-t0):.3f}] About to send to user notification groups")
                 # Receiver
                 await self.channel_layer.group_send(
                     f'user_{self.chat_partner_id}',
@@ -397,8 +429,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
                         'message': message_data,
                     }
                 )
+                t18 = time.time(); logger.info(f"[MSG_TIMING][T+{(t18-t0):.3f}] User notification groups sent (took {(t18-t17):.3f}s)")
             except Exception as _e:
-                logger.warning(f"[WebSocket] Failed to send to user notification groups: {_e}")
+                t18 = time.time(); logger.warning(f"[MSG_TIMING][T+{(t18-t0):.3f}] Failed to send to user notification groups: {_e}")
 
             # Push to Redis chat cache for instant history loads
             try:
@@ -518,11 +551,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     async def chat_message(self, event):
         """Handle chat message broadcast and forward to all (sender included). Client dedupes via temp_id."""
+        import time
+        t_received = time.time()
+        logger.info(f"[BROADCAST_TIMING][{t_received}] chat_message() handler called for user {getattr(self, 'user_id', None)}")
+        logger.info(f"[BROADCAST_TIMING] Message ID: {event.get('message', {}).get('id')}, temp_id: {event.get('temp_id')}")
         await self.send(text_data=json.dumps({
             'type': 'chat_message',
             'message': event['message'],
             'temp_id': event.get('temp_id')
         }))
+        t_sent = time.time()
+        logger.info(f"[BROADCAST_TIMING][{t_sent}] chat_message() sent to websocket (took {(t_sent-t_received):.3f}s)")
 
     async def typing_indicator(self, event):
         """Handle typing indicator; do not echo to typer"""

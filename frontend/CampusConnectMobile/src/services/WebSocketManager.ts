@@ -162,10 +162,15 @@ export class WebSocketManager {
     };
 
     this.ws.onmessage = (event) => {
+      const t_received = Date.now();
+      console.log(`[WS RECEIVE] Got message at: ${t_received}`);
       try {
         const data = JSON.parse(event.data);
-        console.log('[WSManager][onmessage] Received type:', data?.type);
+        const t_parsed = Date.now();
+        console.log(`[WS RECEIVE] Parsed in ${t_parsed - t_received}ms, type: ${data?.type}`);
         this.emit('message', data);
+        const t_emitted = Date.now();
+        console.log(`[WS RECEIVE] Emitted in ${t_emitted - t_parsed}ms (total: ${t_emitted - t_received}ms)`);
       } catch (err) {
         console.error('[WSManager][onmessage] Parse error:', err);
       }
