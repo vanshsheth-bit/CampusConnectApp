@@ -41,17 +41,23 @@ const ChatScreen = () => {
   // Debounce scheduling for refresh to avoid storms
   const lastFetchAtRef = useRef<number>(0);
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const inFlightRef = useRef<boolean>(false);
 
   const fetchMatches = useCallback(async () => {
     console.log('[ChatScreen] fetchMatches called');
     
-    // Prevent concurrent fetches
+    // Prevent concurrent fetches and enforce a minimum interval between calls
+    if (inFlightRef.current) {
+      console.log('[ChatScreen] Fetch skipped (in-flight)');
+      return;
+    }
     const now = Date.now();
-    if (now - lastFetchAtRef.current < 2000) {
+    if (now - lastFetchAtRef.current < 1200) {
       console.log('[ChatScreen] Fetch request throttled (too soon)');
       return;
     }
     lastFetchAtRef.current = now;
+    inFlightRef.current = true;
     
     // Only show full-screen loader if we don't have any data yet
     setLoading(prev => (matches.length === 0));
@@ -81,6 +87,7 @@ const ChatScreen = () => {
       setMatches([]);
     } finally {
       setLoading(false);
+      inFlightRef.current = false;
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches.length, setUnreadChatUsersCount]);
@@ -90,7 +97,7 @@ const ChatScreen = () => {
     // Debounce to coalesce multiple events within a short window
     debounceTimerRef.current = setTimeout(() => {
       fetchMatches();
-    }, 300);
+    }, 800);
   }, [fetchMatches]);
 
   const handleDeleteChat = useCallback(async (match_id: number) => {
