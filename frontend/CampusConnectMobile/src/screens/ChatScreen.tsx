@@ -211,6 +211,9 @@ const ChatScreen = () => {
             await AsyncStorage.removeItem('@cached_chat_list');
             await AsyncStorage.removeItem('@cached_chat_list_time');
           } catch {}
+          
+          // CRITICAL FIX: Force refresh from API to get latest message preview
+          scheduleFetchMatches();
         } catch (err) {
           console.error('[ChatScreen] Error in chatUnreadIncrement:', err);
         }

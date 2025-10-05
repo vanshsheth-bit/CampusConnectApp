@@ -276,6 +276,8 @@ useEffect(() => {
         hasInitiallyScrolled.current = true;
         setShowScrollToBottom(false);
         setUnreadCountInScroll(0);
+        // Proactively send read on focus to prevent tick lag
+        try { wsManagerRef.current?.sendObj({ type: 'read' }); } catch {}
       }, 150);
     }
   });

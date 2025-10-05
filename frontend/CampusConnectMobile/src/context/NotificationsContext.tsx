@@ -251,6 +251,18 @@ const fetchNotifications = async () => {
                   setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
                 }
                 
+                // CRITICAL: Invalidate caches immediately for fresh list/history
+                try {
+                  const userKeyId = (data.user_id ?? data.sender_id ?? data?.message?.sender ?? '').toString();
+                  const historyKey = userKeyId ? `@chat_history_${userKeyId}` : undefined;
+                  const keys = ['@cached_chat_list','@cached_chat_list_time'];
+                  if (historyKey) keys.push(historyKey);
+                  AsyncStorage.multiRemove(keys as string[]).catch(() => {});
+                  if (__DEV__) console.log('[NotificationsContext] Cache invalidated for incoming message');
+                } catch (err) {
+                  if (__DEV__) console.error('[NotificationsContext] Failed to invalidate cache:', err);
+                }
+
                 // Inform ChatScreen to update this specific chat's unread count
                 DeviceEventEmitter.emit('chatUnreadIncrement', { matchId: data.match_id });
                 

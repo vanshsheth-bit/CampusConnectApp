@@ -154,6 +154,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'match_id': self.match_id
         }))
 
+        # Immediately mark incoming messages as read upon opening the chat
+        try:
+            await self.mark_messages_as_read()
+        except Exception as _e:
+            logger.warning(f"[WS][connect] mark_messages_as_read on connect failed: {_e}")
+
     async def disconnect(self, close_code):
         logger.info(f"Disconnect: user_id={getattr(self, 'user_id', None)} match_id={getattr(self, 'match_id', None)} code={close_code}")
 
@@ -443,6 +449,19 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     await self.send_push_notification(saved_msg)
                 except Exception as _e:
                     logger.warning(f"[Push] Failed to send push: {_e}")
+            else:
+                # Receiver is online: emit delivered status immediately
+                try:
+                    await self.channel_layer.group_send(
+                        self.room_group_name,
+                        {
+                            'type': 'status_update',
+                            'message_id': saved_msg.id,
+                            'status': 'delivered'
+                        }
+                    )
+                except Exception as _e:
+                    logger.warning(f"[Status] Failed to broadcast delivered: {_e}")
 
         except Exception as e:
             logger.error(f"[DB] Async save failed: {e}")
