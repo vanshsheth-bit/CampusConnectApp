@@ -9,6 +9,7 @@ import { useNavigation } from '@react-navigation/native';
 import Ionicons from 'react-native-vector-icons/Ionicons';
 import { swipeAPI, mapSwipeResponseToProfile } from '../utils/swipe-api';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Cache } from '../utils/cache';
 import api from '../utils/api';
 import { useNotifications } from '../context/NotificationsContext';
 import type { SwipeProfile } from '../types/profile';
@@ -36,7 +37,19 @@ const SwipeScreen: React.FC = () => {
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
-    fetchNextProfile();
+    // Load cached current profile instantly (if any)
+    (async () => {
+      try {
+        const cached = await Cache.get<SwipeProfile | null>('@cache_swipe_current_profile');
+        if (cached) {
+          setCurrentProfile(cached);
+          setNoMoreProfiles(false);
+          setLoading(false);
+        }
+      } catch {}
+      // Always fetch fresh next profile in background
+      fetchNextProfile();
+    })();
     // fetchCollegeFilter();
     // Listen for filter changes
     const sub = DeviceEventEmitter.addListener('refreshSwipeFilters', () => {
@@ -83,13 +96,17 @@ const SwipeScreen: React.FC = () => {
       }
     }
     if (response.data && response.data.user_id) {
-      setCurrentProfile(mapSwipeResponseToProfile(response.data));
+      const mapped = mapSwipeResponseToProfile(response.data);
+      setCurrentProfile(mapped);
       setNoMoreProfiles(false);
       pan.setValue({ x: 0, y: 0 });
+      // Persist cache for quick next open (short TTL)
+      try { await Cache.set('@cache_swipe_current_profile', mapped, 10 * 60 * 1000); } catch {}
       return true;
     } else {
       setCurrentProfile(null);
       setNoMoreProfiles(true);
+      try { await Cache.remove('@cache_swipe_current_profile'); } catch {}
       return false;
     }
   } catch (error: any) {

@@ -4,6 +4,7 @@ import { DeviceEventEmitter } from 'react-native';
 import api from '../utils/api';
 import { Platform, AppState, AppStateStatus } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Cache } from '../utils/cache';
 import { SecureKV } from '../utils/secureStorage';
 
 interface Notification {
@@ -33,6 +34,22 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [unreadCount, setUnreadCount] = useState(0);
   const [unreadChatUsersCount, setUnreadChatUsersCount] = useState(0);
   const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
+  
+  // Load cached notifications and badge counts instantly
+  useEffect(() => {
+    (async () => {
+      try {
+        const cachedNotifs = await Cache.get<Notification[]>('@cache_notifications_list');
+        if (Array.isArray(cachedNotifs)) setNotifications(cachedNotifs);
+        const cachedUnread = await Cache.get<number>('@cache_notifications_unread_count');
+        if (typeof cachedUnread === 'number') setUnreadCount(cachedUnread);
+        const cachedBadgeChat = await Cache.get<number>('@cache_unread_chat_users_count');
+        if (typeof cachedBadgeChat === 'number') setUnreadChatUsersCount(cachedBadgeChat);
+        const cachedBadgeLiked = await Cache.get<number>('@cache_unread_liked_by_count');
+        if (typeof cachedBadgeLiked === 'number') setUnreadLikedByCount(cachedBadgeLiked);
+      } catch {}
+    })();
+  }, []);
   // Listen for forceLogout event to clear notifications state
   useEffect(() => {
     const logoutListener = DeviceEventEmitter.addListener('forceLogout', () => {
@@ -82,6 +99,9 @@ const fetchNotifications = async () => {
       const res = await api.get('/notifications/');
       setNotifications(res.data.notifications || []);
       setUnreadCount(res.data.unread_count || 0);
+      // Persist cache for 10 minutes
+      Cache.set('@cache_notifications_list', res.data.notifications || [], 10 * 60 * 1000);
+      Cache.set('@cache_notifications_unread_count', res.data.unread_count || 0, 10 * 60 * 1000);
     } catch (err) {}
   };
 
@@ -127,6 +147,9 @@ const unreadUsers = unreadUserIds.size;
         }
         return unreadUsers;
       });
+      // Cache badge counts for 5 minutes
+      Cache.set('@cache_unread_liked_by_count', likedByCount, 5 * 60 * 1000);
+      Cache.set('@cache_unread_chat_users_count', unreadUsers, 5 * 60 * 1000);
       if (__DEV__) console.log(`[NotificationsContext] Badge counts updated: unreadLikedByCount=${likedByCount}, unreadChatUsersCount=${unreadUsers}`);
     } catch (err) {
       if (__DEV__) console.error('[NotificationsContext] Error refreshing badge counts:', err);

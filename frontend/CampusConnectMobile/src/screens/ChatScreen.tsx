@@ -361,6 +361,7 @@ const ChatScreen = () => {
         updateCellsBatchingPeriod={16}
         removeClippedSubviews
       />
+      {renderMenu()}
     </SafeAreaView>
   );
 };

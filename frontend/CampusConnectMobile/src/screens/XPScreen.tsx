@@ -21,6 +21,7 @@ import api, { paymentAPI } from '../utils/api';
 import { useTheme } from '../context/ThemeContext';
 import { RewardedAd, RewardedAdEventType, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Cache } from '../utils/cache';
 // Define styles at the top of the file to avoid reference before declaration errors
 const styles = StyleSheet.create({
   container: {
@@ -608,13 +609,24 @@ useEffect(() => {
     return () => sub.remove();
   }, []);
 
-  // Function to fetch referral code
+  // Function to fetch referral code (cache-first + silent network refresh)
   const fetchReferralCode = async () => {
+    // 1) Try cached value immediately
+    try {
+      const cached = await Cache.get<string | null>('@cached_referral_code');
+      if (typeof cached === 'string' && cached.length > 0) {
+        setReferralCode(cached);
+      }
+    } catch {}
+
+    // 2) Fetch fresh value and persist
     try {
       const { data } = await api.get('/users/dashboard/');
-      setReferralCode(data.referral_code ?? null);
+      const latest = data.referral_code ?? null;
+      setReferralCode(latest);
+      await Cache.set('@cached_referral_code', latest, 24 * 60 * 60 * 1000); // 24h TTL
     } catch (err: any) {
-      // fallback: do nothing
+      // keep cached value on error
     }
   };
 
