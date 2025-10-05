@@ -128,6 +128,12 @@ api.interceptors.request.use(async (config) => {
                 try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
                 console.log('[API] Proactive token refresh succeeded');
               }
+              // Also persist rotated refresh token if provided
+              const newRefresh: string | undefined = resp.data?.refresh;
+              if (newRefresh) {
+                await SecureKV.set('@jwt_refresh', newRefresh);
+                try { await AsyncStorage.setItem('@jwt_refresh', newRefresh); } catch {}
+              }
             } catch (e) {
               console.error('[API] Proactive token refresh failed:', e);
             } finally {
@@ -344,6 +350,11 @@ api.interceptors.response.use(
         const newAccess: string = resp.data.access;
         await SecureKV.set('@jwt_access', newAccess);
         try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+        const newRefresh: string | undefined = resp.data?.refresh;
+        if (newRefresh) {
+          await SecureKV.set('@jwt_refresh', newRefresh);
+          try { await AsyncStorage.setItem('@jwt_refresh', newRefresh); } catch {}
+        }
         processQueue(newAccess);
         originalRequest.headers = originalRequest.headers || {};
         originalRequest.headers.Authorization = `Bearer ${newAccess}`;

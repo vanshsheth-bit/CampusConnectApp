@@ -135,33 +135,8 @@ export class AuthManager {
       return { scheme: 'Bearer', token: access };
     }
 
-    // If JWT present and refresh available, try to refresh proactively
-    if (access && refresh) {
-      try {
-        let baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://campusconnect-backend-366k.onrender.com/api';
-        if (!baseUrl.endsWith('/')) baseUrl += '/';
-        const bare = axios.create({ baseURL: baseUrl, timeout: 10000 });
-        const resp = await bare.post('/jwt/token/refresh/', { refresh });
-        const newAccess: string | undefined = resp.data?.access;
-        const newRefresh: string | undefined = resp.data?.refresh;
-        if (newAccess) {
-          await SecureKV.set('@jwt_access', newAccess);
-          this.memAccess = newAccess;
-        }
-        // IMPORTANT: when ROTATE_REFRESH_TOKENS=True backend returns a new refresh token
-        if (newRefresh) {
-          await SecureKV.set('@jwt_refresh', newRefresh);
-          this.memRefresh = newRefresh;
-        }
-        if (newAccess) {
-          return { scheme: 'Bearer', token: newAccess };
-        }
-      } catch {
-        // On failure, clear in-memory refresh to avoid rapid retry loops
-        this.memRefresh = null;
-        // fall through to legacy if available
-      }
-    }
+    // Proactive refresh is handled centrally in api.ts interceptors to avoid duplication.
+    // Here we avoid calling /jwt/token/refresh/ directly to prevent parallel refresh storms.
 
     // If legacy DRF token exists, use it as fallback
     if (legacy) {
