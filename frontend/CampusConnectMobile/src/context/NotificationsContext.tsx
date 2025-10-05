@@ -226,7 +226,7 @@ const fetchNotifications = async () => {
     (async () => {
       const access = await SecureKV.get('@jwt_access');
       const legacy = await SecureKV.get('@auth_token');
-      const base = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-hp1w.onrender.com';
+      const base = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backend-366k.onrender.com';
       if (access || legacy) {
         const wsUrl = access
           ? `${base}/ws/notifications/?access=${encodeURIComponent(access)}`
@@ -273,8 +273,7 @@ const fetchNotifications = async () => {
                 console.log('[NotificationsContext] User is in this chat, not incrementing badge');
               }
               
-              // Always refresh chat list for message preview update
-              DeviceEventEmitter.emit('refreshChatList');
+              // Avoid emitting refreshChatList on every message to prevent fetch storms
               
               // Debounced badge refresh for accuracy
               requestBadgeRefresh();

@@ -47,7 +47,7 @@ const ChatScreen = () => {
     
     // Prevent concurrent fetches
     const now = Date.now();
-    if (now - lastFetchAtRef.current < 500) {
+    if (now - lastFetchAtRef.current < 2000) {
       console.log('[ChatScreen] Fetch request throttled (too soon)');
       return;
     }
@@ -87,9 +87,10 @@ const ChatScreen = () => {
 
   const scheduleFetchMatches = useCallback(() => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    // Debounce to coalesce multiple events within a short window
     debounceTimerRef.current = setTimeout(() => {
       fetchMatches();
-    }, 400);
+    }, 300);
   }, [fetchMatches]);
 
   const handleDeleteChat = useCallback(async (match_id: number) => {
@@ -156,12 +157,12 @@ const ChatScreen = () => {
       await fetchBlocked();
 
       // Event listeners
-      const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => { fetchMatches(); fetchBlocked(); });
-      const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => { fetchMatches(); fetchBlocked(); });
-      const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => { fetchMatches(); fetchBlocked(); });
-      const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); fetchMatches(); });
-      const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); fetchMatches(); });
-      const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); fetchMatches(); });
+      const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => { scheduleFetchMatches(); fetchBlocked(); });
+      const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => { scheduleFetchMatches(); fetchBlocked(); });
+      const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => { scheduleFetchMatches(); fetchBlocked(); });
+      const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); scheduleFetchMatches(); });
+      const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); scheduleFetchMatches(); });
+      const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); scheduleFetchMatches(); });
       // Increment unread for a specific match instantly when notified by NotificationsContext
       const sub7 = DeviceEventEmitter.addListener('chatUnreadIncrement', async (evt: any) => {
         try {

@@ -473,51 +473,44 @@ useEffect(() => {
               case 'connected':
                 console.log('[WebSocket] Server confirmed connection');
                 break;
-                case 'chat_message':
-                  console.log('[WebSocket] Received chat_message event', {
-                    hasTempId: !!data.temp_id,
-                    messageId: data.message?.id,
-                    sender: data.message?.sender,
-                    receiver: data.message?.receiver
-                  });
-                  
-                  setMessages(prev => {
-                    // Step 1: Remove the optimistic message if this is confirmation
-                    let updatedMessages = prev;
-                    if (data.temp_id) {
-                      console.log('[WebSocket] Removing optimistic message with temp_id:', data.temp_id);
-                      updatedMessages = prev.filter(msg => msg.id !== data.temp_id);
-                    }
-                    
-                    // Step 2: Check if this message already exists by server ID
-                    const existingIndex = updatedMessages.findIndex(msg => msg.id === data.message.id);
-                    
-                    if (existingIndex !== -1) {
-                      // Update existing message (for status changes like read receipts)
-                      console.log('[WebSocket] Updating existing message:', data.message.id);
-                      return updatedMessages.map((msg, idx) => 
-                        idx === existingIndex ? { ...msg, ...data.message } : msg
-                      );
-                    } else {
-                      // Add new message
-                      console.log('[WebSocket] Adding new message:', data.message.id);
-                      return [...updatedMessages, data.message];
-                    }
-                  });
-                  
-                  // Mark as delivered if I'm the receiver and not in this chat
-                  if (data.message.receiver === currentUserId) {
-                    const isInThisChat = global.currentChatRoom?.matchId === matchId;
-                    if (!isInThisChat) {
-                      markMessageAsDelivered(data.message.id);
-                    } else {
-                      // If in this chat, mark as read immediately
-                      if (wsManagerRef.current) {
-                        wsManagerRef.current.sendObj({ type: 'read' });
-                      }
+              case 'chat_message':
+                console.log('[WebSocket] Received chat_message event', {
+                  hasTempId: !!data.temp_id,
+                  messageId: data.message?.id,
+                  sender: data.message?.sender,
+                  receiver: data.message?.receiver
+                });
+        
+                // REPLACE this block with the following dedupe logic:
+                setMessages(prev => {
+                  const messageId = data?.message?.id;
+                  const tempId = data?.temp_id;
+        
+                  // 1) Remove optimistic message if temp_id present
+                  let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
+        
+                  // 2) Ignore duplicate server message (by id)
+                  if (messageId && updated.some(m => m.id === messageId)) {
+                    console.log('[WebSocket] Duplicate message ignored:', messageId);
+                    return updated;
+                  }
+        
+                  // 3) Append new server message
+                  return [...updated, data.message];
+                });
+        
+                // Keep the delivered/read logic unchanged
+                if (data.message.receiver === currentUserId) {
+                  const isInThisChat = global.currentChatRoom?.matchId === matchId;
+                  if (!isInThisChat) {
+                    markMessageAsDelivered(data.message.id);
+                  } else {
+                    if (wsManagerRef.current) {
+                      wsManagerRef.current.sendObj({ type: 'read' });
                     }
                   }
-                  break;
+                }
+                break;
               case 'typing':
                 if (data.user_id !== currentUserId) {
                   setIsTyping(data.is_typing);
@@ -660,8 +653,8 @@ useEffect(() => {
     if (wsManagerRef.current && wsConnected) {
       const now = Date.now();
       if (isTypingNow) {
-        // Only send typing indicator every 2 seconds to avoid flooding
-        if (now - lastTypingSentRef.current > 2000) {
+        // Only send typing indicator every  seconds to avoid flooding
+        if (now - lastTypingSentRef.current > 800) {
           wsManagerRef.current.sendObj({ type: 'typing', is_typing: true });
           lastTypingSentRef.current = now;
         }

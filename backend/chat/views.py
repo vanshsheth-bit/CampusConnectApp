@@ -227,6 +227,25 @@ class SendMessageView(APIView):
                     }
                 )
                 logger.debug(f"WebSocket chat_message event sent for message ID {chat_message.id}")
+
+                # Also notify per-user notification groups so chat list/badges update instantly
+                try:
+                    async_to_sync(channel_layer.group_send)(
+                        f'user_{receiver.id}',
+                        {
+                            'type': 'chat_message',
+                            'message': serializer.data,
+                        }
+                    )
+                    async_to_sync(channel_layer.group_send)(
+                        f'user_{sender.id}',
+                        {
+                            'type': 'chat_message',
+                            'message': serializer.data,
+                        }
+                    )
+                except Exception as _e:
+                    logger.warning(f"[REST->WS] Failed to send to user notification groups: {_e}")
             except Exception as ws_exc:
                 logger.error(f"Failed to broadcast WebSocket chat_message: {ws_exc}")
             if chat_message.media:

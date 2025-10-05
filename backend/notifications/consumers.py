@@ -67,6 +67,19 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             "message": message
         }))
 
+    async def chat_message(self, event):
+        """Forward chat_message events to notifications WS clients so the app can update badges/list instantly."""
+        try:
+            payload = event.get("message")
+            logger.info(f"[NotificationConsumer][chat_message] Forwarding chat message: {payload}")
+            await self.send(text_data=json.dumps({
+                "type": "chat_message",
+                **({"match_id": payload.get("match_id")} if isinstance(payload, dict) else {}),
+                "message": payload,
+            }))
+        except Exception as _e:
+            logger.warning(f"[NotificationConsumer][chat_message] Failed to forward: {_e}")
+
 class ChatConsumer(AsyncWebsocketConsumer):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -190,11 +203,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 return
 
             if message_type == 'ping':
-                try:
-                    # Refresh presence TTL on heartbeat
-                    await self.set_user_online(True)
-                except Exception as _e:
-                    logger.warning(f"[Presence] Failed to refresh TTL on ping: {_e}")
+                # Debounced presence TTL refresh
+                now = time.time()
+                if not hasattr(self, '_last_presence_refresh'):
+                    self._last_presence_refresh = 0
+                if now - self._last_presence_refresh > 25:
+                    try:
+                        await self.set_user_online(True)
+                        self._last_presence_refresh = now
+                    except Exception as _e:
+                        logger.warning(f"[Presence] Failed to refresh TTL: {_e}")
                 await self.send(text_data=json.dumps({'type': 'pong'}))
                 return
 
@@ -229,6 +247,24 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def handle_chat_message(self, message_text, temp_id=None):
         """Handle incoming chat message"""
         user = self.scope["user"]
+        # Cancel any pending typing clear task immediately and broadcast typing=false
+        if self.typing_task:
+            try:
+                self.typing_task.cancel()
+            except Exception:
+                pass
+            self.typing_task = None
+        try:
+            await self.channel_layer.group_send(
+                self.room_group_name,
+                {
+                    'type': 'typing_indicator',
+                    'user_id': self.user_id,
+                    'is_typing': False
+                }
+            )
+        except Exception:
+            pass
         
         try:
             logger.info(f"[WebSocket] Handling chat message from {user.username} to {self.chat_partner_id}")
@@ -297,19 +333,30 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # Save message to database
             chat_message = await create_message()
             logger.info(f"[WebSocket] Message created successfully: ID {chat_message.id}")
-            
+
             # Get the saved message with all fields
             saved_message = await get_saved_message(chat_message.id)
-            
+
             # Serialize the message for broadcast
             message_data = await serialize_message(saved_message)
-            
+
             # Attach temp_id if present
             if temp_id:
                 message_data['temp_id'] = temp_id
+
+            # Server-side latency check
+            try:
+                message_age_ms = (time.time() * 1000) - (saved_message.timestamp.timestamp() * 1000)
+                if message_age_ms > 500:
+                    logger.warning(f"[LATENCY] Message {saved_message.id} delayed by {int(message_age_ms)}ms")
+            except Exception:
+                pass
             
-            # Determine if partner is online
-            partner_online = await self.is_user_online(self.chat_partner_id)
+            # Push to Redis cache FIRST (for instant history loads), then broadcast
+            try:
+                push_message_to_cache(int(self.match_id), message_data)
+            except Exception as _e:
+                logger.warning(f"[Cache] push_message_to_cache failed for match_id={self.match_id}: {_e}")
 
             # Broadcast message to all users in the chat
             await self.channel_layer.group_send(
@@ -321,20 +368,29 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     'sender_id': self.user_id
                 }
             )
-            
+
             logger.info(f"[WebSocket] Message broadcasted to group: {self.room_group_name}")
-            
-            # Also send an immediate confirmation to the sender so the client can
-            # replace the optimistic message using temp_id. We keep group echo disabled
-            # for the sender to avoid duplicates, so we send directly here.
+
+            # Also notify per-user notification groups so chat list/badges update instantly
             try:
-                await self.send(text_data=json.dumps({
-                    'type': 'chat_message',
-                    'message': message_data,
-                    'temp_id': temp_id
-                }))
+                # Receiver
+                await self.channel_layer.group_send(
+                    f'user_{self.chat_partner_id}',
+                    {
+                        'type': 'chat_message',
+                        'message': message_data,
+                    }
+                )
+                # Sender (so own chat list reflects latest state too)
+                await self.channel_layer.group_send(
+                    f'user_{self.user_id}',
+                    {
+                        'type': 'chat_message',
+                        'message': message_data,
+                    }
+                )
             except Exception as _e:
-                logger.warning(f"[WebSocket] Failed to send ack to sender for message {message_data.get('id')}: {_e}")
+                logger.warning(f"[WebSocket] Failed to send to user notification groups: {_e}")
 
             # Push to Redis chat cache for instant history loads
             try:
@@ -453,12 +509,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
             logger.error(f"Error sending push notification: {e}")
 
     async def chat_message(self, event):
-        """Handle chat message broadcast; do not echo back to sender"""
-        if event.get('sender_id') != getattr(self, 'user_id', None):
-            await self.send(text_data=json.dumps({
-                'type': 'chat_message',
-                'message': event['message']
-            }))
+        """Handle chat message broadcast and forward to all (sender included). Client dedupes via temp_id."""
+        await self.send(text_data=json.dumps({
+            'type': 'chat_message',
+            'message': event['message'],
+            'temp_id': event.get('temp_id')
+        }))
 
     async def typing_indicator(self, event):
         """Handle typing indicator; do not echo to typer"""
