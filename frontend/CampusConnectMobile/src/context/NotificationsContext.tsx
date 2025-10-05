@@ -38,11 +38,21 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const unreadMatchIdsRef = React.useRef<Set<number>>(new Set());
   // Throttle helpers for badge refresh
   const badgeRefreshTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const lastBadgeRefreshAtRef = React.useRef<number>(0);
   const requestBadgeRefresh = React.useCallback(() => {
     if (badgeRefreshTimerRef.current) return; // coalesce bursts
     badgeRefreshTimerRef.current = setTimeout(async () => {
+      const now = Date.now();
+      // Enforce a minimum interval of 3s between badge refreshes
+      if (now - lastBadgeRefreshAtRef.current < 3000) {
+        if (__DEV__) console.log('[NotificationsContext] Skipping badge refresh (within 3s window)');
+        clearTimeout(badgeRefreshTimerRef.current as any);
+        badgeRefreshTimerRef.current = null;
+        return;
+      }
       try {
         await refreshBadgeCounts();
+        lastBadgeRefreshAtRef.current = Date.now();
       } finally {
         if (badgeRefreshTimerRef.current) {
           clearTimeout(badgeRefreshTimerRef.current);
@@ -239,6 +249,10 @@ const fetchNotifications = async () => {
             
             // Handle chat messages specially for real-time badge updates
             if (data.type === 'chat_message' && data.match_id) {
+              // Ignore optimistic echoes
+              if (data.message && data.message._isOptimistic) {
+                return;
+              }
               const currentChat = global.currentChatRoom;
               const isInThisChat = currentChat?.matchId === data.match_id && 
                                   currentChat?.userId === data.sender_id;

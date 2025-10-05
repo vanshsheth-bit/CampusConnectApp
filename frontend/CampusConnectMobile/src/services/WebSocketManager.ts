@@ -16,6 +16,7 @@ export class WebSocketManager {
   private pendingQueue: any[] = [];
   private isConnecting = false;
   private lastMessageTime = 0;
+  private lastReadSentAt = 0;
   
   // FIX 1: Single-flight connection protection
   private static connectingInstances = new Map<number, Promise<void>>();
@@ -73,6 +74,15 @@ export class WebSocketManager {
   }
 
   async sendObj(obj: any) {
+    // Throttle read receipts to max 1 per second per manager
+    if (obj && obj.type === 'read') {
+      const now = Date.now();
+      if (now - this.lastReadSentAt < 1000) {
+        console.log('[WSManager] Throttling read receipt');
+        return;
+      }
+      this.lastReadSentAt = now;
+    }
     if (this.ws && this.ws.readyState === 1) {
       try { 
         this.ws.send(JSON.stringify(obj)); 
@@ -118,8 +128,8 @@ export class WebSocketManager {
     await AuthManager.getInstance().waitForReady();
     console.log('[WSManager][connect][3] AuthManager ready');
 
-    console.log('[WSManager][connect][4] Getting valid token...');
-    const auth = await AuthManager.getInstance().getValidToken();
+    console.log('[WSManager][connect][4] Getting fresh token for WS...');
+    const auth = await AuthManager.getInstance().getFreshTokenForWS();
     console.log('[WSManager][connect][5] Got auth:', {
       scheme: auth.scheme,
       hasToken: !!auth.token,
@@ -141,7 +151,6 @@ export class WebSocketManager {
       this.ws = new WebSocket(wsUrl);
       console.log('[WSManager][connect][8] WebSocket object created');
     } catch (e) {
-      console.error('[WSManager][connect][ERROR] WebSocket creation failed:', e);
       this.isConnecting = false;
       this.scheduleReconnect();
       return;
@@ -151,7 +160,6 @@ export class WebSocketManager {
       console.log('[WSManager][onopen] WebSocket opened successfully');
       this.isConnecting = false;
       this.emit('open');
-      this.reconnectDelay = 1000;
       
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = setInterval(() => {
@@ -163,15 +171,20 @@ export class WebSocketManager {
       try {
         while (this.pendingQueue.length > 0 && this.ws && this.ws.readyState === 1) {
           const next = this.pendingQueue.shift();
+          if (next && next.type === 'read') {
+            const now = Date.now();
+            if (now - this.lastReadSentAt < 1000) {
+              console.log('[WSManager] Throttling read receipt');
+              this.pendingQueue.unshift(next);
+              break;
+            }
+            this.lastReadSentAt = now;
+          }
           try { this.ws.send(JSON.stringify(next)); } catch {}
         }
       } catch {}
       
-      // Request read receipts
-      setTimeout(() => {
-        console.log('[WSManager] Requesting read receipts');
-        this.sendObj({ type: 'read' });
-      }, 200);
+      // Do not auto-send read receipts here; let the screen logic decide when to send.
     };
 
     this.ws.onclose = (ev) => {

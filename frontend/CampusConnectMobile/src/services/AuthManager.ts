@@ -149,4 +149,56 @@ export class AuthManager {
     }
     return { scheme: null, token: null };
   }
+
+  // WS-only helper: ensure a fresh token for WebSocket connection without causing REST refresh storms.
+  // If access exists and expires within 60s, try to refresh using refresh token. Persist rotated refresh if provided.
+  async getFreshTokenForWS(): Promise<AuthHeader> {
+    await this.waitForReady();
+    // Read current tokens (mirror of getValidToken logic)
+    let access = this.memAccess || await SecureKV.get('@jwt_access') || await AsyncStorage.getItem('@jwt_access');
+    let refresh = this.memRefresh || await SecureKV.get('@jwt_refresh') || await AsyncStorage.getItem('@jwt_refresh');
+    let legacy = this.memLegacy || await SecureKV.get('@auth_token') || await AsyncStorage.getItem('@auth_token');
+
+    // If we have a Bearer that is not expiring soon, use it
+    try {
+      const expSoon = await this.isJwtExpiringSoon(60000);
+      if (access && !expSoon) {
+        return { scheme: 'Bearer', token: access };
+      }
+    } catch {}
+
+    // If expiring soon and refresh exists, refresh once (WS-only path)
+    if (access && refresh) {
+      try {
+        let baseUrl = process.env.EXPO_PUBLIC_API_URL || 'https://campusconnect-backend-366k.onrender.com/api';
+        if (!baseUrl.endsWith('/')) baseUrl += '/';
+        const bare = axios.create({ baseURL: baseUrl, timeout: 10000 });
+        const resp = await bare.post('/jwt/token/refresh/', { refresh });
+        const newAccess: string | undefined = resp.data?.access;
+        const newRefresh: string | undefined = resp.data?.refresh;
+        if (newAccess) {
+          await SecureKV.set('@jwt_access', newAccess);
+          try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+          this.memAccess = newAccess;
+          access = newAccess;
+        }
+        if (newRefresh) {
+          await SecureKV.set('@jwt_refresh', newRefresh);
+          try { await AsyncStorage.setItem('@jwt_refresh', newRefresh); } catch {}
+          this.memRefresh = newRefresh;
+          refresh = newRefresh;
+        }
+        if (newAccess) {
+          return { scheme: 'Bearer', token: newAccess };
+        }
+      } catch {
+        // Ignore and fall back below
+      }
+    }
+
+    // Fallbacks
+    if (legacy) return { scheme: 'Token', token: legacy };
+    if (access) return { scheme: 'Bearer', token: access };
+    return { scheme: null, token: null };
+  }
 }

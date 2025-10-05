@@ -276,8 +276,7 @@ useEffect(() => {
         hasInitiallyScrolled.current = true;
         setShowScrollToBottom(false);
         setUnreadCountInScroll(0);
-        // Proactively send read on focus to prevent tick lag
-        try { wsManagerRef.current?.sendObj({ type: 'read' }); } catch {}
+        // Removed proactive read here to avoid read storms; reads will be sent from throttled paths
       }, 150);
     }
   });
@@ -291,6 +290,8 @@ useEffect(() => {
   // Exponential backoff for reconnection (starts at 1s, caps at 30s)
   const reconnectDelayRef = useRef<number>(1000);
   const lastTypingSentRef = useRef<number>(0);
+  const lastReadSentAtRef = useRef<number>(0);
+
   // Retry WS auth discovery a few times in case login/storage is still initializing
   const tokenRetryAttemptsRef = useRef<number>(0);
   const [typingUserId, setTypingUserId] = useState<number | null>(null);
@@ -547,7 +548,11 @@ useEffect(() => {
                 if (!isInThisChat) {
                   markMessageAsDelivered(data.message.id);
                 } else {
-                  wsManagerRef.current?.sendObj({ type: 'read' });
+                  const now = Date.now();
+                  if (!lastReadSentAtRef.current || now - lastReadSentAtRef.current > 1000) {
+                    try { wsManagerRef.current?.sendObj({ type: 'read' }); } catch {}
+                    lastReadSentAtRef.current = now;
+                  }
                 }
               }
               break;
@@ -662,11 +667,13 @@ useEffect(() => {
   useEffect(() => {
     if (!wsManagerRef.current) return;
     if (messages.length === 0) return;
-    const unreadMessages = messages.filter(msg => msg.sender !== currentUserId && !msg.is_read);
-    if (unreadMessages.length > 0) {
-      // Use WebSocketManager to send read receipts
-      wsManagerRef.current.sendObj({ type: 'read' });
-      // Nudge UI to refresh badges optimistically
+    const hasUnacked = messages.some(
+      (msg: any) => msg.sender !== currentUserId && msg.status !== 'read'
+    );
+    const now = Date.now();
+    if (hasUnacked && now - lastReadSentAtRef.current > 1000) {
+      try { wsManagerRef.current.sendObj({ type: 'read' }); } catch {}
+      lastReadSentAtRef.current = now;
       DeviceEventEmitter.emit('refreshAfterRead');
     }
   }, [messages, currentUserId, wsConnected]);
