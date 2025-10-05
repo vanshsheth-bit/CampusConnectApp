@@ -354,6 +354,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
             except Exception:
                 pass
             
+            # Determine if partner is online (used for push notification decision)
+            try:
+                partner_online = await self.is_user_online(self.chat_partner_id)
+            except Exception:
+                partner_online = False
+            
             # Push to Redis cache FIRST (for instant history loads), then broadcast
             try:
                 push_message_to_cache(int(self.match_id), message_data)
