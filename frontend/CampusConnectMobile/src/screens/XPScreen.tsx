@@ -827,7 +827,7 @@ useEffect(() => {
           DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
           
           // Refresh transaction history to show the latest activity
-          await fetchXPData();
+          await fetchXPData({silent: true});
           
           const xpEarned = res.data.xp_earned || 10;
           const remainingAds = res.data.remaining_ads_today || 0;
@@ -940,7 +940,7 @@ const handleEarnAction = async (action: any) => {
       const res = await api.post('/users/xp/earn/', payload);
       setCurrentXP(res.data.new_xp);
       DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
-      fetchXPData();
+      fetchXPData({silent: true});
       Alert.alert('XP Earned!', res.data.message || `You earned XP from ${action.title}`);
     } catch (err: any) {
       // Handle specific error cases
@@ -1003,7 +1003,7 @@ const handleEarnAction = async (action: any) => {
         DeviceEventEmitter.emit('xpChanged', { delta: -Math.abs(action.xpCost) });
       }
   
-      fetchXPData();
+      fetchXPData({silent: true});
       Alert.alert('XP Spent!', res.data.message || `You spent XP on ${action.title}`);
     } catch (err: any) {
       // Handle specific error cases
