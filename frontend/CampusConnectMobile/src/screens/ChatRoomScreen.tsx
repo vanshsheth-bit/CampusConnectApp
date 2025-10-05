@@ -434,15 +434,15 @@ useEffect(() => {
 
   // WebSocket connection via WebSocketManager
   // FIX 6: Prevent duplicate WebSocket initialization
-const isInitializedRef = useRef(false);
+  const wsInitializedRef = useRef(false);
 
 useEffect(() => {
   if (!matchId) return;
-  if (isInitializedRef.current) {
+  if (wsInitializedRef.current) {
     console.log('[CHATROOM][WS] Already initialized, skipping');
     return;
   }
-  isInitializedRef.current = true;
+  wsInitializedRef.current = true;
   isUnmounting.current = false;
 
   const initWebSocket = async () => {
@@ -463,7 +463,7 @@ useEffect(() => {
         setTimeout(() => {
           if (!isUnmounting.current) {
             console.log('[CHATROOM][WS][7] Retrying WebSocket init...');
-            isInitializedRef.current = false;
+            wsInitializedRef.current = false;
             initWebSocket();
           }
         }, 1000);
@@ -474,72 +474,74 @@ useEffect(() => {
       wsManagerRef.current = manager;
       console.log('[CHATROOM][WS][9] WebSocketManager created');
 
-      manager.on('connecting', () => {
+      // Define stable handler references
+      const onConnecting = () => {
         console.log('[CHATROOM][WS][EVENT] CONNECTING');
         setConnectionStatus('connecting');
-      });
-      manager.on('open', () => {
+      };
+      const onOpen = () => {
         console.log('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
-      });
-      manager.on('close', () => {
+      };
+      const onClose = () => {
         console.log('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
         setWsConnected(false);
         setConnectionStatus('disconnected');
-      });
-      manager.on('error', (err) => {
+      };
+      const onError = (err: any) => {
         console.error('[CHATROOM][WS][EVENT] ERROR:', err);
         setConnectionStatus('disconnected');
-      });
-      manager.on('message', (data: any) => {
+      };
+      const onMessage = (data: any) => {
         try {
           if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
           switch (data.type) {
             case 'connected':
               console.log('[WebSocket] Server confirmed connection');
               break;
-            case 'chat_message':
+            case 'chat_message': {
               const t_before_setMessages = Date.now();
               console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
-
-              // FIX 4: Better deduplication logic
               setMessages(prev => {
                 const t_inside_setState = Date.now();
-                console.log(`[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`);
+                console.log(
+                  `[CHATROOM][MSG] Inside setMessages at ${t_inside_setState} (delay: ${t_inside_setState - t_before_setMessages}ms)`
+                );
 
                 const messageId = data?.message?.id;
                 const tempId = data?.temp_id;
-                
+
                 // Remove optimistic message if temp_id present
                 let updated = tempId ? prev.filter(m => m.id !== tempId) : prev;
-      
+
                 // Ignore duplicate server message (by id)
                 if (messageId && updated.some(m => String(m.id) === String(messageId))) {
                   console.log('[CHATROOM][MSG] Duplicate message ignored:', messageId);
                   return updated;
                 }
-      
+
                 // Append new server message
                 console.log('[CHATROOM][MSG] Adding new message:', messageId);
                 return [...updated, data.message];
               });
 
               const t_after_setMessages = Date.now();
-              console.log(`[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`);
+              console.log(
+                `[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`
+              );
 
               // Delivered/read logic
               if (data.message.receiver === currentUserId) {
-                const isInThisChat = global.currentChatRoom?.matchId === matchId;
+                const isInThisChat = (global as any).currentChatRoom?.matchId === matchId;
                 if (!isInThisChat) {
                   markMessageAsDelivered(data.message.id);
                 } else {
-                  if (wsManagerRef.current) {
-                    wsManagerRef.current.sendObj({ type: 'read' });
-                  }
+                  wsManagerRef.current?.sendObj({ type: 'read' });
                 }
               }
               break;
+            }
             case 'typing':
               if (data.user_id !== currentUserId) {
                 setIsTyping(data.is_typing);
@@ -554,9 +556,9 @@ useEffect(() => {
               }
               break;
             case 'status_update':
-              setMessages(prev => prev.map(msg => 
-                msg.id === data.message_id ? { ...msg, status: data.status } : msg
-              ));
+              setMessages(prev =>
+                prev.map(msg => (msg.id === data.message_id ? { ...msg, status: data.status } : msg))
+              );
               break;
             case 'user_status':
               if (data.user_id === userId) setIsUserOnline(data.status === 'online');
@@ -564,23 +566,26 @@ useEffect(() => {
             case 'pong':
             case 'message_deleted':
               setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
-              if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
+              if (selectionMode)
+                setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
               break;
             case 'messages_deleted':
               if (data.message_ids && Array.isArray(data.message_ids)) {
                 setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
-                if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
-                if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
+                if (selectionMode)
+                  setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
+                if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id)))
+                  setSelectionMode(false);
               }
               break;
             case 'message_ack':
               console.log('[WebSocket] Received message ACK for temp_id:', data.temp_id);
               if (data.temp_id && data.message) {
-                setMessages(prev => prev.map(msg => 
-                  msg.id === data.temp_id 
-                    ? { ...msg, ...data.message, status: 'sent' }
-                    : msg
-                ));
+                setMessages(prev =>
+                  prev.map(msg =>
+                    msg.id === data.temp_id ? { ...msg, ...data.message, status: 'sent' } : msg
+                  )
+                );
               }
               break;
             case 'error':
@@ -593,30 +598,46 @@ useEffect(() => {
         } catch (e) {
           console.log('[WebSocket] message handler error', e);
         }
-      });
+      };
 
-      console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
-      manager.start();
-      console.log('[CHATROOM][WS][11] WebSocket start() called');
+      // Idempotent listener wiring: remove then add
+      manager.off('connecting', onConnecting);
+      manager.off('open', onOpen);
+      manager.off('close', onClose);
+      manager.off('error', onError);
+      manager.off('message', onMessage);
+      manager.on('connecting', onConnecting);
+      manager.on('open', onOpen);
+      manager.on('close', onClose);
+      manager.on('error', onError);
+      manager.on('message', onMessage);
+      
+
+      if (!manager.isReady()) {
+        console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
+      await manager.start();
+        console.log('[CHATROOM][WS][11] WebSocket start() awaited');
+      } else {
+        console.log('[CHATROOM][WS] Manager already connected');
+      }
     } catch (error) {
       console.error('[CHATROOM][WS][ERROR] Exception during init:', error);
-      isInitializedRef.current = false;
+      wsInitializedRef.current = false;
     }
   };
 
   initWebSocket();
 
   return () => {
-    console.log('[CHATROOM][WS][CLEANUP] Unmounting, stopping WebSocket');
-    isUnmounting.current = true;
-    isInitializedRef.current = false;
-    try { wsManagerRef.current?.stop(); } catch {}
+    console.log('[CHATROOM][WS][CLEANUP] Unmounting, not stopping manager (pool-managed)');    isUnmounting.current = true;
+    wsInitializedRef.current = false;
+    //try { wsManagerRef.current?.stop(); } catch {}
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
     if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
     if (reconnectTimeoutRef.current) { clearTimeout(reconnectTimeoutRef.current); reconnectTimeoutRef.current = null; }
     tokenRetryAttemptsRef.current = 0;
   };
-}, [matchId, currentUserId, isBlockedByMe, hasBlockedMe, selectionMode, selectedMessages]);
+}, [matchId]);
 
   // Poll for partner's online status every 15 seconds
   useEffect(() => {
