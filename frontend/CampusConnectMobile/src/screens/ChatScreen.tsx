@@ -44,6 +44,15 @@ const ChatScreen = () => {
 
   const fetchMatches = useCallback(async () => {
     console.log('[ChatScreen] fetchMatches called');
+    
+    // Prevent concurrent fetches
+    const now = Date.now();
+    if (now - lastFetchAtRef.current < 500) {
+      console.log('[ChatScreen] Fetch request throttled (too soon)');
+      return;
+    }
+    lastFetchAtRef.current = now;
+    
     // Only show full-screen loader if we don't have any data yet
     setLoading(prev => (matches.length === 0));
     try {
@@ -62,8 +71,11 @@ const ChatScreen = () => {
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
       setUnreadChatUsersCount(unreadUsers);
       console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
-      // Cache fresh list for instant next open
-      try { await AsyncStorage.setItem('@cached_chat_list', JSON.stringify(matchesList)); } catch {}
+      // Cache fresh list for instant next open with timestamp
+      try { 
+        await AsyncStorage.setItem('@cached_chat_list', JSON.stringify(matchesList));
+        await AsyncStorage.setItem('@cached_chat_list_time', Date.now().toString());
+      } catch {}
       lastFetchAtRef.current = Date.now();
     } catch (err) {
       setMatches([]);
@@ -123,9 +135,18 @@ const ChatScreen = () => {
         const cached = await AsyncStorage.getItem('@cached_chat_list');
         if (cached && mounted) {
           const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed)) {
-            setMatches(parsed);
-            setLoading(false);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            // Check cache age (don't use if > 5 minutes old)
+            const cacheTime = await AsyncStorage.getItem('@cached_chat_list_time');
+            const cacheAge = cacheTime ? Date.now() - parseInt(cacheTime) : Infinity;
+            
+            if (cacheAge < 5 * 60 * 1000) { // 5 minutes
+              console.log('[ChatScreen] Using cached chat list (age:', Math.floor(cacheAge/1000), 'seconds)');
+              setMatches(parsed);
+              setLoading(false);
+            } else {
+              console.log('[ChatScreen] Cache too old, will fetch fresh');
+            }
           }
         }
       } catch {}
@@ -142,14 +163,42 @@ const ChatScreen = () => {
       const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); fetchMatches(); });
       const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); fetchMatches(); });
       // Increment unread for a specific match instantly when notified by NotificationsContext
-      const sub7 = DeviceEventEmitter.addListener('chatUnreadIncrement', (evt: any) => {
+      const sub7 = DeviceEventEmitter.addListener('chatUnreadIncrement', async (evt: any) => {
         try {
           const matchId = evt?.matchId;
           if (!matchId) return;
-          setMatches(prev => prev.map(m => (
-            m.match_id === matchId ? { ...m, unread_count: (m.unread_count || 0) + 1 } : m
-          )));
-        } catch {}
+          
+          console.log('[ChatScreen] Incrementing unread count for match:', matchId);
+          
+          // Update UI immediately
+          setMatches(prev => {
+            const updated = prev.map(m => {
+              if (m.match_id === matchId) {
+                return { 
+                  ...m, 
+                  unread_count: (m.unread_count || 0) + 1,
+                  last_message_time: new Date().toISOString() // Update timestamp
+                };
+              }
+              return m;
+            });
+            
+            // Re-sort to move updated chat to top
+            return updated.sort((a, b) => {
+              const ta = a?.last_message_time ? new Date(a.last_message_time).getTime() : 0;
+              const tb = b?.last_message_time ? new Date(b.last_message_time).getTime() : 0;
+              return tb - ta;
+            });
+          });
+          
+          // Invalidate cache so next open gets fresh data
+          try {
+            await AsyncStorage.removeItem('@cached_chat_list');
+            await AsyncStorage.removeItem('@cached_chat_list_time');
+          } catch {}
+        } catch (err) {
+          console.error('[ChatScreen] Error in chatUnreadIncrement:', err);
+        }
       });
 
       return () => { sub1.remove(); sub2.remove(); sub3.remove(); sub4.remove(); sub5.remove(); if (sub6) sub6.remove(); if (sub7) sub7.remove(); };

@@ -15,6 +15,8 @@ export class WebSocketManager {
   private reconnectTimer: any = null;
   private listeners: Map<Events, Set<Listener>> = new Map();
   private pendingQueue: any[] = [];
+  private isConnecting = false; // Track connection attempts
+  private lastMessageTime = 0; // Track last successful message
 
   constructor(matchId: number) {
     this.matchId = matchId;
@@ -51,9 +53,23 @@ export class WebSocketManager {
   async sendObj(obj: any) {
     // If socket is open, send immediately; otherwise buffer and flush on open
     if (this.ws && this.ws.readyState === 1) {
-      try { this.ws.send(JSON.stringify(obj)); } catch {}
+      try { 
+        this.ws.send(JSON.stringify(obj)); 
+        this.lastMessageTime = Date.now();
+        console.log('[WSManager] Sent message type:', obj.type);
+      } catch (err) {
+        console.error('[WSManager] Send failed:', err);
+        this.pendingQueue.push(obj);
+      }
     } else {
+      console.log('[WSManager] Socket not ready, queueing message type:', obj.type);
       this.pendingQueue.push(obj);
+      
+      // If not connecting yet, try to connect
+      if (!this.isConnecting && !this.stopped) {
+        console.log('[WSManager] Attempting to connect for queued message');
+        this.connect();
+      }
     }
   }
 
@@ -62,6 +78,13 @@ export class WebSocketManager {
       console.log('[WSManager][connect] Stopped, aborting');
       return;
     }
+    
+    if (this.isConnecting) {
+      console.log('[WSManager][connect] Already connecting, skipping');
+      return;
+    }
+    
+    this.isConnecting = true;
     console.log('[WSManager][connect][1] Starting connection for match:', this.matchId);
     this.emit('connecting');
 
@@ -98,6 +121,7 @@ export class WebSocketManager {
 
     this.ws.onopen = () => {
       console.log('[WSManager][onopen] WebSocket opened successfully');
+      this.isConnecting = false; // Reset connecting flag
       this.emit('open');
       // reset backoff
       this.reconnectDelay = 1000;
@@ -123,6 +147,7 @@ export class WebSocketManager {
 
     this.ws.onclose = (ev) => {
       console.log('[WSManager][onclose] WebSocket closed:', { code: ev.code, reason: ev.reason });
+      this.isConnecting = false; // Reset connecting flag
       this.emit('close', ev);
       if (this.heartbeatTimer) { clearInterval(this.heartbeatTimer); this.heartbeatTimer = null; }
       if (!this.stopped && ev.code !== 1000) {

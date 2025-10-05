@@ -87,8 +87,15 @@ const bare = axios.create({
   timeout: 10000,
 });
 
+// Single-flight guard for proactive refresh to prevent 429 Too Many Requests
+let proactiveRefreshing = false;
+let lastProactiveAt = 0;
+
 api.interceptors.request.use(async (config) => {
-    await AuthManager.getInstance().waitForReady();
+  // Add retry/trace configuration to config object
+  if (!config.headers) config.headers = {} as any;
+  (config.headers as any)['X-Request-ID'] = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  await AuthManager.getInstance().waitForReady();
   // Ensure auth manager is ready and try proactive refresh if needed
   try {
     await AuthManager.getInstance().waitForReady();
@@ -99,16 +106,24 @@ api.interceptors.request.use(async (config) => {
       // Lightweight expiry check via AuthManager
       const expiring = await AuthManager.getInstance().isJwtExpiringSoon(60000);
       if (expiring) {
-        try {
-          const resp = await bare.post('/jwt/token/refresh/', { refresh });
-          const newAccess: string = resp.data?.access;
-          if (newAccess) {
-            await SecureKV.set('@jwt_access', newAccess);
-            // Mirror to AsyncStorage for cold-start fallback
-            try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+        const now = Date.now();
+        // Only allow one proactive refresh per 30s window
+        if (!proactiveRefreshing && now - lastProactiveAt > 30000) {
+          proactiveRefreshing = true;
+          try {
+            const resp = await bare.post('/jwt/token/refresh/', { refresh });
+            const newAccess: string = resp.data?.access;
+            if (newAccess) {
+              await SecureKV.set('@jwt_access', newAccess);
+              // Mirror to AsyncStorage for cold-start fallback
+              try { await AsyncStorage.setItem('@jwt_access', newAccess); } catch {}
+            }
+          } catch (e) {
+            // best-effort; response interceptor will still handle 401 later
+          } finally {
+            lastProactiveAt = Date.now();
+            proactiveRefreshing = false;
           }
-        } catch (e) {
-          // best-effort; response interceptor will still handle 401 later
         }
       }
     }

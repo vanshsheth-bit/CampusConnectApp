@@ -473,29 +473,51 @@ useEffect(() => {
               case 'connected':
                 console.log('[WebSocket] Server confirmed connection');
                 break;
-              case 'chat_message':
-                console.log('[WebSocket] Adding new message to chat');
-                if (data.temp_id) {
-                  setMessages(prev => prev.map(msg => 
-                    msg.id === data.temp_id || msg.id === data.message.id
-                      ? data.message
-                      : msg
-                  ));
-                } else {
-                  setMessages(prev => {
-                    const messageExists = prev.some(msg => 
-                      msg.id === data.message.id ||
-                      (msg.message === data.message.message &&
-                       msg.sender === data.message.sender &&
-                       Math.abs(new Date(msg.timestamp).getTime() - new Date(data.message.timestamp).getTime()) < 5000)
-                    );
-                    return messageExists ? prev : [...prev, data.message];
+                case 'chat_message':
+                  console.log('[WebSocket] Received chat_message event', {
+                    hasTempId: !!data.temp_id,
+                    messageId: data.message?.id,
+                    sender: data.message?.sender,
+                    receiver: data.message?.receiver
                   });
-                }
-                if (data.message.receiver === currentUserId) {
-                  markMessageAsDelivered(data.message.id);
-                }
-                break;
+                  
+                  setMessages(prev => {
+                    // Step 1: Remove the optimistic message if this is confirmation
+                    let updatedMessages = prev;
+                    if (data.temp_id) {
+                      console.log('[WebSocket] Removing optimistic message with temp_id:', data.temp_id);
+                      updatedMessages = prev.filter(msg => msg.id !== data.temp_id);
+                    }
+                    
+                    // Step 2: Check if this message already exists by server ID
+                    const existingIndex = updatedMessages.findIndex(msg => msg.id === data.message.id);
+                    
+                    if (existingIndex !== -1) {
+                      // Update existing message (for status changes like read receipts)
+                      console.log('[WebSocket] Updating existing message:', data.message.id);
+                      return updatedMessages.map((msg, idx) => 
+                        idx === existingIndex ? { ...msg, ...data.message } : msg
+                      );
+                    } else {
+                      // Add new message
+                      console.log('[WebSocket] Adding new message:', data.message.id);
+                      return [...updatedMessages, data.message];
+                    }
+                  });
+                  
+                  // Mark as delivered if I'm the receiver and not in this chat
+                  if (data.message.receiver === currentUserId) {
+                    const isInThisChat = global.currentChatRoom?.matchId === matchId;
+                    if (!isInThisChat) {
+                      markMessageAsDelivered(data.message.id);
+                    } else {
+                      // If in this chat, mark as read immediately
+                      if (wsManagerRef.current) {
+                        wsManagerRef.current.sendObj({ type: 'read' });
+                      }
+                    }
+                  }
+                  break;
               case 'typing':
                 if (data.user_id !== currentUserId) {
                   setIsTyping(data.is_typing);
@@ -518,7 +540,6 @@ useEffect(() => {
                 if (data.user_id === userId) setIsUserOnline(data.status === 'online');
                 break;
               case 'pong':
-                break;
               case 'message_deleted':
                 setMessages(prev => prev.filter(msg => msg.id !== parseInt(data.message_id)));
                 if (selectionMode) setSelectedMessages(prev => prev.filter(id => id !== parseInt(data.message_id)));
@@ -528,6 +549,17 @@ useEffect(() => {
                   setMessages(prev => prev.filter(msg => !data.message_ids.includes(msg.id)));
                   if (selectionMode) setSelectedMessages(prev => prev.filter(id => !data.message_ids.includes(id)));
                   if (selectionMode && selectedMessages.every(id => data.message_ids.includes(id))) setSelectionMode(false);
+                }
+                break;
+              case 'message_ack':
+                // Server acknowledged message receipt
+                console.log('[WebSocket] Received message ACK for temp_id:', data.temp_id);
+                if (data.temp_id && data.message) {
+                  setMessages(prev => prev.map(msg => 
+                    msg.id === data.temp_id 
+                      ? { ...msg, ...data.message, status: 'sent' }
+                      : msg
+                  ));
                 }
                 break;
               case 'error':
@@ -624,14 +656,17 @@ useEffect(() => {
   const handleTyping = (text: string) => {
     setInput(text);
     const isTypingNow = text.length > 0;
-    if (wsManagerRef.current) {
+    
+    if (wsManagerRef.current && wsConnected) {
       const now = Date.now();
       if (isTypingNow) {
+        // Only send typing indicator every 2 seconds to avoid flooding
         if (now - lastTypingSentRef.current > 2000) {
           wsManagerRef.current.sendObj({ type: 'typing', is_typing: true });
           lastTypingSentRef.current = now;
         }
       } else {
+        // Immediately send "stopped typing" when input is cleared
         wsManagerRef.current.sendObj({ type: 'typing', is_typing: false });
         lastTypingSentRef.current = 0;
       }
@@ -649,79 +684,113 @@ useEffect(() => {
     const messageText = input.trim();
     setInput('');
     setSending(true);
-    isSendingMessage.current = true; // ADD THIS LINE
+    isSendingMessage.current = true;
 
-    // Generate a unique temporary ID for this message to track it
-    const tempMessageId = `temp-${Date.now()}`;
+    // Generate unique temp ID with random suffix to prevent collisions
+    const tempMessageId = `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}` ;
     
+    const optimisticMessage = {
+      id: tempMessageId,
+      sender: currentUserId,
+      receiver: userId,
+      message: messageText,
+      timestamp: new Date().toISOString(),
+      status: 'sending', // Changed from 'sent' to 'sending'
+      match_id: matchId,
+      is_read: false,
+      _isOptimistic: true
+    };
+
     try {
-      console.log('[WebSocket] send requested');
-      // Helper to push optimistic message once
-      const optimisticMessage = {
-        id: tempMessageId,
-        sender: currentUserId,
-        receiver: userId,
-        message: messageText,
-        timestamp: new Date().toISOString(),
-        status: 'sent',
-        match_id: matchId,
-        is_read: false,
-        _isOptimistic: true
-      };
+      console.log('[WebSocket] Preparing to send message');
+      
+      // Add optimistic message immediately
+      setMessages(prev => [...prev, optimisticMessage]);
 
-      const sendOverWebSocket = () => {
-        console.log('[WebSocket] Sending message via WebSocket');
-        setMessages(prev => [...prev, optimisticMessage]);
-        wsManagerRef.current?.sendObj({ type: 'message', message: messageText, temp_id: tempMessageId });
-       
-      };
-
-      if (wsConnected) {
-        sendOverWebSocket();
+      if (wsConnected && wsManagerRef.current) {
+        console.log('[WebSocket] Sending via WebSocket');
+        
+        // Send message
+        wsManagerRef.current.sendObj({ 
+          type: 'message', 
+          message: messageText, 
+          temp_id: tempMessageId 
+        });
+        
+        // The WebSocket 'message' event handler will replace this optimistic message
+        // when server confirms with 'chat_message' type
+        
       } else {
-        // If connecting or closing, wait briefly then try once
+        // WebSocket not ready, use REST API
+        console.log('[REST] WebSocket not connected, using REST API fallback');
+        
+        // Wait a moment for WebSocket to potentially connect
         await new Promise(r => setTimeout(r, 500));
-        if (wsConnected) {
-          sendOverWebSocket();
+        
+        if (wsConnected && wsManagerRef.current) {
+          // WebSocket connected during wait
+          console.log('[WebSocket] Connection established during wait, sending via WebSocket');
+          wsManagerRef.current.sendObj({ 
+            type: 'message', 
+            message: messageText, 
+            temp_id: tempMessageId 
+          });
         } else {
-          console.log('[WebSocket] Still not ready after retry, using REST API fallback');
-          const response = await api.post('/chat/send/', { receiver_id: userId, message: messageText });
+          // Still not connected, use REST
+          console.log('[REST] Sending message via REST API');
+          const response = await api.post('/chat/send/', { 
+            receiver_id: userId, 
+            message: messageText 
+          });
+          
           if (response.data) {
+            // Replace optimistic message with server response
+            setMessages(prev => prev.map(msg => 
+              msg.id === tempMessageId ? response.data : msg
+            ));
             console.log('[REST] Message sent successfully via REST API');
-            setMessages(prev => [...prev, response.data]);
           }
         }
       }
       
-      // Emit event to refresh chat list after sending
+      // Emit event to refresh chat list
       DeviceEventEmitter.emit('refreshAfterSend');
       
     } catch (error: any) {
       console.error('Error sending message:', error);
       
-      // More specific error handling
-      let errorMessage = 'Failed to send message. Please try again.';
+      // Mark message as failed instead of removing it
+      setMessages(prev => prev.map(msg => 
+        msg.id === tempMessageId 
+          ? { ...msg, status: 'failed', _isFailed: true } 
+          : msg
+      ));
       
-      if (error.response) {
-        if (error.response.status === 403) {
-          errorMessage = 'You cannot send messages to this user.';
-        } else if (error.response.status === 400) {
-          errorMessage = 'Invalid message. Please check your input.';
-        } else if (error.response.data && error.response.data.error) {
-          errorMessage = error.response.data.error;
-        }
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
+      isSendingMessage.current = false;
       
-      Alert.alert('Error', errorMessage);
-      // Restore the message text if sending failed
-      setInput(messageText);
-      isSendingMessage.current = false; // ADD THIS LINE
-
+      // Show retry option
+      Alert.alert(
+        'Failed to send message', 
+        'Would you like to retry?',
+        [
+          { 
+            text: 'Delete', 
+            style: 'destructive',
+            onPress: () => {
+              setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
+            }
+          },
+          { 
+            text: 'Retry', 
+            onPress: () => {
+              setInput(messageText);
+              setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
+            }
+          }
+        ]
+      );
       
-      // Remove the optimistic message if there was an error
-      setMessages(prev => prev.filter(msg => msg.id !== tempMessageId));
+      return; // Exit early, don't restore input
     } finally {
       setSending(false);
     }

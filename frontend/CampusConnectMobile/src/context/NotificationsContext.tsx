@@ -36,6 +36,21 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
   const [unreadLikedByCount, setUnreadLikedByCount] = useState(0);
   // Track distinct matches that currently have unread messages (optimistic)
   const unreadMatchIdsRef = React.useRef<Set<number>>(new Set());
+  // Throttle helpers for badge refresh
+  const badgeRefreshTimerRef = React.useRef<NodeJS.Timeout | null>(null);
+  const requestBadgeRefresh = React.useCallback(() => {
+    if (badgeRefreshTimerRef.current) return; // coalesce bursts
+    badgeRefreshTimerRef.current = setTimeout(async () => {
+      try {
+        await refreshBadgeCounts();
+      } finally {
+        if (badgeRefreshTimerRef.current) {
+          clearTimeout(badgeRefreshTimerRef.current);
+          badgeRefreshTimerRef.current = null;
+        }
+      }
+    }, 800); // run at most ~1x per 800ms burst
+  }, []);
   
   // Load cached notifications and badge counts instantly
   useEffect(() => {
@@ -83,10 +98,19 @@ export const NotificationsProvider = ({ children }: { children: ReactNode }) => 
     const chatOpenedListener = DeviceEventEmitter.addListener('chatOpened', (evt: any) => {
       const matchId = evt?.matchId;
       if (!matchId) return;
+      
+      console.log('[NotificationsContext] Chat opened for match:', matchId);
+      
       if (unreadMatchIdsRef.current.has(matchId)) {
+        console.log('[NotificationsContext] Removing from unread set');
         unreadMatchIdsRef.current.delete(matchId);
         setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
       }
+      
+      // Also trigger a badge refresh to sync with server
+      setTimeout(() => {
+        requestBadgeRefresh();
+      }, 1000); // Small delay to let server process read receipts
     });
     
     return () => {
@@ -212,75 +236,61 @@ const fetchNotifications = async () => {
           if (__DEV__) console.log('[NotificationsContext][WebSocket] Message received');
           try {
             const data = JSON.parse(event.data);
+            
+            // Handle chat messages specially for real-time badge updates
+            if (data.type === 'chat_message' && data.match_id) {
+              const currentChat = global.currentChatRoom;
+              const isInThisChat = currentChat?.matchId === data.match_id && 
+                                  currentChat?.userId === data.sender_id;
+              
+              if (!isInThisChat) {
+                // User is not viewing this chat, increment badge
+                if (!unreadMatchIdsRef.current.has(data.match_id)) {
+                  console.log('[NotificationsContext] New unread chat from match:', data.match_id);
+                  unreadMatchIdsRef.current.add(data.match_id);
+                  setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
+                }
+                
+                // Inform ChatScreen to update this specific chat's unread count
+                DeviceEventEmitter.emit('chatUnreadIncrement', { matchId: data.match_id });
+                
+                // Show in-app banner if not in any chat room
+                if (!currentChat && data.sender_username && data.message) {
+                  const bannerPayload = {
+                    title: data.sender_username,
+                    message: data.message,
+                    matchId: data.match_id,
+                    userId: data.sender_id,
+                    photo: data.sender_photo || null
+                  };
+                  
+                  setTimeout(() => {
+                    if (__DEV__) console.log('[NotificationsContext] Showing in-app banner');
+                    DeviceEventEmitter.emit('showInAppBanner', bannerPayload);
+                  }, 0);
+                }
+              } else {
+                console.log('[NotificationsContext] User is in this chat, not incrementing badge');
+              }
+              
+              // Always refresh chat list for message preview update
+              DeviceEventEmitter.emit('refreshChatList');
+              
+              // Debounced badge refresh for accuracy
+              requestBadgeRefresh();
+              
+              return; // Exit early after handling chat message
+            }
+            
+            // Handle other notification types
             if (data.message) {
-              // If it's a chat or like notification, refresh badge counts
               const msg = data.message.toLowerCase();
-              // WhatsApp-like: update badge for any chat, message, like, liked, or notification event
               if (
-                msg.includes('message') ||
-                msg.includes('chat') ||
                 msg.includes('like') ||
                 msg.includes('liked') ||
                 msg.includes('notification')
               ) {
-                // For chat messages, immediately update the unreadChatUsersCount
-                if (data.type === 'chat_message' && data.match_id) {
-                  // Only increment if we're not in the chat room with this user
-                  if (
-                    !global.currentChatRoom ||
-                    global.currentChatRoom.matchId !== data.match_id ||
-                    global.currentChatRoom.userId !== data.sender_id
-                  ) {
-                    // Real-time per-match tracking to avoid double count
-                    if (!unreadMatchIdsRef.current.has(data.match_id)) {
-                      unreadMatchIdsRef.current.add(data.match_id);
-                      setUnreadChatUsersCount(unreadMatchIdsRef.current.size);
-                    }
-                    // Inform ChatScreen to bump that chat's unread_count immediately
-                    DeviceEventEmitter.emit('chatUnreadIncrement', { matchId: data.match_id });
-                  }
-                }
-                
-                // Still refresh badge counts for complete accuracy (but the UI will already be updated)
-                refreshBadgeCounts();
-                
-                // Trigger chat list refresh in ChatScreen for real-time update
-                if (__DEV__) console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshAfterSend');
-                DeviceEventEmitter.emit('refreshAfterSend');
-                if (__DEV__) console.log('[NotificationsContext][DeviceEventEmitter] Emitting refreshChatList');
-                DeviceEventEmitter.emit('refreshChatList');
-                
-                // Foreground notification: Only show if not already in the relevant chat room
-                if (data.type === 'chat_message' && data.message && data.match_id) {
-                  
-                  
-                  // In-app banner: Only show if not in the relevant ChatRoom
-                  if (
-                    !global.currentChatRoom ||
-                    global.currentChatRoom.matchId !== data.match_id ||
-                    global.currentChatRoom.userId !== data.sender_id
-                  ) {
-                    const bannerPayload = {
-                      title: data.sender_username ? `${data.sender_username}` : 'New Message',
-                      message: data.message,
-                      matchId: data.match_id,
-                      userId: data.sender_id,
-                      photo: data.sender_photo || null
-                    };
-                    if (__DEV__) console.log('[NotificationsContext][DEBUG] Preparing to emit showInAppBanner');
-                    
-                    try {
-                      // Use setTimeout to ensure this runs after the current execution context
-                      setTimeout(() => {
-                        if (__DEV__) console.log('[NotificationsContext][DEBUG] Emitting showInAppBanner event');
-                        DeviceEventEmitter.emit('showInAppBanner', bannerPayload);
-                        if (__DEV__) console.log('[NotificationsContext][DEBUG] Successfully emitted showInAppBanner event');
-                      }, 0);
-                    } catch (error) {
-                      if (__DEV__) console.error('[NotificationsContext][ERROR] Failed to emit showInAppBanner event:', error);
-                    }
-                  }
-                }
+                requestBadgeRefresh();
               }
             }
           } catch {}
@@ -292,7 +302,6 @@ const fetchNotifications = async () => {
       subscription?.remove();
     };
   }, []);
-
   return (
     <NotificationsContext.Provider value={{ 
       notifications, 
