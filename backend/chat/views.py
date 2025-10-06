@@ -284,6 +284,11 @@ class SendMessageView(APIView):
                 return Response({'error': f'Failed to create message: {str(e)}'}, status=500)
 
         serializer = ChatMessageSerializer(chat_message, context={'request': request})
+        # Push the freshly sent message into Redis cache so subsequent history fetches are up-to-date
+        try:
+            push_message_to_cache(match.id, serializer.data)
+        except Exception as _e:
+            logger.warning(f"[Cache] push_message_to_cache failed: {_e}")
         logger.debug("Message serialized successfully")
         logger.info("Message sent successfully")
         # FCM push for new message

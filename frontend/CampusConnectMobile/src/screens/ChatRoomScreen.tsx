@@ -437,6 +437,15 @@ useEffect(() => {
   // FIX 6: Prevent duplicate WebSocket initialization
   const wsInitializedRef = useRef(false);
 
+  // Stable handler references so off() can remove the exact same functions
+  const wsHandlersRef = useRef<{
+    onConnecting?: () => void;
+    onOpen?: () => void;
+    onClose?: () => void;
+    onError?: (err: any) => void;
+    onMessage?: (data: any) => void;
+  }>({});
+
 useEffect(() => {
   if (!matchId) return;
   if (wsInitializedRef.current) {
@@ -474,6 +483,15 @@ useEffect(() => {
       const manager = webSocketPool.get(matchId);
       wsManagerRef.current = manager;
       console.log('[CHATROOM][WS][9] WebSocketManager created');
+
+      // Detach any previously registered listeners using stored refs
+      try {
+        if (wsHandlersRef.current.onConnecting) manager.off('connecting', wsHandlersRef.current.onConnecting);
+        if (wsHandlersRef.current.onOpen)       manager.off('open',       wsHandlersRef.current.onOpen);
+        if (wsHandlersRef.current.onClose)      manager.off('close',      wsHandlersRef.current.onClose);
+        if (wsHandlersRef.current.onError)      manager.off('error',      wsHandlersRef.current.onError);
+        if (wsHandlersRef.current.onMessage)    manager.off('message',    wsHandlersRef.current.onMessage);
+      } catch {}
 
       // Define stable handler references
       const onConnecting = () => {
@@ -613,17 +631,19 @@ useEffect(() => {
         }
       };
 
-      // Idempotent listener wiring: remove then add
-      manager.off('connecting', onConnecting);
-      manager.off('open', onOpen);
-      manager.off('close', onClose);
-      manager.off('error', onError);
-      manager.off('message', onMessage);
-      manager.on('connecting', onConnecting);
-      manager.on('open', onOpen);
-      manager.on('close', onClose);
-      manager.on('error', onError);
-      manager.on('message', onMessage);
+            // Save handler refs so we can detach them later
+            wsHandlersRef.current.onConnecting = onConnecting;
+            wsHandlersRef.current.onOpen       = onOpen;
+            wsHandlersRef.current.onClose      = onClose;
+            wsHandlersRef.current.onError      = onError;
+            wsHandlersRef.current.onMessage    = onMessage;
+      
+            // Register listeners with stable refs
+            manager.on('connecting', wsHandlersRef.current.onConnecting);
+            manager.on('open',       wsHandlersRef.current.onOpen);
+            manager.on('close',      wsHandlersRef.current.onClose);
+            manager.on('error',      wsHandlersRef.current.onError);
+            manager.on('message',    wsHandlersRef.current.onMessage);
       
 
       if (!manager.isReady()) {
@@ -642,8 +662,22 @@ useEffect(() => {
   initWebSocket();
 
   return () => {
-    console.log('[CHATROOM][WS][CLEANUP] Unmounting, not stopping manager (pool-managed)');    isUnmounting.current = true;
+    console.log('[CHATROOM][WS][CLEANUP] Unmounting, not stopping manager (pool-managed)');
+    isUnmounting.current = true;
     wsInitializedRef.current = false;
+
+    // Detach listeners using stored refs to avoid accumulation
+    try {
+      const m = wsManagerRef.current;
+      if (m) {
+        if (wsHandlersRef.current.onConnecting) m.off('connecting', wsHandlersRef.current.onConnecting);
+        if (wsHandlersRef.current.onOpen)       m.off('open',       wsHandlersRef.current.onOpen);
+        if (wsHandlersRef.current.onClose)      m.off('close',      wsHandlersRef.current.onClose);
+        if (wsHandlersRef.current.onError)      m.off('error',      wsHandlersRef.current.onError);
+        if (wsHandlersRef.current.onMessage)    m.off('message',    wsHandlersRef.current.onMessage);
+      }
+    } catch {}
+
     //try { wsManagerRef.current?.stop(); } catch {}
     if (typingTimeout.current) clearTimeout(typingTimeout.current);
     if (heartbeatIntervalRef.current) { clearInterval(heartbeatIntervalRef.current); heartbeatIntervalRef.current = null; }
