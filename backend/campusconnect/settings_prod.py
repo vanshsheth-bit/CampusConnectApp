@@ -370,3 +370,11 @@ if CLOUDINARY_STORAGE and 'cloudinary' not in INSTALLED_APPS:
     INSTALLED_APPS.insert(1, 'cloudinary')
 
 # Auto-populate colleges on startup - moved to apps.py
+
+# settings_prod.py
+ALLOWED_COLLEGE_DOMAINS = [
+    'du.ac.in', 'iitb.ac.in', 'vjti.ac.in', 'sakec.ac.in',
+    'dtu.ac.in', 'iiitd.ac.in', 'sjec.ac.in', 'mit.edu',
+    'ucla.edu','somaiya.edu',
+]
+TRUSTED_EMAIL_DOMAINS = ['vjti.ac.in', 'somaiya.edu', 'sakec.ac.in']

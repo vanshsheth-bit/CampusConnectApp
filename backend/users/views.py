@@ -110,7 +110,7 @@ class RegisterView(APIView):
         # Initialize flags
         gender_conflict = False
         domain_unverified = False
-        id_missing = False
+        #id_missing = False
         
         # Check gender conflict
         existing_users = CustomUser.objects.filter(email=email)
@@ -128,8 +128,8 @@ class RegisterView(APIView):
                 domain_unverified = True
         
         # Check ID photo
-        if 'college_id_photo' not in request.FILES:
-            id_missing = True
+        #if 'college_id_photo' not in request.FILES:
+        #    id_missing = True
         
         # FIX: Prepare data for serializer
         serializer_data = request.data.copy()
@@ -179,11 +179,11 @@ class RegisterView(APIView):
             # Set flags
             user.gender_conflict_flag = gender_conflict
             user.domain_not_verified = domain_unverified
-            user.id_missing = id_missing
+            #user.id_missing = id_missing
             
             # Auto-verify trusted users
             trusted_domain = domain in settings.TRUSTED_EMAIL_DOMAINS if '@' in email else False
-            if not gender_conflict and not domain_unverified and not id_missing and trusted_domain:
+            if not gender_conflict and not domain_unverified and trusted_domain:
                 user.is_verified = True
             else:
                 user.is_verified = False
@@ -213,7 +213,7 @@ class RegisterView(APIView):
                 "flags": {
                     "gender_conflict": gender_conflict,
                     "domain_unverified": domain_unverified,
-                    "id_missing": id_missing,
+                    #"id_missing": id_missing,
                     "is_verified": user.is_verified
                 }
             }, status=status.HTTP_201_CREATED)
@@ -330,8 +330,8 @@ class LoginView(APIView):
                 warnings.append("Gender mismatch detected with your email.")
             if user.domain_not_verified:
                 warnings.append("Your college email domain is not verified.")
-            if user.id_missing:
-                warnings.append("College ID photo not uploaded.")
+            #if user.id_missing:
+             #   warnings.append("College ID photo not uploaded.")
             if not user.is_verified:
                 warnings.append("Admin has not verified your profile yet.")
 

@@ -318,6 +318,12 @@ class SendMessageView(APIView):
                 notification_body = '📎 File'
             else:
                 notification_body = message if message else "You have a new message!"
+            # Build absolute photo URL for rich notifications
+            try:
+                sender_photo_abs = request.build_absolute_uri(sender.profile_photo.url) if sender.profile_photo else ''
+            except Exception:
+                sender_photo_abs = str(sender.profile_photo.url) if sender.profile_photo else ''
+
             send_fcm_push_notification(
                 receiver.fcm_token,
                 notification_title,
@@ -327,11 +333,14 @@ class SendMessageView(APIView):
                     'sender_username': sender.username,
                     'body': message,
                     'media_type': media_type or '',
+                    # Provide both casings for broader client compatibility
                     'matchId': match.id,
+                    'match_id': match.id,
                     # Always identify the chat partner (the sender) for the receiver's device
                     'userId': sender.id,
+                    'user_id': sender.id,
                     'sender_id': sender.id,
-                    'sender_photo': str(sender.profile_photo.url) if sender.profile_photo else ''
+                    'sender_photo': sender_photo_abs
                 }
             )
             return Response(serializer.data, status=201)

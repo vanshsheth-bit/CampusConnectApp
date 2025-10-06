@@ -81,24 +81,26 @@ export function handleNotificationPress(event: any) {
         navigationRef.navigate('WhoLikedYou');
       }
     } else if (notificationType === 'chat_message' || matchId || userId) {
-      // Robustly extract matchId and userId from all possible casings
-      const resolvedMatchId = data.matchId || data.matchid || data.match_id;
-      // Robustly determine chat partner's ID (prefer explicit userId, never own ID)
-      const partnerId = data.userId || data.user_id || data.partner_id || data.sender_id || data.senderId || data.id;
-      if (__DEV__) console.log('[NOTIF] extracted partnerId');
+      // Robustly extract matchId and ids from all possible casings
       const matchIdRaw = data.matchId || data.matchid || data.match_id;
-      // Get current user ID asynchronously, then decide chat partner
+      const userIdRaw = data.userId || data.user_id || data.userid || data.userID;
+      const senderIdRaw = data.sender_id || data.senderId;
+      const partnerCandidate = userIdRaw ?? data.partner_id ?? senderIdRaw ?? data.id;
+      if (__DEV__) console.log('[NotificationNavigation][DEBUG] Raw ids:', { matchIdRaw, userIdRaw, senderIdRaw, partnerCandidate });
+      // Decide chat partner never equal to current user
       (async () => {
         const currentUserId = await getCurrentUserId();
-        if (__DEV__) {
-          console.log('[NOTIF] currentUserId (from auth)');
-          console.log('[NotificationNavigation][DEBUG] Resolved params for ChatRoom navigation');
+        let chatPartnerId: any = partnerCandidate;
+        if (currentUserId && chatPartnerId && String(chatPartnerId) === String(currentUserId)) {
+          // Prefer senderId as the other user if userId points to self
+          if (senderIdRaw && String(senderIdRaw) !== String(currentUserId)) {
+            chatPartnerId = senderIdRaw;
+          } else {
+            // As a last resort, null it so we don't navigate with self
+            chatPartnerId = null;
+          }
         }
-        let chatPartnerId = null;
-        if (partnerId && String(partnerId) !== String(currentUserId)) {
-          chatPartnerId = partnerId;
-        }
-        if (__DEV__) console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId');
+        if (__DEV__) console.log('[NotificationNavigation][DEBUG] Decided chatPartnerId:', chatPartnerId, 'currentUserId:', currentUserId);
         if (matchIdRaw && chatPartnerId) {
           const username = data.sender_username || data.title || 'Chat';
           const photo = data.sender_photo || null;
@@ -110,9 +112,9 @@ export function handleNotificationPress(event: any) {
             photo,
             fromNotification: true
           });
-        } else if (userId) {
+        } else if (userIdRaw) {
           // If we only have userId but no matchId, navigate to user profile
-          navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
+          navigationRef.navigate('UserProfileDetail', { userId: Number(userIdRaw) });
         }
       })();
     } else {

@@ -16,7 +16,7 @@ import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { RootStackParamList } from "../navigation/AppNavigator";
 import { LinearGradient } from "expo-linear-gradient";
 import DropDownPicker from "react-native-dropdown-picker";
-import * as ImagePicker from "expo-image-picker";
+// import * as ImagePicker from "expo-image-picker";
 import api from "../utils/api";
 
 type SignupScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Signup">;
@@ -34,7 +34,7 @@ export default function SignupScreen() {
     intent: "",
     college: "",
     referralCode: "",
-    collegeIdPhoto: null as any,
+    // collegeIdPhoto: null as any, // disabled per requirement
     college_name: "",
     year: "",
     branch: "",
@@ -136,23 +136,21 @@ export default function SignupScreen() {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const pickImage = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert("Permission Denied", "You need to allow media permissions.");
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      quality: 0.7,
-    });
-
-    if (!result.canceled) {
-      setFormData((prev) => ({ ...prev, collegeIdPhoto: result.assets[0] }));
-    }
-  };
+  // const pickImage = async () => {
+  //   const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  //   if (!permissionResult.granted) {
+  //     Alert.alert("Permission Denied", "You need to allow media permissions.");
+  //     return;
+  //   }
+  //   const result = await ImagePicker.launchImageLibraryAsync({
+  //     mediaTypes: ImagePicker.MediaTypeOptions.Images,
+  //     allowsEditing: true,
+  //     quality: 0.7,
+  //   });
+  //   if (!result.canceled) {
+  //     setFormData((prev) => ({ ...prev, collegeIdPhoto: result.assets[0] }));
+  //   }
+  // };
 
   const handleRequestOTP = async () => {
     if (!formData.email) {
@@ -217,7 +215,7 @@ export default function SignupScreen() {
         college,
         intent,
         referralCode,
-        collegeIdPhoto,
+        // collegeIdPhoto,
         college_name,
         year,
         branch,
@@ -240,7 +238,7 @@ export default function SignupScreen() {
       if (!college) newErrors.college = "College is required.";
       if (college === "other" && !college_name) newErrors.college_name = "Please enter your college name.";
       if (!intent) newErrors.intent = "Intent is required.";
-      if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required.";
+      // if (!collegeIdPhoto) newErrors.collegeIdPhoto = "College ID photo is required."; // disabled requirement
       if (!year) newErrors.year = "Year is required.";
       if (!branch) newErrors.branch = "Branch is required.";
       if (password && confirmPassword && password !== confirmPassword) {
@@ -291,13 +289,14 @@ export default function SignupScreen() {
       if (year) data.append("year", year);
       if (branch) data.append("branch", branch);
 
-      if (collegeIdPhoto) {
-        data.append("college_id_photo", {
-          uri: collegeIdPhoto.uri,
-          name: collegeIdPhoto.fileName || "college_id_photo.jpg",
-          type: "image/jpeg",
-        } as any);
-      }
+      // College ID upload disabled
+      // if (collegeIdPhoto) {
+      //   data.append("college_id_photo", {
+      //     uri: collegeIdPhoto.uri,
+      //     name: collegeIdPhoto.fileName || "college_id_photo.jpg",
+      //     type: "image/jpeg",
+      //   } as any);
+      // }
 
       console.log("🚀 Sending registration request...");
       const response = await api.post("/users/register/", data, {
@@ -477,11 +476,14 @@ export default function SignupScreen() {
                 style={styles.input}
               />
 
-              <TouchableOpacity onPress={pickImage} style={styles.uploadButton} disabled={loading}>
-                <Text style={styles.uploadText}>
-                  {formData.collegeIdPhoto ? "ID Selected ✅" : "Upload College ID 📷"}
-                </Text>
-              </TouchableOpacity>
+              {/** College ID upload disabled */}
+              {false && (
+                <TouchableOpacity onPress={undefined as any} style={styles.uploadButton} disabled={loading}>
+                  <Text style={styles.uploadText}>
+                    Upload College ID 📷
+                  </Text>
+                </TouchableOpacity>
+              )}
 
               <TextInput
                 placeholder="Password"

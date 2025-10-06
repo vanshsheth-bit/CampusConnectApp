@@ -536,14 +536,29 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 sender_name = message.sender.username
                 notification_title = f"New message from {sender_name}"
                 notification_body = message.message[:100] + "..." if len(message.message) > 100 else message.message
+                # Build absolute photo URL for rich notifications
+                try:
+                    from django.conf import settings
+                    base = getattr(settings, 'SITE_URL', 'https://campusconnect-backend-366k.onrender.com')
+                    raw_photo = str(message.sender.profile_photo.url) if message.sender.profile_photo else ''
+                    sender_photo_abs = raw_photo if (raw_photo.startswith('http://') or raw_photo.startswith('https://')) else (f"{base}{raw_photo}" if raw_photo else '')
+                except Exception:
+                    sender_photo_abs = str(message.sender.profile_photo.url) if message.sender.profile_photo else ''
+                # IMPORTANT: Always identify the chat partner for the receiver's device as the sender
+                # Align with REST SendMessageView payload which uses camelCase keys
                 data = {
                     'type': 'chat_message',
+                    # Provide both casings for compatibility with various clients
+                    'matchId': str(self.match_id),
                     'match_id': str(self.match_id),
-                    'user_id': str(chat_partner.id),  # receiver
+                    # Identify the OTHER user (the sender) as userId/user_id so clients never resolve self
+                    'userId': str(message.sender.id),
+                    'user_id': str(message.sender.id),
+                    # Keep explicit sender_id for redundancy
                     'sender_id': str(message.sender.id),
                     'sender_username': sender_name,
                     'body': notification_body,
-                    'sender_photo': str(message.sender.profile_photo.url) if message.sender.profile_photo else ''
+                    'sender_photo': sender_photo_abs
                 }
                 for token in tokens:
                     send_fcm_push_notification(token, notification_title, notification_body, data)

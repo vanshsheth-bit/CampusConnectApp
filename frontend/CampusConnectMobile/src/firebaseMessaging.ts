@@ -24,7 +24,7 @@ export async function getFcmToken() {
 
 // Register background handler at the TOP LEVEL for RNFirebase
 messaging().setBackgroundMessageHandler(async remoteMessage => {
-  if (remoteMessage && remoteMessage.notification) {
+  if (remoteMessage && (remoteMessage.notification || remoteMessage.data)) {
     let channelId = 'default';
     if (Platform.OS === 'android') {
       channelId = await notifee.createChannel({
@@ -33,15 +33,27 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         importance: AndroidImportance.HIGH,
       });
     }
+    const data: any = remoteMessage.data || {};
+    const senderPhoto = data.sender_photo as string | undefined;
+    const titleStr = typeof remoteMessage.notification?.title === 'string'
+      ? remoteMessage.notification?.title
+      : (typeof data.title === 'string' ? data.title : 'New Message');
+    const bodyStr = typeof remoteMessage.notification?.body === 'string'
+      ? remoteMessage.notification?.body
+      : (typeof data.body === 'string' ? data.body : '');
     await notifee.displayNotification({
-      title: remoteMessage.notification.title,
-      body: remoteMessage.notification.body,
+      title: titleStr,
+      body: bodyStr,
       android: {
         channelId,
         pressAction: { id: 'default' },
         importance: AndroidImportance.HIGH,
+        // Show sender avatar like WhatsApp/Instagram
+        largeIcon: senderPhoto || undefined,
       },
-      data: remoteMessage.data,
+      // iOS rich attachment for avatar
+      ios: senderPhoto ? { attachments: [{ url: senderPhoto }] } : undefined,
+      data: data,
     });
   }
 });
@@ -103,6 +115,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
       const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
       const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
       const { sender_username, body, title, sender_photo } = remoteMessage.data;
+      const senderId = remoteMessage.data.sender_id || remoteMessage.data.senderId;
       // Skip in-app banner if already in the same chat
       try {
         const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
@@ -139,6 +152,7 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
           message: body || remoteMessage.notification?.body || '',
           matchId: matchId ? Number(matchId) : undefined,
           userId: userId ? Number(userId) : undefined,
+          senderId: senderId ? Number(senderId) : undefined,
           photo: sender_photo || null
         });
       } else {

@@ -25,7 +25,7 @@ import Splash from './src/components/Splash';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 export default function App() {
-  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; photo?: string | null } | null>(null);
+  const [banner, setBanner] = React.useState<{ visible: boolean; title: string; message: string; matchId?: number; userId?: number; senderId?: number; photo?: string | null } | null>(null);
   // Using shared navigationRef (no local ref hook)
   const [bootstrapping, setBootstrapping] = React.useState(true);
   const [initialRouteName, setInitialRouteName] = React.useState<keyof RootStackParamList>('Login');
@@ -48,6 +48,18 @@ export default function App() {
     const unsubscribe = notifee.onForegroundEvent(handleNotificationPress);
     return unsubscribe;
   }, []);
+
+  // Register Notifee background event listener at module/runtime level
+  // This ensures taps on system notifications while app is background/killed route correctly
+  // Safe to call once; notifee manages single listener internally
+  try {
+    // Wrap in try to avoid crashing in non-native environments
+    // Note: Do not put this inside a component to ensure background press is captured
+    // eslint-disable-next-line @typescript-eslint/no-floating-promises
+    notifee.onBackgroundEvent(async (event) => {
+      handleNotificationPress(event);
+    });
+  } catch {}
 
   React.useEffect(() => {
     console.log('[App][DEBUG] App component mounted');
@@ -84,6 +96,7 @@ export default function App() {
         message: payload.message || '',
         matchId: payload.matchId,
         userId: payload.userId,
+        senderId: payload.senderId,
         photo: payload.photo ?? null,
       });
     });
@@ -265,15 +278,29 @@ export default function App() {
               visible={!!banner?.visible}
               title={banner?.title || ''}
               message={banner?.message || ''}
-              onPress={() => {
+              onPress={async () => {
                 console.log('[App][DEBUG] Banner pressed, navigating to chat room if applicable');
-                if (banner?.matchId && banner?.userId && navigationRef.isReady()) {
-                  navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: banner.userId });
-                }
+                try {
+                  if (banner?.matchId && navigationRef.isReady()) {
+                    let userIdToUse = banner?.userId;
+                    try {
+                      const myIdStr = await AsyncStorage.getItem('user_id');
+                      const myId = myIdStr ? Number(myIdStr) : null;
+                      if (myId && userIdToUse && Number(userIdToUse) === myId && banner?.senderId) {
+                        // Prevent navigating to self; use senderId as the partner
+                        userIdToUse = banner.senderId;
+                      }
+                    } catch {}
+                    if (userIdToUse) {
+                      navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: Number(userIdToUse) });
+                    }
+                  }
+                } finally {
                 // Reset banner state
                 setBanner(prev => prev ? {...prev, visible: false} : null);
                 // Complete reset after animation
                 setTimeout(() => setBanner(null), 300);
+                }
               }}
               onHide={() => {
                 console.log('[App][DEBUG] Banner hide triggered');
