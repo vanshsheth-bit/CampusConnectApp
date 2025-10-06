@@ -99,6 +99,8 @@ class SendMessageView(APIView):
         message = request.data.get('message', '')
         media = request.FILES.get('media')
         media_type = request.data.get('media_type')
+        temp_id = request.data.get('temp_id')  # ← ADD THIS LINE
+
 
         logger.debug(f"SendMessageView - Sender ID: {sender.id}, Receiver ID: {receiver_id}")
         logger.debug(f"Message content provided: {bool(message)}, Media provided: {bool(media)}")
@@ -222,30 +224,35 @@ class SendMessageView(APIView):
                 message_data = serializer.data
                 if message_data.get('media'):
                     logger.info(f"Broadcasting message with media URL: {message_data.get('media')}")
+                # Include temp_id in broadcast if provided by client (for optimistic replacement)
+                broadcast_data = {
+                    'type': 'chat_message',
+                    'message': message_data,
+                }
+                if temp_id:
+                    broadcast_data['temp_id'] = temp_id
+                    logger.debug(f"Broadcasting with temp_id: {temp_id}")
                 async_to_sync(channel_layer.group_send)(
                     room_group_name,
-                    {
-                        'type': 'chat_message',
-                        'message': message_data
-                    }
+                    broadcast_data
                 )
                 logger.debug(f"WebSocket chat_message event sent for message ID {chat_message.id}")
 
                 # Also notify per-user notification groups so chat list/badges update instantly
                 try:
+                    user_broadcast_data = {
+                        'type': 'chat_message',
+                        'message': message_data,
+                    }
+                    if temp_id:
+                        user_broadcast_data['temp_id'] = temp_id
                     async_to_sync(channel_layer.group_send)(
                         f'user_{receiver.id}',
-                        {
-                            'type': 'chat_message',
-                            'message': message_data,
-                        }
+                        user_broadcast_data
                     )
                     async_to_sync(channel_layer.group_send)(
                         f'user_{sender.id}',
-                        {
-                            'type': 'chat_message',
-                            'message': message_data,
-                        }
+                        user_broadcast_data
                     )
                 except Exception as _e:
                     logger.warning(f"[REST->WS] Failed to send to user notification groups: {_e}")

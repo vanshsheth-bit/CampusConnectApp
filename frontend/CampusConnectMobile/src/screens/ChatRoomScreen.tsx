@@ -782,10 +782,7 @@ const handleSend = async () => {
     } else {
       // WebSocket not ready after 0.8s, use REST API
       console.log('[REST] WebSocket not ready after 0.8s, using REST API');
-      const response = await api.post('/chat/send/', { 
-        receiver_id: userId, 
-        message: messageText 
-      });
+      const response = await api.post('/chat/send/', { receiver_id: userId, message: messageText, temp_id: tempMessageId });
       
       if (response.data) {
         // Replace optimistic message with server response
@@ -1837,5 +1834,6 @@ const stylesDark = StyleSheet.create({
 });
 
 export default ChatRoomScreen;
+
 
 
