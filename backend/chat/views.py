@@ -219,11 +219,14 @@ class SendMessageView(APIView):
                 channel_layer = get_channel_layer()
                 room_group_name = f'chat_{match.id}'
                 serializer = ChatMessageSerializer(chat_message, context={'request': request})
+                message_data = serializer.data
+                if message_data.get('media'):
+                    logger.info(f"Broadcasting message with media URL: {message_data.get('media')}")
                 async_to_sync(channel_layer.group_send)(
                     room_group_name,
                     {
                         'type': 'chat_message',
-                        'message': serializer.data
+                        'message': message_data
                     }
                 )
                 logger.debug(f"WebSocket chat_message event sent for message ID {chat_message.id}")
@@ -234,14 +237,14 @@ class SendMessageView(APIView):
                         f'user_{receiver.id}',
                         {
                             'type': 'chat_message',
-                            'message': serializer.data,
+                            'message': message_data,
                         }
                     )
                     async_to_sync(channel_layer.group_send)(
                         f'user_{sender.id}',
                         {
                             'type': 'chat_message',
-                            'message': serializer.data,
+                            'message': message_data,
                         }
                     )
                 except Exception as _e:

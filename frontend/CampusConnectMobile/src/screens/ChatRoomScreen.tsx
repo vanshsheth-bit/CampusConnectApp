@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+﻿import React, { useRef, useEffect, useState } from 'react';
 import {
   View,
   TextInput,
@@ -50,7 +50,7 @@ const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined })
   let double = false;
   if (status === 'delivered') { color = '#6b7280'; double = true; }
   if (status === 'read') { color = '#2563eb'; double = true; } // blue for read
-  return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? '✓✓' : '✓'}</Text>;
+  return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? 'âœ“âœ“' : 'âœ“'}</Text>;
 };
 
 // ADD THIS RIGHT AFTER ALL IMPORTS
@@ -926,10 +926,15 @@ const handleSend = async () => {
             return prev.filter(m => m.id === tempMessageId ? false : true);
           }
           // Replace optimistic with real
-          return prev.map(m => (m.id === tempMessageId ? server : m));
+                    return prev.map(m => (m.id === tempMessageId ? server : m));
         });
-      
         
+        // Invalidate cache to force fresh fetch on next navigation
+        try {
+          const key = `@chat_history_${userId}`;
+          await AsyncStorage.removeItem(key);
+          console.log('[MediaUpload] Cache invalidated for next navigation');
+        } catch {}
         // If WebSocket is connected, send a message to notify other clients
         if (wsConnected) {
           try {
@@ -1832,3 +1837,5 @@ const stylesDark = StyleSheet.create({
 });
 
 export default ChatRoomScreen;
+
+
