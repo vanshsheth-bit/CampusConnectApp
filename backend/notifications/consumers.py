@@ -6,7 +6,7 @@ from channels.db import database_sync_to_async
 import asyncio
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from chat.cache import push_message_to_cache, push_message_to_cache_async, increment_unread, clear_unread
 
 # Set up logging
@@ -312,7 +312,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'sender': self.user_id,
                 'receiver': self.chat_partner_id,
                 'message': message_text,
-                'timestamp': datetime.utcnow().isoformat(),
+                # Standardize to UTC with 'Z'
+                'timestamp': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
                 'status': 'sending',
                 'match_id': self.match_id,
                 '_isOptimistic': True
@@ -401,7 +402,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'id': saved_msg.id,
                 'status': 'sent',
                 '_isOptimistic': False,
-                'timestamp': saved_msg.timestamp.isoformat(),
+                # Force UTC with 'Z' for consistency with optimistic
+                'timestamp': saved_msg.timestamp.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z'),
             }
 
             # Update cache with real message (non-blocking)
