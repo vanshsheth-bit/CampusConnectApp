@@ -53,56 +53,43 @@ class ChatMessageSerializer(serializers.ModelSerializer):
         fields = ['id', 'sender', 'receiver', 'message', 'timestamp', 'match_id', 'is_read', 'status', 'media', 'media_type']
 
     def get_media(self, obj):
-        # DEBUG: Print all relevant info for diagnostics
-        import logging
         """
         Always return the correct Cloudinary URL based on media_type.
-        Extracts public_id from any form of media field and reconstructs the proper URL.
+        Handles CloudinaryField objects, strings, and URLs consistently.
         """
         if not obj.media:
             return None
         
-        import re
         from django.conf import settings
         
-        # Get cloud name from settings
         cloud_name = getattr(settings, 'CLOUDINARY_CLOUD_NAME', None)
         if not cloud_name:
-            # Fallback: return original media if no cloud name configured
-            return str(obj.media) if obj.media else None
-        
-        # Extract public_id from various input formats
-        public_id = None
-        media_str = str(obj.media)
-        
-        # Case 1: Full Cloudinary URL - extract public_id
-        cloudinary_pattern = r'https?://res\.cloudinary\.com/[^/]+/(?:image|video|auto)/upload/(?:v\d+/)?(.+?)(?:\.[a-zA-Z0-9]+)?(?:\?.*)?$'
-        match = re.search(cloudinary_pattern, media_str)
-        
-        if match:
-            # Extract public_id from full Cloudinary URL
-            public_id = match.group(1)
-        elif media_str.startswith(('http://', 'https://')):
-            # Non-Cloudinary URL - return as is (edge case)
-            return media_str
-        else:
-            # Case 2: Already a public_id or relative path
-            public_id = media_str
-        
-        # Clean up public_id (remove any leading/trailing slashes or whitespace)
-        if public_id:
-            public_id = public_id.strip().strip('/')
-        
-        if not public_id:
             return None
         
-        # Reconstruct the correct URL based on media_type
+        # If the CloudinaryField-like object exposes .url, prefer it
+        if hasattr(obj.media, 'url'):
+            return obj.media.url
+        
+        # Convert to string for processing
+        media_str = str(obj.media)
+        
+        # Already a full URL - return as-is
+        if media_str.startswith('http://') or media_str.startswith('https://'):
+            return media_str
+        
+        # Extract public_id (remove any file extensions and query params)
+        public_id = media_str.strip().strip('/')
+        
+        # Remove file extension if present (Cloudinary doesn't need it in URLs)
+        last_segment = public_id.split('/')[-1]
+        if '.' in last_segment:
+            public_id = public_id.rsplit('.', 1)[0]
+        
+        # Reconstruct URL based on media_type
         media_type = getattr(obj, 'media_type', None)
-        if media_type == 'video':
-            url = f"https://res.cloudinary.com/{cloud_name}/video/upload/{public_id}"
-        else:
-            url = f"https://res.cloudinary.com/{cloud_name}/image/upload/{public_id}"
-        return url
+        resource_type = 'video' if media_type == 'video' else 'image'
+        
+        return f"https://res.cloudinary.com/{cloud_name}/{resource_type}/upload/{public_id}"
 
 class WhoLikedYouSerializer(serializers.ModelSerializer):
     liker_username = serializers.CharField(source='liker.username', read_only=True)

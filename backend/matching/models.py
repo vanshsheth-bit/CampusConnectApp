@@ -101,25 +101,36 @@ class ChatMessage(models.Model):
         ordering = ['timestamp']
 
     def save(self, *args, **kwargs):
-        # Handle video uploads to Cloudinary
-        if self.media and self.media_type == 'video':
+        # Handle media uploads to Cloudinary for both images and videos
+        if self.media and self.media_type:
+            # Only intercept when a file-like object is provided
             if hasattr(self.media, 'read') and hasattr(self.media, 'seek'):
                 try:
                     self.media.seek(0)
                     file_data = self.media.read()
-                    file_name = os.path.basename(self.media.name)
+                    file_name = os.path.basename(getattr(self.media, 'name', 'upload'))
                     import cloudinary.uploader
                     from django.core.files.base import ContentFile
+
+                    resource_type = "video" if self.media_type == 'video' else "image"
+
                     upload_result = cloudinary.uploader.upload(
                         ContentFile(file_data, name=file_name),
-                        resource_type="video",
+                        resource_type=resource_type,
                         folder="chat_media/"
                     )
-                    # Store the public_id, not the full URL. CloudinaryField will handle URL generation.
-                    self.media = upload_result['public_id']
+
+                    # Store ONLY the public_id (without file extension)
+                    public_id = upload_result.get('public_id', '') or ''
+                    last_segment = public_id.split('/')[-1]
+                    if '.' in last_segment:
+                        public_id = public_id.rsplit('.', 1)[0]
+
+                    self.media = public_id
+                    logger.info(f"Cloudinary upload success: public_id={public_id}")
                 except Exception as e:
                     import traceback
-                    logger.error(f"Cloudinary video upload failed: {e}")
+                    logger.error(f"Cloudinary upload failed: {e}")
                     logger.error(traceback.format_exc())
                     raise
         super().save(*args, **kwargs)
