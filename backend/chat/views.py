@@ -62,8 +62,21 @@ class MessageHistoryView(APIView):
                 logger.warning(f"[Cache] get_last_messages failed: {_e}")
                 cached = None
             if isinstance(cached, list) and len(cached) > 0:
-                logger.info("MessageHistory - served from Redis cache, count=%s", len(cached))
-                return Response(cached, status=200)
+                # Defensive filter: drop any optimistic/transient entries accidentally cached
+                # Indicators: _isOptimistic flag or temp/opt id strings
+                filtered = []
+                for m in cached:
+                    try:
+                        mid = str(m.get('id'))
+                        if m.get('_isOptimistic') is True:
+                            continue
+                        if mid.startswith('temp-') or mid.startswith('opt-'):
+                            continue
+                        filtered.append(m)
+                    except Exception:
+                        filtered.append(m)
+                logger.info("MessageHistory - served from Redis cache, raw=%s filtered=%s", len(cached), len(filtered))
+                return Response(filtered, status=200)
 
         messages = ChatMessage.objects.filter(
             (models.Q(sender=user, receiver_id=partner_id) |
@@ -315,7 +328,9 @@ class SendMessageView(APIView):
                     'body': message,
                     'media_type': media_type or '',
                     'matchId': match.id,
-                    'userId': sender.id if receiver == request.user else receiver.id,
+                    # Always identify the chat partner (the sender) for the receiver's device
+                    'userId': sender.id,
+                    'sender_id': sender.id,
                     'sender_photo': str(sender.profile_photo.url) if sender.profile_photo else ''
                 }
             )

@@ -83,8 +83,8 @@ export function handleNotificationPress(event: any) {
     } else if (notificationType === 'chat_message' || matchId || userId) {
       // Robustly extract matchId and userId from all possible casings
       const resolvedMatchId = data.matchId || data.matchid || data.match_id;
-      // Robustly determine chat partner's ID (never own ID)
-      const partnerId = data.user_id || data.partner_id || data.sender_id || data.senderId || data.id;
+      // Robustly determine chat partner's ID (prefer explicit userId, never own ID)
+      const partnerId = data.userId || data.user_id || data.partner_id || data.sender_id || data.senderId || data.id;
       if (__DEV__) console.log('[NOTIF] extracted partnerId');
       const matchIdRaw = data.matchId || data.matchid || data.match_id;
       // Get current user ID asynchronously, then decide chat partner

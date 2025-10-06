@@ -347,11 +347,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
             except Exception as _e:
                 logger.warning(f"[MSG_TIMING] Failed to send optimistic to user groups: {_e}")
 
-            # Cache optimistic (best-effort, non-blocking)
-            try:
-                await push_message_to_cache_async(int(self.match_id), optimistic_msg)
-            except Exception as _e:
-                logger.warning(f"[Cache] push failed: {_e}")
+            # Do NOT cache optimistic messages. They are transient and will be
+            # replaced by the real saved message shortly. Caching them caused
+            # duplicates in history (optimistic + real) when the chat screen
+            # is reopened and history is served from Redis.
+            # Keeping this intentionally disabled to avoid duplicate entries.
+            # try:
+            #     await push_message_to_cache_async(int(self.match_id), optimistic_msg)
+            # except Exception as _e:
+            #     logger.warning(f"[Cache] push failed: {_e}")
 
             # Fire-and-forget DB save and real broadcast
             asyncio.create_task(self._save_message_async(message_text, temp_id, optimistic_msg))

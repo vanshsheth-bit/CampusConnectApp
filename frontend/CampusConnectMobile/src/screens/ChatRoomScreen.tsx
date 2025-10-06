@@ -46,11 +46,11 @@ const WS_BASE_URL = process.env.EXPO_PUBLIC_WS_URL || 'wss://campusconnect-backe
 
 // Add tick icons
 const Tick = ({ status }: { status: 'sent' | 'delivered' | 'read' | undefined }) => {
-  let color = '#6b7280'; // gray for sent/delivered
-  let double = false;
-  if (status === 'delivered') { color = '#6b7280'; double = true; }
-  if (status === 'read') { color = '#2563eb'; double = true; } // blue for read
-  return <Text style={{ color, fontSize: 15, marginLeft: 2 }}>{double ? 'âœ“âœ“' : 'âœ“'}</Text>;
+  const isRead = status === 'read';
+  const color = isRead ? '#2563eb' : '#6b7280'; // blue for read, gray otherwise
+  // 'sent' -> single, 'delivered'/'read' -> double
+  const name = status === 'sent' ? 'checkmark' : 'checkmark-done';
+  return <Ionicons name={name} size={16} color={color} style={{ marginLeft: 4 }} />;
 };
 
 // ADD THIS RIGHT AFTER ALL IMPORTS
@@ -1488,13 +1488,15 @@ const handleSend = async () => {
                     backgroundColor: connectionStatus === 'connected' ? '#10b981' : connectionStatus === 'connecting' ? '#f59e0b' : '#ef4444',
                     marginRight: 4
                   }} />
-                  <Text style={{ 
-                    color: connectionStatus === 'connected' ? '#10b981' : connectionStatus === 'connecting' ? '#f59e0b' : '#ef4444', 
-                    fontSize: 11, 
-                    fontWeight: '500' 
-                  }}>
-                    {connectionStatus === 'connected' ? 'Live' : connectionStatus === 'connecting' ? 'Connecting' : 'Offline'}
-                  </Text>
+                  {connectionStatus !== 'connected' && (
+                    <Text style={{ 
+                      color: theme === 'dark' ? '#a1a1aa' : '#6b7280', 
+                      fontSize: 11, 
+                      fontWeight: '500' 
+                    }}>
+                      {connectionStatus === 'connecting' ? 'Connecting' : 'Offline'}
+                    </Text>
+                  )}
                 </View>
         </View>
             </View>
