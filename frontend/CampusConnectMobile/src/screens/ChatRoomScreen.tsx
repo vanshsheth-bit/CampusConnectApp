@@ -371,14 +371,12 @@ useEffect(() => {
       try {
         const res = await api.get(`/chat/history/${userId}/`);
         const incoming = Array.isArray(res.data) ? res.data : [];
-        setMessages(prev => {
-          const byId = new Map<any, any>();
-          for (const m of prev) byId.set(m.id, m);
-          for (const m of incoming) byId.set(m.id, { ...(byId.get(m.id) || {}), ...m });
-          return Array.from(byId.values()).sort(
+        // Replace local state with server history to avoid keeping stale optimistic/temp entries
+        setMessages(
+          [...incoming].sort(
             (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-          );
-        });
+          )
+        );
         // Persist compact chat snapshot for instant next open
         try {
           const key = `@chat_history_${userId}`;
@@ -919,10 +917,18 @@ const handleSend = async () => {
       console.log('Media upload response');
       
       if (res.data) {
-        // Replace the optimistic message with the real one
-        setMessages((prev) => prev.map(msg => 
-          msg.id === tempMessageId ? res.data : msg
-        ));
+        // Replace optimistic safely. If WS already added the real message, just drop the optimistic.
+        setMessages(prev => {
+          const server = res.data;
+          const exists = prev.some(m => String(m.id) === String(server.id));
+          if (exists) {
+            // Real message already present from WebSocket; remove optimistic
+            return prev.filter(m => m.id === tempMessageId ? false : true);
+          }
+          // Replace optimistic with real
+          return prev.map(m => (m.id === tempMessageId ? server : m));
+        });
+      
         
         // If WebSocket is connected, send a message to notify other clients
         if (wsConnected) {
@@ -1180,15 +1186,31 @@ const handleSend = async () => {
     const showDateSeparator = !previousMsg || 
       new Date(item.timestamp).toDateString() !== new Date(previousMsg.timestamp).toDateString();
     
-    // Handle media URLs properly
-    let mediaUrl = null;
-    if (item.media) {
-      if (item.is_optimistic || item.media.startsWith('file:')) {
-        mediaUrl = item.media;
-      } else {
-        mediaUrl = getImageUrl(item.media);
-      }
-    }
+        // Handle media URLs properly
+        let mediaUrl: string | null = null;
+        if (item.media) {
+          if (item.is_optimistic || item.media.startsWith('file:')) {
+            mediaUrl = item.media;
+          } else if (
+            item.media.startsWith('http://') ||
+            item.media.startsWith('https://') ||
+            item.media.startsWith('/media/')
+          ) {
+            // Already a resolvable URL or /media path
+            mediaUrl = getImageUrl(item.media);
+          } else {
+            // Bare Cloudinary public_id (e.g., chat_media/abc123). Build URL by media_type.
+            const cloudName = 'dla3j8msj'; // keep in sync with your env if available
+            if (item.media_type === 'image') {
+              mediaUrl = `https://res.cloudinary.com/${cloudName}/image/upload/${item.media}`;
+            } else if (item.media_type === 'video') {
+              mediaUrl = `https://res.cloudinary.com/${cloudName}/video/upload/${item.media}`;
+            } else {
+              // Fallback: try helper
+              mediaUrl = getImageUrl(item.media);
+            }
+          }
+        }
     
     const isImage = item.media_type === 'image';
     const isVideo = item.media_type === 'video';
