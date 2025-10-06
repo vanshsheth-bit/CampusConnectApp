@@ -1,10 +1,10 @@
-from rest_framework.views import APIView
+﻿from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from .serializers import UserRegisterSerializer
 from rest_framework.authtoken.models import Token
 from django.contrib.auth import authenticate
-from .models import CustomUser, XPHistory, Block, Report, College, EmailOTP
+from .models import CustomUser, XPHistory, Block, Report, College, EmailOTP, CollegeDomain
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect
@@ -34,6 +34,56 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.exceptions import ParseError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.exceptions import TokenError, InvalidToken
+
+# --- Domain trust helpers (dynamic, DB-backed) ---
+
+PUBLIC_EMAIL_DOMAINS = {
+    'gmail.com', 'yahoo.com', 'outlook.com', 'hotmail.com', 'live.com',
+    'icloud.com', 'rediffmail.com', 'proton.me', 'protonmail.com', 'aol.com',
+    'mail.com', 'yandex.com', 'zoho.com'
+}
+
+ACADEMIC_SUFFIXES = ('.ac.in', '.edu', '.edu.in')
+
+def looks_academic_domain(domain: str) -> bool:
+    domain = (domain or '').lower().strip()
+    return domain.endswith(ACADEMIC_SUFFIXES)
+
+def is_public_email_domain(domain: str) -> bool:
+    return (domain or '').lower().strip() in PUBLIC_EMAIL_DOMAINS
+
+def get_domain_trust_threshold():
+    from django.conf import settings
+    return getattr(settings, 'DOMAIN_TRUST_THRESHOLD', 3)
+
+def count_otp_verified_users_for_domain(domain: str) -> int:
+    return CustomUser.objects.filter(
+        email__iendswith='@' + domain.lower().strip(),
+        email_verified=True
+    ).count()
+
+def ensure_college_domain(domain: str, college_name_hint: str = ''):
+    domain = (domain or '').lower().strip()
+    cd, created = CollegeDomain.objects.get_or_create(
+        domain=domain,
+        defaults={'college_name': (college_name_hint or '').strip(), 'is_verified': False}
+    )
+    if (not cd.college_name) and college_name_hint:
+        cd.college_name = college_name_hint.strip()
+        cd.save(update_fields=['college_name'])
+    return cd
+
+def maybe_auto_promote_domain(cd):
+    try:
+        threshold = get_domain_trust_threshold()
+        verified_count = count_otp_verified_users_for_domain(cd.domain)
+        if verified_count >= threshold and not cd.is_verified:
+            cd.is_verified = True
+            cd.save(update_fields=['is_verified'])
+    except Exception:
+        pass
+    return cd
+
 
 # --- File upload validation helpers ---
 def validate_uploaded_image(file_obj, allowed_types=None, max_size=None):
@@ -119,13 +169,27 @@ class RegisterView(APIView):
             if existing_gender != gender:
                 gender_conflict = True
         
-        # Check email domain
+        # Check email domain (dynamic)
+        domain_unverified = False
+        domain = None
         if '@' not in email:
-            domain_unverified = True
-        else:
-            domain = email.split('@')[1]
-            if domain not in settings.ALLOWED_COLLEGE_DOMAINS:
-                domain_unverified = True
+            return Response({'error': 'Invalid email format.'}, status=400)
+        domain = email.split('@')[1].lower().strip()
+
+        # Block public/free email providers; require institutional email
+        if is_public_email_domain(domain):
+            return Response({'error': 'Please use your institutional college email (not public email providers).'}, status=400)
+
+        # College name hint (if provided) for new domains
+        college_name_custom = request.data.get('college_name', '').strip()
+
+        # Ensure domain record exists
+        cd = ensure_college_domain(domain, college_name_hint=college_name_custom)
+
+        # Heuristics and dynamic trust
+        looks_acad = looks_academic_domain(domain)
+        trusted_domain = bool(cd.is_verified or looks_acad)
+        domain_unverified = not trusted_domain
         
         # Check ID photo
         #if 'college_id_photo' not in request.FILES:
@@ -181,12 +245,20 @@ class RegisterView(APIView):
             user.domain_not_verified = domain_unverified
             #user.id_missing = id_missing
             
-            # Auto-verify trusted users
-            trusted_domain = domain in settings.TRUSTED_EMAIL_DOMAINS if '@' in email else False
-            if not gender_conflict and not domain_unverified and trusted_domain:
-                user.is_verified = True
-            else:
-                user.is_verified = False
+            # Mark email verified because OTP was completed successfully
+            user.email_verified = True
+
+            # Re-evaluate domain trust using current DB status; also try auto-promotion
+            cd = maybe_auto_promote_domain(cd)
+            looks_acad = looks_academic_domain(domain)
+            trusted_domain = bool(cd.is_verified or looks_acad)
+
+            # Set flags
+            user.gender_conflict_flag = gender_conflict
+            user.domain_not_verified = not trusted_domain
+
+            # Final auto-verify rule: no gender conflict + trusted domain
+            user.is_verified = (not gender_conflict and trusted_domain)
             
             # Handle referral
             if referral_code:
@@ -298,7 +370,7 @@ class VerifyOTPView(APIView):
         if otp_obj.code != code:
             return Response({"error": "Invalid OTP"}, status=400)
 
-        # ✅ Mark email as verified
+        # âœ… Mark email as verified
         otp_obj.is_verified = True
         otp_obj.save()
 
@@ -672,7 +744,7 @@ class XPUnlockView(APIView):
 
         # Send real-time notification to target user
         from notifications.utils import send_realtime_notification
-        send_realtime_notification(target_user, f"💫 {user.username} unlocked your chat with XP!")
+        send_realtime_notification(target_user, f"ðŸ’« {user.username} unlocked your chat with XP!")
         # FCM push for XP unlock
         if getattr(target_user, 'fcm_token', None):
             from matching.utils.notifications import send_fcm_push_notification
@@ -718,7 +790,7 @@ class PaymentRevealView(APIView):
                 target_user = CustomUser.objects.get(id=target_user_id)
                 send_notification(
                     target_user,
-                    f"🔓 {request.user.username} just unlocked your full profile!"
+                    f"ðŸ”“ {request.user.username} just unlocked your full profile!"
                 )
             except CustomUser.DoesNotExist:
                 pass  # Invalid target, silently ignore
@@ -957,7 +1029,7 @@ class DummyXPPurchaseView(APIView):
         except Exception as e:
             logging.error(f"Failed to send XP purchase notification: {e}")
         return Response({
-            'message': f'✅ {xp_amount} XP added for {reason}.'
+            'message': f'âœ… {xp_amount} XP added for {reason}.'
         }, status=200)
 
 @api_view(['GET'])
@@ -1727,3 +1799,5 @@ def run_matching_migration(request):
         return JsonResponse({'status': 'ok', 'message': 'Migration applied for matching app.'})
     except Exception as e:
         return JsonResponse({'status': 'error', 'error': str(e)})
+
+

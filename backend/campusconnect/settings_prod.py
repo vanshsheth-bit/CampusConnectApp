@@ -378,3 +378,6 @@ ALLOWED_COLLEGE_DOMAINS = [
     'ucla.edu','somaiya.edu',
 ]
 TRUSTED_EMAIL_DOMAINS = ['vjti.ac.in', 'somaiya.edu', 'sakec.ac.in']
+# Auto-added for dynamic domain trust threshold
+DOMAIN_TRUST_THRESHOLD = 3
+

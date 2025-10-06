@@ -236,3 +236,7 @@ else:
             'LOCATION': 'unique-snowflake',
         }
     }
+
+# Auto-added for dynamic domain trust threshold
+DOMAIN_TRUST_THRESHOLD = 3
+
