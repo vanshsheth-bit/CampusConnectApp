@@ -764,14 +764,14 @@ const handleSend = async () => {
 
   try {
     console.log('[WebSocket] Preparing to send message');
-    
+
     // Add optimistic message immediately
     setMessages(prev => [...prev, optimisticMessage]);
 
-    // FIX 2: Wait up to 3 seconds for WebSocket to be ready
+    // FIX 2: Wait up to 800ms for WebSocket to be ready
     const wsReady = await waitForCondition(
       () => wsManagerRef.current?.isReady() === true,
-      3000
+      800
     );
 
     if (wsReady && wsManagerRef.current) {
@@ -782,8 +782,8 @@ const handleSend = async () => {
         temp_id: tempMessageId 
       });
     } else {
-      // WebSocket not ready after 3 seconds, use REST API
-      console.log('[REST] WebSocket not ready after 3s, using REST API');
+      // WebSocket not ready after 0.8s, use REST API
+      console.log('[REST] WebSocket not ready after 0.8s, using REST API');
       const response = await api.post('/chat/send/', { 
         receiver_id: userId, 
         message: messageText 

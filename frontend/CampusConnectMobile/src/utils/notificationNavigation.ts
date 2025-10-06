@@ -1,6 +1,7 @@
 import { EventType } from '@notifee/react-native';
 import { DeviceEventEmitter } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { webSocketPool } from '../services/WebSocketPool';
 
 // Robustly get current user id from AsyncStorage (used for notification navigation)
 async function getCurrentUserId(): Promise<string | number | null> {
@@ -101,6 +102,7 @@ export function handleNotificationPress(event: any) {
         if (matchIdRaw && chatPartnerId) {
           const username = data.sender_username || data.title || 'Chat';
           const photo = data.sender_photo || null;
+          try { await webSocketPool.preconnect(Number(matchIdRaw)); } catch {}
           navigationRef.navigate('ChatRoom', {
             matchId: Number(matchIdRaw),
             userId: Number(chatPartnerId),
@@ -133,7 +135,7 @@ export function processPendingNotificationNavigation() {
   // Listen for the one-time event with the pending navigation
   const subscription = DeviceEventEmitter.addListener(
     'pendingNotificationNavigation', 
-    (data) => {
+    async (data) => {
       if (__DEV__) console.log('[NotificationNavigation] Processing pending navigation');
       
       // Clean up the listener
@@ -167,6 +169,7 @@ export function processPendingNotificationNavigation() {
         const username = data.sender_username || data.title || 'Match';
         const photo = data.sender_photo || data.photo || null;
         if (matchIdRaw && userIdRaw) {
+          try { await webSocketPool.preconnect(Number(matchIdRaw)); } catch {}
           navigationRef.navigate('ChatRoom', {
             matchId: Number(matchIdRaw),
             userId: Number(userIdRaw),
@@ -181,7 +184,7 @@ export function processPendingNotificationNavigation() {
           // Extract username and photo if available
           const username = data.sender_username || data.title || 'Chat';
           const photo = data.sender_photo || null;
-          
+          try { await webSocketPool.preconnect(Number(matchId)); } catch {}
           navigationRef.navigate('ChatRoom', { 
             matchId: Number(matchId), 
             userId: Number(userId),
