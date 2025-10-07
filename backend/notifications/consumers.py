@@ -33,36 +33,36 @@ class RateLimiter:
 class NotificationConsumer(AsyncWebsocketConsumer):
     async def connect(self):
         user = self.scope["user"]
-        logger.info(f"[NotificationConsumer][connect] User authenticated: {user.is_authenticated}, user_id={getattr(user, 'id', None)}")
+        logger.debug(f"[NotificationConsumer][connect] User authenticated: {user.is_authenticated}, user_id={getattr(user, 'id', None)}")
 
         if user.is_authenticated:
             self.group_name = f"user_{user.id}"
-            logger.info(f"[NotificationConsumer][connect] Adding channel to group: {self.group_name}, channel_name={self.channel_name}")
+            logger.debug(f"[NotificationConsumer][connect] Adding channel to group: {self.group_name}, channel_name={self.channel_name}")
             await self.channel_layer.group_add(
                 self.group_name,
                 self.channel_name
             )
-            logger.info(f"[NotificationConsumer][connect] Successfully connected user {user.id} to group {self.group_name}")
+            logger.debug(f"[NotificationConsumer][connect] Successfully connected user {user.id} to group {self.group_name}")
             await self.accept()
-            logger.info(f"NotificationConsumer: User {user.id} connected")
+            logger.debug(f"NotificationConsumer: User {user.id} connected")
         else:
             logger.warning("[NotificationConsumer][connect] User not authenticated, closing connection")
             await self.close()
 
     async def disconnect(self, close_code):
         user = self.scope["user"]
-        logger.info(f"[NotificationConsumer][disconnect] Disconnecting user_id={getattr(user, 'id', None)}, close_code={close_code}")
+        logger.debug(f"[NotificationConsumer][disconnect] Disconnecting user_id={getattr(user, 'id', None)}, close_code={close_code}")
         if user.is_authenticated and hasattr(self, 'group_name'):
-            logger.info(f"[NotificationConsumer][disconnect] Removing channel from group: {self.group_name}, channel_name={self.channel_name}")
+            logger.debug(f"[NotificationConsumer][disconnect] Removing channel from group: {self.group_name}, channel_name={self.channel_name}")
             await self.channel_layer.group_discard(
                 self.group_name,
                 self.channel_name
             )
-            logger.info(f"NotificationConsumer: User {user.id} disconnected")
+            logger.debug(f"NotificationConsumer: User {user.id} disconnected")
 
     async def notification_message(self, event):
         message = event["message"]
-        logger.info(f"[NotificationConsumer][notification_message] WebSocket received message: {message}")
+        logger.debug(f"[NotificationConsumer][notification_message] WebSocket received message: {message}")
         await self.send(text_data=json.dumps({
             "type": "notification",
             "message": message
@@ -72,7 +72,7 @@ class NotificationConsumer(AsyncWebsocketConsumer):
         """Forward chat_message events to notifications WS clients so the app can update badges/list instantly."""
         try:
             payload = event.get("message")
-            logger.info(f"[NotificationConsumer][chat_message] Forwarding chat message: {payload}")
+            logger.debug(f"[NotificationConsumer][chat_message] Forwarding chat message: {payload}")
             await self.send(text_data=json.dumps({
                 "type": "chat_message",
                 **({"match_id": payload.get("match_id")} if isinstance(payload, dict) else {}),
@@ -94,7 +94,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         self.presence_group = f'presence_{self.match_id}'
         user = self.scope["user"]
 
-        logger.info(f"WS connect: user={user} (id={getattr(user, 'id', None)}) match_id={self.match_id}")
+        logger.debug(f"WS connect: user={user} (id={getattr(user, 'id', None)}) match_id={self.match_id}")
 
         if not user.is_authenticated:
             logger.warning("WS connect: user not authenticated, closing")
@@ -103,7 +103,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         try:
             match = await database_sync_to_async(Match.objects.get)(id=self.match_id, is_unlocked=True)
-            logger.info(f"WS connect: match found: id={match.id}, user1_id={match.user1_id}, user2_id={match.user2_id}, is_unlocked={match.is_unlocked}")
+            logger.debug(f"WS connect: match found: id={match.id}, user1_id={match.user1_id}, user2_id={match.user2_id}, is_unlocked={match.is_unlocked}")
 
             if user.id == match.user1_id:
                 chat_partner_id = match.user2_id
