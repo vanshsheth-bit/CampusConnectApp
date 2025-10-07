@@ -392,29 +392,23 @@ class VerifyOTPView(APIView):
 class LoginView(APIView):
     def post(self, request):
         logger.debug("Login attempt received (fields redacted for privacy)")
-        # Accept either email or username for login
-        username = request.data.get("username")
         email = request.data.get("email")
         password = request.data.get("password")
 
-        logger.debug("Login attempt for username/email (redacted for privacy)")
+        logger.debug("Login attempt for email (redacted for privacy)")
 
-        if (not username and not email) or not password:
-            logger.warning("Login failed: Missing email/username or password")
+        if not email or not password:
+            logger.warning("Login failed: Missing email or password")
             return Response({"error": "Email and password are required"}, status=400)
 
-        # If email provided, resolve to username for Django auth
-        resolved_username = username
-        if not resolved_username and email:
-            try:
-                user_obj = CustomUser.objects.get(email__iexact=email)
-                resolved_username = user_obj.username
-            except CustomUser.DoesNotExist:
-                # Avoid leaking which emails exist
-                logger.warning("Login failed: Email not found (redacted)")
-                return Response({"error": "Invalid credentials"}, status=401)
+        # Resolve username by email, then authenticate using Django auth backend
+        try:
+            user_obj = CustomUser.objects.get(email__iexact=email.strip())
+            resolved_username = user_obj.username
+        except CustomUser.DoesNotExist:
+            resolved_username = None
 
-        user = authenticate(username=resolved_username, password=password)
+        user = authenticate(username=resolved_username, password=password) if resolved_username else None
         logger.debug("Authentication result: user found" if user else "Authentication result: None")
 
         if user is not None:
@@ -452,7 +446,7 @@ class LoginView(APIView):
                 "warnings": warnings
             })
 
-        logger.warning("Login failed: Invalid credentials (username redacted for privacy)")
+        logger.warning("Login failed: Invalid credentials (email redacted for privacy)")
         return Response({"error": "Invalid credentials"}, status=401)
 
 class DashboardView(APIView):

@@ -102,8 +102,7 @@ const ChatRoomScreen: React.FC = () => {
         // Update local header identity state using tolerant fallbacks
         const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
         if (nameFromApi) setOtherUsername(nameFromApi);
-        // Backend returns `profile_photo`; use that if available
-        if (res.data?.profile_photo) setOtherPhoto(res.data.profile_photo);
+        if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
         console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
       }
@@ -423,7 +422,7 @@ useEffect(() => {
         // Also keep header identity fresh
         const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
         if (nameFromApi) setOtherUsername(nameFromApi);
-        if (res.data?.profile_photo) setOtherPhoto(res.data.profile_photo);
+        if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
@@ -1039,7 +1038,7 @@ const handleSend = async () => {
         setHasBlockedMe(res.data.has_blocked_me || false);
         const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
         if (nameFromApi) setOtherUsername(nameFromApi);
-        setOtherPhoto(res.data?.profile_photo ?? res.data?.photo);
+        setOtherPhoto(res.data?.photo);
       } catch (refreshErr) {
         // If refresh fails, at least unblock locally
         setIsBlockedByMe(false);

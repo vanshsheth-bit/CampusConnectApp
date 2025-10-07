@@ -308,13 +308,7 @@ export default function App() {
                       }
                     } catch {}
                     if (userIdToUse) {
-                      navigationRef.navigate('ChatRoom', {
-                        matchId: banner.matchId,
-                        userId: Number(userIdToUse),
-                        // Use banner title/photo for immediate header render; screen will refresh from API
-                        username: banner.title || undefined,
-                        photo: banner.photo ?? undefined,
-                      });
+                      navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: Number(userIdToUse) });
                     }
                   }
                 } finally {

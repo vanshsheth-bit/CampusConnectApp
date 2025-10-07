@@ -7,9 +7,6 @@ class UsersConfig(AppConfig):
 
     def ready(self):
         """Run when Django apps are ready"""
-        # Import signal handlers (safe, no DB queries at import time)
-        try:
-            import users.signals  # noqa: F401
-        except Exception:
-            # Keep startup resilient
-            pass
+        # Import signal handlers (safe; only registers receivers)
+        # Avoids DB access at import time.
+        from . import signals  # noqa: F401

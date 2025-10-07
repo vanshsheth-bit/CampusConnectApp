@@ -408,7 +408,6 @@ class CustomCollegeSubmission(models.Model):
         """Add the most common name from a group of similar submissions to the College model."""
         from collections import Counter
         from django.core.cache import cache
-        from django.db import transaction
 
         # Find the most common name in the group to use as the canonical name
         name_counts = Counter(s.college_name.strip().title() for s in similar_submissions)
@@ -416,27 +415,11 @@ class CustomCollegeSubmission(models.Model):
         
         # Check one last time if the college was created by a parallel process
         if College.objects.filter(name__iexact=canonical_name).exists():
-            college = College.objects.filter(name__iexact=canonical_name).first()
-            # Even if it exists, still backfill users below
-        else:
-            # Create the new college
-            college = College.objects.create(name=canonical_name)
-            logger.info(f"Created new college: {canonical_name}")
+            return None
 
-        # Backfill: link existing users who used a matching custom name
-        try:
-            with transaction.atomic():
-                # Names we consider equivalent for this approval
-                names_to_link = set(s.college_name.strip().title() for s in similar_submissions)
-                names_to_link.add(canonical_name)
-                for name in names_to_link:
-                    # Update users that currently have only a free-text college_name
-                    qs = CustomUser.objects.select_for_update().filter(college__isnull=True, college_name__iexact=name)
-                    updated = qs.update(college=college, college_name=canonical_name)
-                    if updated:
-                        logger.info(f"Backfilled {updated} user(s) for college '{canonical_name}' from name '{name}'")
-        except Exception as e:
-            logger.error(f"Error during user backfill for college approval '{canonical_name}': {e}")
+        # Create the new college
+        college = College.objects.create(name=canonical_name)
+        logger.info(f"Created new college: {canonical_name}")
 
         # Get the IDs of all similar submissions to mark them as approved
         submission_ids_to_approve = [s.id for s in similar_submissions if s.id is not None]

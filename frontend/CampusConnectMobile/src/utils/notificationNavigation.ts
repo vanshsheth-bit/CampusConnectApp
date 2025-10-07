@@ -152,7 +152,7 @@ export function processPendingNotificationNavigation() {
 
   if (__DEV__) console.log('[NotificationNavigation] Processing pending navigation');
 
-  const { notificationType } = pendingNotificationData;
+  const { notificationType, matchId, userId } = pendingNotificationData;
   // Clear pending before navigating to avoid re-entry
   pendingNotificationData = null;
 
@@ -164,10 +164,8 @@ export function processPendingNotificationNavigation() {
     notificationType === 'hint_reveal' ||
     notificationType === 'half_reveal'
   ) {
-    // Derive highlight user id from raw payload now
-    const highlightUserRaw = data.userId || data.user_id || data.userid || data.userID;
-    if (highlightUserRaw) {
-      navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(highlightUserRaw) });
+    if (userId) {
+      navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
     } else {
       navigationRef.navigate('WhoLikedYou');
     }
@@ -190,39 +188,22 @@ export function processPendingNotificationNavigation() {
         navigationRef.navigate('Notifications');
       }
     })();
-  } else if (notificationType === 'chat_message' || data.matchId || data.match_id || data.userId || data.user_id) {
+  } else if (notificationType === 'chat_message' || matchId || userId) {
     (async () => {
-      // Robustly normalize identifiers from RAW payload now (cold start safe)
-      const matchIdRaw = data.matchId || data.matchid || data.match_id;
-      const userIdRaw = data.userId || data.user_id || data.userid || data.userID;
-      const senderIdRaw = data.sender_id || data.senderId;
-      let partnerCandidate: any = userIdRaw ?? data.partner_id ?? senderIdRaw ?? data.id;
-
-      // Never navigate with current user's own ID
-      const currentUserId = await getCurrentUserId();
-      if (currentUserId && partnerCandidate && String(partnerCandidate) === String(currentUserId)) {
-        if (senderIdRaw && String(senderIdRaw) !== String(currentUserId)) {
-          partnerCandidate = senderIdRaw;
-        } else {
-          partnerCandidate = null;
-        }
-      }
-
-      const username = data.sender_username || data.title || 'Chat';
-      const photo = data.sender_photo || data.photo || null;
-
-      if (matchIdRaw && partnerCandidate) {
-        try { await webSocketPool.preconnect(Number(matchIdRaw)); } catch {}
-        navigationRef.navigate('ChatRoom', {
-          matchId: Number(matchIdRaw),
-          userId: Number(partnerCandidate),
+      if (matchId && userId) {
+        // Extract username and photo if available
+        const username = data.sender_username || data.title || 'Chat';
+        const photo = data.sender_photo || null;
+        try { await webSocketPool.preconnect(Number(matchId)); } catch {}
+        navigationRef.navigate('ChatRoom', { 
+          matchId: Number(matchId), 
+          userId: Number(userId),
           username,
-          photo,
-          fromNotification: true
+          photo
         });
-      } else if (partnerCandidate) {
-        // If we only have userId but no matchId, go to profile
-        navigationRef.navigate('UserProfileDetail', { userId: Number(partnerCandidate) });
+      } else if (userId) {
+        // If we only have userId but no matchId, navigate to user profile
+        navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
       } else {
         navigationRef.navigate('Notifications');
       }
