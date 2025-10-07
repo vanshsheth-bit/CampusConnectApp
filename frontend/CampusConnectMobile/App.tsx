@@ -308,14 +308,20 @@ export default function App() {
                       }
                     } catch {}
                     if (userIdToUse) {
-                      navigationRef.navigate('ChatRoom', { matchId: banner.matchId, userId: Number(userIdToUse) });
+                      navigationRef.navigate('ChatRoom', {
+                        matchId: banner.matchId!,
+                        userId: Number(userIdToUse),
+                        // Pass identity so header can render instantly when opened from in-app banner
+                        username: banner.title,
+                        photo: banner.photo ?? null,
+                      });
                     }
                   }
                 } finally {
-                // Reset banner state
-                setBanner(prev => prev ? {...prev, visible: false} : null);
-                // Complete reset after animation
-                setTimeout(() => setBanner(null), 300);
+                  // Reset banner state
+                  setBanner(prev => prev ? { ...prev, visible: false } : null);
+                  // Complete reset after animation
+                  setTimeout(() => setBanner(null), 300);
                 }
               }}
               onHide={() => {
