@@ -39,3 +39,26 @@ def create_custom_college_submission_for_admin_created_users(sender, instance: C
         # Keep signal fail-safe; avoid raising in signal context
         import logging
         logging.getLogger(__name__).exception('Error in create_custom_college_submission_for_admin_created_users')
+
+
+@receiver(post_save, sender=CustomCollegeSubmission)
+def auto_approve_college_on_submission(sender, instance: CustomCollegeSubmission, created: bool, **kwargs):
+    """
+    When a CustomCollegeSubmission is created (e.g., via Django Admin),
+    re-check the threshold and auto-approve the college if met.
+    This also triggers backfill via approve_college().
+    """
+    try:
+        if not created:
+            return
+        name = (instance.college_name or '').strip()
+        if not name:
+            return
+        should_add, similar_submissions = CustomCollegeSubmission.should_add_to_colleges(
+            name, submitted_by=instance.submitted_by
+        )
+        if should_add and similar_submissions:
+            CustomCollegeSubmission.approve_college(similar_submissions)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception('Error in auto_approve_college_on_submission')
