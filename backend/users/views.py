@@ -392,16 +392,29 @@ class VerifyOTPView(APIView):
 class LoginView(APIView):
     def post(self, request):
         logger.debug("Login attempt received (fields redacted for privacy)")
+        # Accept either email or username for login
         username = request.data.get("username")
+        email = request.data.get("email")
         password = request.data.get("password")
-        
-        logger.debug("Login attempt for username (redacted for privacy)")
 
-        if not username or not password:
-            logger.warning("Login failed: Missing username or password")
-            return Response({"error": "Username and password are required"}, status=400)
+        logger.debug("Login attempt for username/email (redacted for privacy)")
 
-        user = authenticate(username=username, password=password)
+        if (not username and not email) or not password:
+            logger.warning("Login failed: Missing email/username or password")
+            return Response({"error": "Email and password are required"}, status=400)
+
+        # If email provided, resolve to username for Django auth
+        resolved_username = username
+        if not resolved_username and email:
+            try:
+                user_obj = CustomUser.objects.get(email__iexact=email)
+                resolved_username = user_obj.username
+            except CustomUser.DoesNotExist:
+                # Avoid leaking which emails exist
+                logger.warning("Login failed: Email not found (redacted)")
+                return Response({"error": "Invalid credentials"}, status=401)
+
+        user = authenticate(username=resolved_username, password=password)
         logger.debug("Authentication result: user found" if user else "Authentication result: None")
 
         if user is not None:

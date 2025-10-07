@@ -34,7 +34,7 @@ import { saveFcmTokenToBackend } from '../utils/fcm-api';
 import { getFcmToken, setupNotificationListeners } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
-  const [form, setForm] = useState({ username: "", password: "" });
+  const [form, setForm] = useState({ email: "", password: "" });
   const [isDark, setIsDark] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -89,8 +89,8 @@ export default function LoginScreen() {
   };
 
   const handleLogin = async () => {
-  if (!form.username.trim() || !form.password.trim()) {
-    Alert.alert("Missing Fields", "Please enter both username and password.");
+  if (!form.email.trim() || !form.password.trim()) {
+    Alert.alert("Missing Fields", "Please enter both email and password.");
     return;
   }
 
@@ -100,7 +100,7 @@ export default function LoginScreen() {
     console.log('[LOGIN][1] Starting login request');
     if (__DEV__) {
       console.log("🔍 Login attempt starting...");
-      console.log("  Username:", form.username);
+      console.log("  Email:", form.email);
       console.log("  API Base URL:", process.env.EXPO_PUBLIC_API_URL);
     }
     
@@ -111,7 +111,7 @@ export default function LoginScreen() {
     await AsyncStorage.removeItem("user_id");
 
     const response = await api.post("/users/login/", {
-      username: form.username,
+      email: form.email,
       password: form.password,
     });
     console.log('[LOGIN][2] Login response received');
@@ -311,10 +311,10 @@ export default function LoginScreen() {
           <View style={styles.inputWrapper}>
             <Feather name="mail" size={18} color="#475569" style={styles.icon} />
             <TextInput
-              placeholder="username"
+              placeholder="Enter your email"
               placeholderTextColor="#94a3b8"
-              value={form.username}
-              onChangeText={(text) => setForm({ ...form, username: text })}
+              value={form.email}
+              onChangeText={(text) => setForm({ ...form, email: text })}
               keyboardType="email-address"
               autoCapitalize="none"
               style={[styles.input, isDark && styles.inputDark]}
