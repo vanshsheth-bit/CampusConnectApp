@@ -32,11 +32,13 @@ class UserRegisterSerializer(serializers.ModelSerializer):
     intent = serializers.CharField()
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
+    # New: accept a human full name that can repeat and contain spaces
+    full_name = serializers.CharField(write_only=True, required=False, allow_blank=True)
 
     class Meta:
         model = CustomUser
         fields = [
-            'username',
+            'username',  # read-only; auto-generated internally
             'email',
             'phone',
             'password',
@@ -48,11 +50,12 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             'referral_code',
             'year',
             'branch',
+            'full_name',
         ]
         extra_kwargs = {
             'password': {'write_only': True},
-            # Make username optional; we'll auto-generate a unique one when missing or colliding
-            'username': {'required': False, 'allow_blank': True},
+            # Make username read-only so client input does not trigger UniqueValidator/UsernameValidator
+            'username': {'read_only': True},
         }
 
     def validate(self, data):
@@ -89,6 +92,7 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         # Derive a unique username if not provided or already exists
         provided_username = (validated_data.get('username') or '').strip()
         email = validated_data.get('email')
+        full_name = (validated_data.pop('full_name', '') or '').strip()
         # Build a base from provided username or email local-part
         base_candidate = provided_username or (email.split('@')[0] if email and '@' in email else '')
         base_candidate = slugify(base_candidate)[:20] if base_candidate else 'user'
@@ -154,6 +158,9 @@ class UserRegisterSerializer(serializers.ModelSerializer):
             branch=branch,
             is_verified=False
         )
+        # Store the human name (can contain spaces, duplicates allowed) in first_name
+        if full_name:
+            user.first_name = full_name
         user.xp = 20  # Credit new user with 20XP
         user.set_password(validated_data['password'])
         user.save()

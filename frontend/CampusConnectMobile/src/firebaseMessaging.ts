@@ -1,7 +1,8 @@
 import messaging from '@react-native-firebase/messaging';
 import api from './utils/api';
 import { Platform, Alert, DeviceEventEmitter } from 'react-native';
-import notifee, { AndroidImportance } from '@notifee/react-native';
+import notifee, { AndroidImportance, AndroidStyle } from '@notifee/react-native';
+import * as FileSystem from 'expo-file-system';
 import { navigationRef } from './utils/navigationRef';
 
 export async function requestUserPermission() {
@@ -34,13 +35,33 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
       });
     }
     const data: any = remoteMessage.data || {};
-    const senderPhoto = data.sender_photo as string | undefined;
+    const senderPhoto = (data.sender_photo as string | undefined) || undefined;
     const titleStr = typeof remoteMessage.notification?.title === 'string'
       ? remoteMessage.notification?.title
       : (typeof data.title === 'string' ? data.title : 'New Message');
     const bodyStr = typeof remoteMessage.notification?.body === 'string'
       ? remoteMessage.notification?.body
       : (typeof data.body === 'string' ? data.body : '');
+
+    // Try to cache the sender avatar locally for reliable Android rendering
+    let largeIconPath: string | undefined = undefined;
+    if (Platform.OS === 'android' && senderPhoto && senderPhoto.startsWith('http')) {
+      try {
+        const fileName = `sender_${(data.sender_id || data.user_id || 'u')}.png`;
+        const fileUri = `${FileSystem.cacheDirectory}${fileName}`;
+        // If not cached or stale, download. Simple strategy: overwrite each time safely.
+        await FileSystem.downloadAsync(senderPhoto, fileUri).catch(() => null);
+        // Verify file exists
+        const info = await FileSystem.getInfoAsync(fileUri);
+        if (info.exists) {
+          largeIconPath = fileUri;
+        }
+      } catch {}
+    }
+
+    // Optional: if message indicates an image, show BigPicture with same avatar (or future media preview)
+    const mediaType = (data.media_type as string) || '';
+    const useBigPicture = Platform.OS === 'android' && (mediaType === 'image');
     await notifee.displayNotification({
       title: titleStr,
       body: bodyStr,
@@ -48,8 +69,12 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
         channelId,
         pressAction: { id: 'default' },
         importance: AndroidImportance.HIGH,
-        // Show sender avatar like WhatsApp/Instagram
-        largeIcon: senderPhoto || undefined,
+        // Show sender avatar like WhatsApp/Instagram using cached file when available
+        largeIcon: largeIconPath || senderPhoto || undefined,
+        style: useBigPicture && (largeIconPath || senderPhoto) ? {
+          type: AndroidStyle.BIGPICTURE,
+          picture: largeIconPath || (senderPhoto as string),
+        } : undefined,
       },
       // iOS rich attachment for avatar
       ios: senderPhoto ? { attachments: [{ url: senderPhoto }] } : undefined,

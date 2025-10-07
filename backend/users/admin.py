@@ -16,10 +16,15 @@ from django.core.cache import cache
 
 class CustomUserAdminWithAction(UserAdmin):
     model = CustomUser
-    list_display = ['username', 'email', 'college', 'is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'xp']
+    # Show human Name (first_name) instead of internal username
+    list_display = ['name', 'email', 'college', 'is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'xp']
     list_filter = ['is_verified', 'gender_conflict_flag', 'domain_not_verified', 'id_missing', 'intent']
-    search_fields = ['email', 'username', 'college_name']
+    search_fields = ['email', 'first_name', 'username', 'college_name']
     ordering = ['-date_joined']
+
+    def name(self, obj):
+        return obj.first_name or ''
+    name.short_description = 'Name'
     fieldsets = UserAdmin.fieldsets + (
         (None, {
             'fields': (

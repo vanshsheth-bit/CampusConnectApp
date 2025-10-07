@@ -1,4 +1,4 @@
-﻿from rest_framework.views import APIView
+from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from .serializers import UserRegisterSerializer
@@ -235,6 +235,18 @@ class RegisterView(APIView):
                 logger.warning("No college ID or custom name provided.")
                 return Response({"error": "College selection is required."}, status=400)
         
+        # Backward-compat: app currently sends full name in "username" field.
+        # Move it to serializer's full_name and remove username to avoid unique/format validation.
+        try:
+            incoming_username_as_name = (serializer_data.get('username') or '').strip()
+            if incoming_username_as_name and not serializer_data.get('full_name'):
+                serializer_data['full_name'] = incoming_username_as_name
+            # Ensure username is not passed to serializer (we auto-generate it)
+            if 'username' in serializer_data:
+                serializer_data.pop('username')
+        except Exception:
+            pass
+
         # Validate and create user
         serializer = UserRegisterSerializer(data=serializer_data)
         if serializer.is_valid():
