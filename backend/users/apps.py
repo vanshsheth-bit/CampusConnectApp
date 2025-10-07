@@ -7,6 +7,9 @@ class UsersConfig(AppConfig):
 
     def ready(self):
         """Run when Django apps are ready"""
-        # Removed database access during app initialization
-        # College population is now handled by safe_migrate.py
-        pass
+        # Import signal handlers (safe, no DB queries at import time)
+        try:
+            import users.signals  # noqa: F401
+        except Exception:
+            # Keep startup resilient
+            pass
