@@ -31,7 +31,7 @@ type LoginScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "
 
 
 import { saveFcmTokenToBackend } from '../utils/fcm-api';
-import { getFcmToken, setupNotificationListeners } from '../firebaseMessaging';
+import { getFcmToken } from '../firebaseMessaging';
 export default function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
   const [form, setForm] = useState({ email: "", password: "" });
@@ -241,16 +241,7 @@ export default function LoginScreen() {
                   if (__DEV__) console.log('[Login][DEBUG] FCM token saved to backend successfully');
                 }
                 
-                // Set up notification listeners immediately after login
-                if (__DEV__) console.log('[Login][DEBUG] About to setup notification listeners');
-                setupNotificationListeners(remoteMessage => {
-                  if (__DEV__) console.log('[FCM][FG][DEBUG] Foreground message received in LoginScreen handler');
-                  // This callback will be called when a foreground message is received
-                  if (remoteMessage && remoteMessage.notification) {
-                    if (__DEV__) console.log('[FCM][FG][DEBUG] Processing notification in LoginScreen callback');
-                  }
-                });
-                if (__DEV__) console.log('[Login][DEBUG] Notification listeners setup completed successfully');
+                // Do not setup FCM listeners here; root App.tsx owns a single foreground listener
               } catch (err) {
                 if (__DEV__) console.error('[Login][ERROR] FCM setup failed:', err);
                 if (__DEV__) console.warn('[Login] Unable to send FCM token:', err);

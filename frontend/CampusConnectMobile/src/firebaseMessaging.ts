@@ -5,6 +5,9 @@ import notifee, { AndroidImportance } from '@notifee/react-native';
 import { navigationRef } from './utils/navigationRef';
 import { debug, warn } from './utils/logger';
 
+// Keep a single active foreground subscription across the app lifecycle
+let _fgMessageUnsubscribe: (() => void) | null = null;
+
 export async function requestUserPermission() {
   const authStatus = await messaging().requestPermission();
   const enabled =
@@ -57,7 +60,7 @@ messaging().setBackgroundMessageHandler(async remoteMessage => {
       data: data,
     });
   }
-});
+});6
 
 // Register FCM token with backend at startup
 export async function registerFCMTokenWithBackend() {
@@ -104,71 +107,83 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
     if (__DEV__) warn('[FCM][WARN] Notifee requestPermission failed or unavailable:', e);
   }
   
-  // Foreground messages
+  // Foreground messages — ensure singleton subscription
+  try {
+    if (_fgMessageUnsubscribe) {
+      if (__DEV__) debug('[FCM][DEBUG] Existing foreground listener found — unsubscribing before re-subscribing');
+      try { _fgMessageUnsubscribe(); } catch {}
+      _fgMessageUnsubscribe = null;
+    }
+  } catch {}
+
   const unsubscribe = messaging().onMessage(async (remoteMessage) => {
-    if (__DEV__) debug('[FCM][FG][DEBUG] Foreground message received');
-    onMessage(remoteMessage);
-    
-    // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
-    if (remoteMessage && remoteMessage.data) {
-      if (__DEV__) debug('[FCM][FG][DEBUG] Processing message data');
-      // Extract matchId and userId from both camelCase and snake_case variants
-      const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
-      const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
-      const { sender_username, body, title, sender_photo } = remoteMessage.data;
-      const senderId = remoteMessage.data.sender_id || remoteMessage.data.senderId;
-      // Skip in-app banner if already in the same chat
-      try {
-        const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
-        if (currentRoute?.name === 'ChatRoom') {
-          const curMatchId = (currentRoute.params as any)?.matchId;
-          if (curMatchId && matchId && Number(curMatchId) === Number(matchId)) {
-            if (__DEV__) debug('[FCM][FG][DEBUG] Already in ChatRoom for this match, skipping banner');
-            return; // do not emit banner
-          }
-        }
-      } catch (e) {}
+    try {
+      if (__DEV__) debug('[FCM][FG][DEBUG] Foreground message received');
+      onMessage(remoteMessage);
       
-      // Check global.currentChatRoom
-      if (!global.currentChatRoom || 
-          (matchId && Number(global.currentChatRoom.matchId) !== Number(matchId)) || 
-          (userId && Number(global.currentChatRoom.userId) !== Number(userId))) {
+      // Custom: If it's a chat message and not in relevant ChatRoom, update badge and show in-app banner
+      if (remoteMessage && remoteMessage.data) {
+        if (__DEV__) debug('[FCM][FG][DEBUG] Processing message data');
+        // Extract matchId and userId from both camelCase and snake_case variants
+        const matchId = remoteMessage.data.matchId || remoteMessage.data.match_id || remoteMessage.data.matchID || remoteMessage.data.matchid;
+        const userId = remoteMessage.data.userId || remoteMessage.data.user_id || remoteMessage.data.userid || remoteMessage.data.userID;
+        const { sender_username, body, title, sender_photo } = remoteMessage.data;
+        const senderId = remoteMessage.data.sender_id || remoteMessage.data.senderId;
+        // Skip in-app banner if already in the same chat
+        try {
+          const currentRoute = navigationRef.isReady() ? navigationRef.getCurrentRoute() : null;
+          if (currentRoute?.name === 'ChatRoom') {
+            const curMatchId = (currentRoute.params as any)?.matchId;
+            if (curMatchId && matchId && Number(curMatchId) === Number(matchId)) {
+              if (__DEV__) debug('[FCM][FG][DEBUG] Already in ChatRoom for this match, skipping banner');
+              return; // do not emit banner
+            }
+          }
+        } catch (e) {}
         
-        if (__DEV__) debug('[FCM][FG][DEBUG] User not in relevant chat room, showing notification');
-        
-        // Update chat badge (refresh badge counts)
-        DeviceEventEmitter.emit('refreshChatList');
-        
-        // Move chat to top in ChatScreen
-        DeviceEventEmitter.emit('moveChatToTop', {
-          matchId: matchId ? Number(matchId) : undefined,
-          userId: userId ? Number(userId) : undefined
-        });
-        
-        // Show in-app banner
+        // Check global.currentChatRoom
+        if (!global.currentChatRoom || 
+            (matchId && Number(global.currentChatRoom.matchId) !== Number(matchId)) || 
+            (userId && Number(global.currentChatRoom.userId) !== Number(userId))) {
+          
+          if (__DEV__) debug('[FCM][FG][DEBUG] User not in relevant chat room, showing notification');
+          
+          // Update chat badge (refresh badge counts)
+          DeviceEventEmitter.emit('refreshChatList');
+          
+          // Move chat to top in ChatScreen
+          DeviceEventEmitter.emit('moveChatToTop', {
+            matchId: matchId ? Number(matchId) : undefined,
+            userId: userId ? Number(userId) : undefined
+          });
+          
+          // Show in-app banner
+          if (__DEV__) debug('[FCM][FG][DEBUG] Emitting showInAppBanner');
+          
+          DeviceEventEmitter.emit('showInAppBanner', {
+            title: title || sender_username || 'New Message',
+            message: body || remoteMessage.notification?.body || '',
+            matchId: matchId ? Number(matchId) : undefined,
+            userId: userId ? Number(userId) : undefined,
+            senderId: senderId ? Number(senderId) : undefined,
+            photo: sender_photo || null
+          });
+        } else {
+          if (__DEV__) debug('[FCM][FG][DEBUG] User already in chat room, skipping notification');
+        }
+      } else if (remoteMessage && remoteMessage.notification) {
+        // Handle notifications without data payload
+        if (__DEV__) debug('[FCM][FG][DEBUG] Processing notification without data payload');
+        // Optionally skip if on a specific screen; leave default behavior
         if (__DEV__) debug('[FCM][FG][DEBUG] Emitting showInAppBanner');
         
         DeviceEventEmitter.emit('showInAppBanner', {
-          title: title || sender_username || 'New Message',
-          message: body || remoteMessage.notification?.body || '',
-          matchId: matchId ? Number(matchId) : undefined,
-          userId: userId ? Number(userId) : undefined,
-          senderId: senderId ? Number(senderId) : undefined,
-          photo: sender_photo || null
+          title: remoteMessage.notification.title || 'Notification',
+          message: remoteMessage.notification.body || ''
         });
-      } else {
-        if (__DEV__) debug('[FCM][FG][DEBUG] User already in chat room, skipping notification');
       }
-    } else if (remoteMessage && remoteMessage.notification) {
-      // Handle notifications without data payload
-      if (__DEV__) debug('[FCM][FG][DEBUG] Processing notification without data payload');
-      // Optionally skip if on a specific screen; leave default behavior
-      if (__DEV__) debug('[FCM][FG][DEBUG] Emitting showInAppBanner');
-      
-      DeviceEventEmitter.emit('showInAppBanner', {
-        title: remoteMessage.notification.title || 'Notification',
-        message: remoteMessage.notification.body || ''
-      });
+    } catch (err) {
+      if (__DEV__) warn('[FCM][FG][ERROR] Error in onMessage handler:', err);
     }
   });
 
@@ -176,5 +191,9 @@ export const setupNotificationListeners = (onMessage: (remoteMessage: any) => vo
   // No need to set it up again here
   if (__DEV__) debug('[FCM][DEBUG] Background message handler already configured at module level');
 
-  return unsubscribe;
+  _fgMessageUnsubscribe = unsubscribe;
+  return () => {
+    if (__DEV__) debug('[FCM][DEBUG] Foreground listener unsubscribe invoked');
+    try { unsubscribe(); } finally { _fgMessageUnsubscribe = null; }
+  };
 }
