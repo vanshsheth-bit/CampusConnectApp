@@ -37,7 +37,7 @@ def get_fcm_access_token():
     return credentials.token
 
 
-def send_fcm_push_notification(token, title, body, data=None):
+def send_fcm_push_notification(token, title, body, data=None, data_only: bool = False):
     """
     Send a push notification via Firebase Cloud Messaging (FCM) HTTP v1 API.
     Multi-device safe: if multiple tokens are provided (list or stringified list),
@@ -122,16 +122,18 @@ def send_fcm_push_notification(token, title, body, data=None):
         except Exception as e:
             logger.error(f"[FCM][prune] Error locating token owner: {e}")
     for tok in tokens_list:
-        message = {
+        payload = {
             "message": {
                 "token": tok,
-                "notification": {"title": title, "body": body},
                 "data": data or {},
             }
         }
+        if not data_only:
+            # Include notification block for system-rendered notifications
+            payload["message"]["notification"] = {"title": title, "body": body}
         try:
             logging.info(f"[FCM][send_fcm_push_notification] Sending to token={_redact(tok)}")
-            response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(message), timeout=5)
+            response = requests.post(FCM_SEND_URL, headers=headers, data=json.dumps(payload), timeout=5)
             logging.info(f"[FCM][send_fcm_push_notification] Response for token={tok}: {response.status_code} {response.text}")
 
             # If UNREGISTERED (often 404 in HTTP v1), prune this token

@@ -341,7 +341,8 @@ class SendMessageView(APIView):
                     'user_id': sender.id,
                     'sender_id': sender.id,
                     'sender_photo': sender_photo_abs
-                }
+                },
+                data_only=True
             )
             return Response(serializer.data, status=201)
 

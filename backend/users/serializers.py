@@ -4,6 +4,8 @@ from .models import CustomUser, College, Photo, CustomCollegeSubmission, EmailOT
 from fuzzywuzzy import fuzz
 from django.conf import settings
 import logging
+from django.utils.text import slugify
+from django.utils.crypto import get_random_string
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +51,8 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         ]
         extra_kwargs = {
             'password': {'write_only': True},
+            # Make username optional; we'll auto-generate a unique one when missing or colliding
+            'username': {'required': False, 'allow_blank': True},
         }
 
     def validate(self, data):
@@ -82,6 +86,29 @@ class UserRegisterSerializer(serializers.ModelSerializer):
         return data
 
     def create(self, validated_data):
+        # Derive a unique username if not provided or already exists
+        provided_username = (validated_data.get('username') or '').strip()
+        email = validated_data.get('email')
+        # Build a base from provided username or email local-part
+        base_candidate = provided_username or (email.split('@')[0] if email and '@' in email else '')
+        base_candidate = slugify(base_candidate)[:20] if base_candidate else 'user'
+        # Ensure uniqueness by appending a short suffix when needed
+        username_final = base_candidate
+        # If provided username collides, or empty, iterate to find a free one
+        if not username_final or CustomUser.objects.filter(username=username_final).exists():
+            # Try deterministic short attempts, then random
+            attempts = 0
+            while attempts < 5 and CustomUser.objects.filter(username=username_final).exists():
+                attempts += 1
+                username_final = f"{base_candidate}{attempts}"
+            # If still exists, add random 4-char suffixes until unique
+            while CustomUser.objects.filter(username=username_final).exists():
+                suffix = get_random_string(4).lower()
+                username_final = f"{base_candidate}{suffix}"[:30]
+
+        # Put back into validated_data for user creation
+        validated_data['username'] = username_final
+
         college = validated_data.pop('college', None)
         college_name = validated_data.pop('college_name', '').strip()
         year = validated_data.pop('year', None)

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Animated, TouchableOpacity, StyleSheet, Text, View, Dimensions } from 'react-native';
+import { Animated, TouchableOpacity, StyleSheet, Text, View, Dimensions, Image } from 'react-native';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 
@@ -9,9 +9,10 @@ interface Props {
   message: string;
   onPress: () => void;
   onHide: () => void;
+  photo?: string | null;
 }
 
-const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, onPress, onHide }) => {
+const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, photo, onPress, onHide }) => {
   React.useEffect(() => {
     console.log('[InAppNotificationBanner][DEBUG] Rendered with props:', { visible, title, message });
     if (visible) {
@@ -77,23 +78,30 @@ const InAppNotificationBanner: React.FC<Props> = ({ visible, title, message, onP
   }, [translateY]);
   
   if (!visible && currentTranslateY === -100) {
-    console.log('[InAppNotificationBanner][DEBUG] Skipping render - banner is fully hidden');
     return null;
   }
   
   console.log('[InAppNotificationBanner][DEBUG] Rendering banner with translateY:', currentTranslateY);
   return (
-    <Animated.View style={[styles.container, { transform: [{ translateY }] }]}>
+    <Animated.View style={[styles.container, { transform: [{ translateY }] }]}> 
       <TouchableOpacity style={styles.touch} activeOpacity={0.85} onPress={onPress}>
         <View style={styles.content}>
-          <Text style={styles.title} numberOfLines={1}>{title}</Text>
-          <Text style={styles.message} numberOfLines={2}>{message}</Text>
+          <View style={styles.row}>
+            {photo ? (
+              <View style={styles.avatarWrapper}>
+                <Image source={{ uri: photo }} style={{ width: 40, height: 40, borderRadius: 20 }} />
+              </View>
+            ) : null}
+            <View style={styles.texts}>
+              <Text style={styles.title} numberOfLines={1}>{title}</Text>
+              <Text style={styles.message} numberOfLines={2}>{message}</Text>
+            </View>
+          </View>
         </View>
       </TouchableOpacity>
     </Animated.View>
   );
 };
-
 const styles = StyleSheet.create({
   container: {
     position: 'absolute',
@@ -124,6 +132,16 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'column',
     alignItems: 'flex-start',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarWrapper: {
+    marginRight: 12,
+  },
+  texts: {
+    flexShrink: 1,
   },
   title: {
     fontWeight: 'bold',

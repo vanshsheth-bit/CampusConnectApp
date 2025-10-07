@@ -18,6 +18,10 @@ async function getCurrentUserId(): Promise<string | number | null> {
 // It will be set by App.tsx
 let navigationRef: any = null;
 
+// Store pending notification navigation data to survive cold start races
+// We avoid relying on DeviceEventEmitter before listeners are attached.
+let pendingNotificationData: any | null = null;
+
 /**
  * Set the navigation reference for use in deep linking
  * @param ref The navigation reference from App.tsx
@@ -60,8 +64,8 @@ export function handleNotificationPress(event: any) {
     // Ensure navigation ref is ready
     if (!navigationRef || !navigationRef.isReady()) {
       console.log('[NotificationNavigation] Navigation ref not ready, storing intent for later');
-      // Store the navigation intent for when the app is ready
-      DeviceEventEmitter.emit('pendingNotificationNavigation', { notificationType, matchId, userId });
+      // Store the navigation intent locally to be processed when nav is ready
+      pendingNotificationData = { notificationType, matchId, userId, raw: data };
       return;
     }
     
@@ -133,73 +137,78 @@ export function handleNotificationPress(event: any) {
  */
 export function processPendingNotificationNavigation() {
   if (__DEV__) console.log('[NotificationNavigation] Checking for pending notification navigation');
-  
-  // Listen for the one-time event with the pending navigation
-  const subscription = DeviceEventEmitter.addListener(
-    'pendingNotificationNavigation', 
-    async (data) => {
-      if (__DEV__) console.log('[NotificationNavigation] Processing pending navigation');
-      
-      // Clean up the listener
-      subscription.remove();
-      
-      // Only proceed if navigation ref is ready
-      if (!navigationRef || !navigationRef.isReady()) {
-        if (__DEV__) console.log('[NotificationNavigation] Navigation ref still not ready');
-        return;
-      }
-      
-      const { notificationType, matchId, userId } = data;
-      
-      // Navigate based on notification type
-      if (
-        notificationType === 'like' ||
-        data.title?.toLowerCase().includes('liked you') ||
-        notificationType === 'unlock' ||
-        notificationType === 'hint_reveal' ||
-        notificationType === 'half_reveal'
-      ) {
-        if (userId) {
-          navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
-        } else {
-          navigationRef.navigate('WhoLikedYou');
-        }
-      } else if (notificationType === 'match') {
-        // Match notification: navigate to ChatRoom
-        const matchIdRaw = data.matchId || data.matchid || data.match_id;
-        const userIdRaw = data.userId || data.userid || data.user_id;
-        const username = data.sender_username || data.title || 'Match';
-        const photo = data.sender_photo || data.photo || null;
-        if (matchIdRaw && userIdRaw) {
-          try { await webSocketPool.preconnect(Number(matchIdRaw)); } catch {}
-          navigationRef.navigate('ChatRoom', {
-            matchId: Number(matchIdRaw),
-            userId: Number(userIdRaw),
-            username,
-            photo
-          });
-        } else {
-          navigationRef.navigate('Notifications');
-        }
-      } else if (notificationType === 'chat_message' || matchId || userId) {
-        if (matchId && userId) {
-          // Extract username and photo if available
-          const username = data.sender_username || data.title || 'Chat';
-          const photo = data.sender_photo || null;
-          try { await webSocketPool.preconnect(Number(matchId)); } catch {}
-          navigationRef.navigate('ChatRoom', { 
-            matchId: Number(matchId), 
-            userId: Number(userId),
-            username,
-            photo
-          });
-        } else if (userId) {
-          // If we only have userId but no matchId, navigate to user profile
-          navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
-        }
+
+  // Only proceed if navigation is ready
+  if (!navigationRef || !navigationRef.isReady()) {
+    if (__DEV__) console.log('[NotificationNavigation] Navigation ref not ready when processing pending');
+    return;
+  }
+
+  const data = pendingNotificationData?.raw || pendingNotificationData;
+  if (!pendingNotificationData || !data) {
+    if (__DEV__) console.log('[NotificationNavigation] No pending notification navigation');
+    return;
+  }
+
+  if (__DEV__) console.log('[NotificationNavigation] Processing pending navigation');
+
+  const { notificationType, matchId, userId } = pendingNotificationData;
+  // Clear pending before navigating to avoid re-entry
+  pendingNotificationData = null;
+
+  // Navigate based on notification type
+  if (
+    notificationType === 'like' ||
+    data.title?.toLowerCase?.().includes('liked you') ||
+    notificationType === 'unlock' ||
+    notificationType === 'hint_reveal' ||
+    notificationType === 'half_reveal'
+  ) {
+    if (userId) {
+      navigationRef.navigate('WhoLikedYou', { highlightUserId: Number(userId) });
+    } else {
+      navigationRef.navigate('WhoLikedYou');
+    }
+  } else if (notificationType === 'match') {
+    // Match notification: navigate to ChatRoom
+    (async () => {
+      const matchIdRaw = data.matchId || data.matchid || data.match_id;
+      const userIdRaw = data.userId || data.userid || data.user_id;
+      const username = data.sender_username || data.title || 'Match';
+      const photo = data.sender_photo || data.photo || null;
+      if (matchIdRaw && userIdRaw) {
+        try { await webSocketPool.preconnect(Number(matchIdRaw)); } catch {}
+        navigationRef.navigate('ChatRoom', {
+          matchId: Number(matchIdRaw),
+          userId: Number(userIdRaw),
+          username,
+          photo
+        });
       } else {
         navigationRef.navigate('Notifications');
       }
-    }
-  );
+    })();
+  } else if (notificationType === 'chat_message' || matchId || userId) {
+    (async () => {
+      if (matchId && userId) {
+        // Extract username and photo if available
+        const username = data.sender_username || data.title || 'Chat';
+        const photo = data.sender_photo || null;
+        try { await webSocketPool.preconnect(Number(matchId)); } catch {}
+        navigationRef.navigate('ChatRoom', { 
+          matchId: Number(matchId), 
+          userId: Number(userId),
+          username,
+          photo
+        });
+      } else if (userId) {
+        // If we only have userId but no matchId, navigate to user profile
+        navigationRef.navigate('UserProfileDetail', { userId: Number(userId) });
+      } else {
+        navigationRef.navigate('Notifications');
+      }
+    })();
+  } else {
+    navigationRef.navigate('Notifications');
+  }
 }

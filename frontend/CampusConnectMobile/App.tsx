@@ -67,6 +67,21 @@ export default function App() {
     // Share the navigation ref with the notification navigation utility
     setNavigationRef(navigationRef);
     
+    // Process initial notification tap (cold start) before nav is ready
+    (async () => {
+      try {
+        const initial = await notifee.getInitialNotification();
+        if (initial && initial.notification) {
+          console.log('[App][DEBUG] Found initial notification, treating as press and deferring navigation');
+          // Synthesize a PRESS event matching Notifee's foreground/background event shape
+          const synthetic = { type: EventType.PRESS, detail: { notification: initial.notification } } as const;
+          handleNotificationPress(synthetic);
+        }
+      } catch (e) {
+        console.log('[App][WARN] getInitialNotification failed:', e);
+      }
+    })();
+    
     // FCM: Register for push notifications and set up listeners
     getFcmToken().then(token => {
       if (token) {
@@ -278,6 +293,7 @@ export default function App() {
               visible={!!banner?.visible}
               title={banner?.title || ''}
               message={banner?.message || ''}
+              photo={banner?.photo ?? null}
               onPress={async () => {
                 console.log('[App][DEBUG] Banner pressed, navigating to chat room if applicable');
                 try {
