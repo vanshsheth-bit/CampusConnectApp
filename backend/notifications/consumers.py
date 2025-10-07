@@ -126,7 +126,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         try:
             from channels.layers import get_channel_layer
             _layer = get_channel_layer()
-            logger.info(f"[WS][Diagnostics] Channel layer backend: {type(_layer).__module__}.{type(_layer).__name__}")
+            logger.debug(f"[WS][Diagnostics] Channel layer backend: {type(_layer).__module__}.{type(_layer).__name__}")
         except Exception as _e:
             logger.warning(f"[WS][Diagnostics] Could not inspect channel layer: {_e}")
 
@@ -192,13 +192,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def receive(self, text_data):
         import time
         t_start = time.time()
-        logger.info(f"[TIMING][T+0.000] receive() started, data: {text_data[:100]}")
+        logger.debug(f"[TIMING][T+0.000] receive() started, data: {text_data[:100]}")
         try:
             user = self.scope["user"]
             data = json.loads(text_data)
             t_parse = time.time()
-            logger.info(f"[TIMING][T+{(t_parse-t_start):.3f}] JSON parsed")
-            logger.info(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
+            logger.debug(f"[TIMING][T+{(t_parse-t_start):.3f}] JSON parsed")
+            logger.debug(f"[Channels] receive: user={user} id={getattr(user, 'id', None)} data={data}")
             message_type = data.get('type', 'message')
             temp_id = data.get('temp_id') if isinstance(data, dict) else None
             self._last_temp_id = temp_id
@@ -243,7 +243,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
             # Handle chat message
             if data.get('message'):
                 t_before_ratelimit = time.time()
-                logger.info(f"[TIMING][T+{(t_before_ratelimit-t_start):.3f}] About to check rate limit")
+                logger.debug(f"[TIMING][T+{(t_before_ratelimit-t_start):.3f}] About to check rate limit")
                 if not self.rate_limiter.check(f"{user.id}_messages", 30):
                     logger.warning(f"[TIMING][T+{(time.time()-t_start):.3f}] RATE LIMITED user {user.id}")
                     await self.send(text_data=json.dumps({
@@ -252,10 +252,10 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     }))
                     return
                 t_after_ratelimit = time.time()
-                logger.info(f"[TIMING][T+{(t_after_ratelimit-t_start):.3f}] Rate limit passed")
+                logger.debug(f"[TIMING][T+{(t_after_ratelimit-t_start):.3f}] Rate limit passed")
                 await self.handle_chat_message(data['message'], temp_id)
                 t_end = time.time()
-                logger.info(f"[TIMING][T+{(t_end-t_start):.3f}] receive() completed")
+                logger.debug(f"[TIMING][T+{(t_end-t_start):.3f}] receive() completed")
         except json.JSONDecodeError:
             await self.send(text_data=json.dumps({'type': 'error', 'message': 'Invalid message format'}))
         except Exception as e:
@@ -480,14 +480,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             from matching.models import ChatMessage
             
             # Mark all unseen messages from chat partner to user as read
-            logger.info(f"[mark_messages_as_read] user={user.id}, chat_partner_id={self.chat_partner_id}, match_id={self.match_id}")
+            logger.debug(f"[mark_messages_as_read] user={user.id}, chat_partner_id={self.chat_partner_id}, match_id={self.match_id}")
             updated = await database_sync_to_async(ChatMessage.objects.filter(
                 sender_id=self.chat_partner_id,
                 receiver=user,
                 match_id=self.match_id,
                 is_read=False
             ).update)(is_read=True, status='read')
-            logger.info(f"[mark_messages_as_read] Marked {updated} messages as read for user={user.id} in match_id={self.match_id}")
+            if updated > 0:
+                logger.info(f"[mark_messages_as_read] Marked {updated} messages as read for user={user.id} in match_id={self.match_id}")
+            else:
+                logger.debug(f"[mark_messages_as_read] Marked {updated} messages as read for user={user.id} in match_id={self.match_id}")
             
             # Get all messages that were just marked as read
             read_messages = await database_sync_to_async(list)(ChatMessage.objects.filter(
@@ -496,7 +499,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 match_id=self.match_id,
                 status='read'
             ).order_by('-timestamp')[:10])  # Limit to recent messages
-            logger.info(f"[mark_messages_as_read] Most recent read messages: {[msg.id for msg in read_messages]}")
+            logger.debug(f"[mark_messages_as_read] Most recent read messages: {[msg.id for msg in read_messages]}")
             
             # Broadcast read status updates
             for msg in read_messages:
@@ -569,15 +572,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
         """Handle chat message broadcast and forward to all (sender included). Client dedupes via temp_id."""
         import time
         t_received = time.time()
-        logger.info(f"[BROADCAST_TIMING][{t_received}] chat_message() handler called for user {getattr(self, 'user_id', None)}")
-        logger.info(f"[BROADCAST_TIMING] Message ID: {event.get('message', {}).get('id')}, temp_id: {event.get('temp_id')}")
+        logger.debug(f"[BROADCAST_TIMING][{t_received}] chat_message() handler called for user {getattr(self, 'user_id', None)}")
+        logger.debug(f"[BROADCAST_TIMING] Message ID: {event.get('message', {}).get('id')}, temp_id: {event.get('temp_id')}")
         await self.send(text_data=json.dumps({
             'type': 'chat_message',
             'message': event['message'],
             'temp_id': event.get('temp_id')
         }))
         t_sent = time.time()
-        logger.info(f"[BROADCAST_TIMING][{t_sent}] chat_message() sent to websocket (took {(t_sent-t_received):.3f}s)")
+        logger.debug(f"[BROADCAST_TIMING][{t_sent}] chat_message() sent to websocket (took {(t_sent-t_received):.3f}s)")
 
     async def typing_indicator(self, event):
         """Handle typing indicator; do not echo to typer"""
@@ -674,10 +677,10 @@ class ChatConsumer(AsyncWebsocketConsumer):
         try:
             if is_online:
                 cache.set(cache_key, True, timeout=300)
-                logger.info(f"[Presence] SET online key={cache_key} -> True")
+                logger.debug(f"[Presence] SET online key={cache_key} -> True")
             else:
                 cache.delete(cache_key)
-                logger.info(f"[Presence] DEL online key={cache_key}")
+                logger.debug(f"[Presence] DEL online key={cache_key}")
         except Exception as e:
             logger.warning(f"[Presence] Cache write error for key={cache_key}: {e}")
 
@@ -687,7 +690,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         cache_key = f'chat_online_{self.match_id}_{user_id}'
         try:
             val = bool(cache.get(cache_key, False))
-            logger.info(f"[Presence] GET online key={cache_key} -> {val}")
+            logger.debug(f"[Presence] GET online key={cache_key} -> {val}")
             return val
         except Exception as e:
             logger.warning(f"[Presence] Cache read error for key={cache_key}: {e}")

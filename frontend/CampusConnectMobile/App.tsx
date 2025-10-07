@@ -1,5 +1,6 @@
 import 'react-native-gesture-handler'; // must be at top
 import React, { useEffect } from 'react';
+import { debug, warn, error } from './src/utils/logger';
 import mobileAds from 'react-native-google-mobile-ads';
 import { NavigationContainer } from '@react-navigation/native';
 import { DeviceEventEmitter } from 'react-native';
@@ -44,7 +45,7 @@ export default function App() {
   
   // Set up Notifee foreground event listener
   React.useEffect(() => {
-    console.log('[App][DEBUG] Setting up Notifee foreground event listener');
+    debug('[App][DEBUG] Setting up Notifee foreground event listener');
     const unsubscribe = notifee.onForegroundEvent(handleNotificationPress);
     return unsubscribe;
   }, []);
@@ -62,7 +63,7 @@ export default function App() {
   } catch {}
 
   React.useEffect(() => {
-    console.log('[App][DEBUG] App component mounted');
+    debug('[App][DEBUG] App component mounted');
     
     // Share the navigation ref with the notification navigation utility
     setNavigationRef(navigationRef);
@@ -72,13 +73,13 @@ export default function App() {
       try {
         const initial = await notifee.getInitialNotification();
         if (initial && initial.notification) {
-          console.log('[App][DEBUG] Found initial notification, treating as press and deferring navigation');
+          debug('[App][DEBUG] Found initial notification, treating as press and deferring navigation');
           // Synthesize a PRESS event matching Notifee's foreground/background event shape
           const synthetic = { type: EventType.PRESS, detail: { notification: initial.notification } } as const;
           handleNotificationPress(synthetic);
         }
       } catch (e) {
-        console.log('[App][WARN] getInitialNotification failed:', e);
+        warn('[App][WARN] getInitialNotification failed:', e);
       }
     })();
     
@@ -89,21 +90,9 @@ export default function App() {
       }
     });
 
-    // Set up notification listeners for foreground messages
-    console.log('[App][DEBUG] Setting up notification listeners in root App.tsx');
-    const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
-      console.log('[FCM][FG][DEBUG] --- Foreground message handler triggered in root App.tsx ---', remoteMessage);
-      // Optional: trigger XP data refresh for XP purchase notifications
-      if (remoteMessage?.data?.type === 'xp_purchase') {
-        console.log('[FCM][FG][DEBUG] XP purchase notification received, emitting refreshXPData');
-        DeviceEventEmitter.emit('refreshXPData');
-      }
-      // Emitting showInAppBanner is handled inside firebaseMessaging.ts
-    });
-
-    // Listen for in-app notification banner events
+    // Listen for in-app notification banner events (attach BEFORE FCM setup to avoid race)
     const bannerSub = DeviceEventEmitter.addListener('showInAppBanner', (payload) => {
-      console.log('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
+      debug('[App][DeviceEventEmitter] Received showInAppBanner event:', payload);
       // Set banner state which controls the InAppNotificationBanner component
       setBanner({
         visible: true,
@@ -116,6 +105,18 @@ export default function App() {
       });
     });
 
+    // Set up notification listeners for foreground messages
+    debug('[App][DEBUG] Setting up notification listeners in root App.tsx');
+    const unsubscribeFcm = setupNotificationListeners(remoteMessage => {
+      debug('[FCM][FG][DEBUG] --- Foreground message handler triggered in root App.tsx ---', remoteMessage);
+      // Optional: trigger XP data refresh for XP purchase notifications
+      if (remoteMessage?.data?.type === 'xp_purchase') {
+        debug('[FCM][FG][DEBUG] XP purchase notification received, emitting refreshXPData');
+        DeviceEventEmitter.emit('refreshXPData');
+      }
+      // Emitting showInAppBanner is handled inside firebaseMessaging.ts
+    });
+
     // Listen for forced logout event
     const logoutSub = DeviceEventEmitter.addListener('forceLogout', () => {
       (async () => {
@@ -125,7 +126,7 @@ export default function App() {
           await AsyncStorage.removeItem('@auth_token');
           await AsyncStorage.removeItem('user_id');
         } catch (e) {
-          console.log('[App][DEBUG] forceLogout storage cleanup error', e);
+          debug('[App][DEBUG] forceLogout storage cleanup error', e);
         } finally {
           if (navigationRef.isReady()) {
             navigationRef.reset({ index: 0, routes: [{ name: 'Login' }] });
@@ -137,60 +138,60 @@ export default function App() {
     // Bootstrap auth state to pick initial route (with token migration and header setup)
   (async () => {
     try {
-      console.log('[BOOTSTRAP][1] Starting bootstrap...');
-      console.log('[BOOTSTRAP][2] Starting token migration...');
+      debug('[BOOTSTRAP][1] Starting bootstrap...');
+      debug('[BOOTSTRAP][2] Starting token migration...');
       // CRITICAL: Wait for migration first
       await migrateTokensToSecureStore();
-      console.log('[BOOTSTRAP][3] Migration complete');
+      debug('[BOOTSTRAP][3] Migration complete');
       // Small delay for SecureStore to stabilize
-      console.log('[BOOTSTRAP][4] Waiting 100ms for stabilization...');
+      debug('[BOOTSTRAP][4] Waiting 100ms for stabilization...');
       await new Promise(resolve => setTimeout(resolve, 100));
-      console.log('[BOOTSTRAP][5] Delay complete');
+      debug('[BOOTSTRAP][5] Delay complete');
 
       // Try SecureStore first
-      console.log('[BOOTSTRAP][6] Reading tokens from SecureStore...');
+      debug('[BOOTSTRAP][6] Reading tokens from SecureStore...');
       let access = await SecureKV.get('@jwt_access');
       let legacy = await SecureKV.get('@auth_token');
-      console.log('[BOOTSTRAP][7] SecureStore read results:', {
+      debug('[BOOTSTRAP][7] SecureStore read results:', {
         jwtAccess: access ? `EXISTS(len=${access.length})` : 'NULL',
         legacyToken: legacy ? `EXISTS(len=${legacy.length})` : 'NULL'
       });
 
       // Fallback to AsyncStorage if SecureStore returns null for both
       if (!access && !legacy) {
-        console.log('[BOOTSTRAP][8] No tokens in SecureStore, trying AsyncStorage fallback...');
+        debug('[BOOTSTRAP][8] No tokens in SecureStore, trying AsyncStorage fallback...');
         const [a2, l2] = await Promise.all([
           AsyncStorage.getItem('@jwt_access'),
           AsyncStorage.getItem('@auth_token'),
         ]);
-        console.log('[BOOTSTRAP][9] AsyncStorage read results:', {
+        debug('[BOOTSTRAP][9] AsyncStorage read results:', {
           access: a2 ? `EXISTS(len=${a2.length})` : 'NULL',
           legacy: l2 ? `EXISTS(len=${l2.length})` : 'NULL'
         });
         if (a2) {
           access = a2;
-          console.log('[BOOTSTRAP][10] Backfilling JWT access to SecureStore...');
+          debug('[BOOTSTRAP][10] Backfilling JWT access to SecureStore...');
           await SecureKV.set('@jwt_access', a2); // backfill
         }
         if (l2) {
           legacy = l2;
-          console.log('[BOOTSTRAP][11] Backfilling legacy token to SecureStore...');
+          debug('[BOOTSTRAP][11] Backfilling legacy token to SecureStore...');
           await SecureKV.set('@auth_token', l2); // backfill
         }
       }
 
-      console.log('[BOOTSTRAP][12] Final token status:', { hasJwt: !!access, hasLegacy: !!legacy });
+      debug('[BOOTSTRAP][12] Final token status:', { hasJwt: !!access, hasLegacy: !!legacy });
       // Set axios default Authorization header if available
       if (access) {
-        console.log('[BOOTSTRAP][13] Setting JWT Authorization header in axios');
+        debug('[BOOTSTRAP][13] Setting JWT Authorization header in axios');
         api.defaults.headers.common.Authorization = `Bearer ${access}`;
-        console.log('[BOOTSTRAP][14] Will navigate to Tabs');
+        debug('[BOOTSTRAP][14] Will navigate to Tabs');
       } else if (legacy) {
-        console.log('[BOOTSTRAP][15] Setting Token Authorization header in axios');
+        debug('[BOOTSTRAP][15] Setting Token Authorization header in axios');
         api.defaults.headers.common.Authorization = `Token ${legacy}`;
-        console.log('[BOOTSTRAP][16] Will navigate to Tabs');
+        debug('[BOOTSTRAP][16] Will navigate to Tabs');
       } else {
-        console.log('[BOOTSTRAP][17] No tokens found, will navigate to Login');
+        debug('[BOOTSTRAP][17] No tokens found, will navigate to Login');
       }
 
       // Decide initial route based on token presence only. Avoid network calls here to
@@ -198,16 +199,16 @@ export default function App() {
       const authLooksValid = Boolean(access || legacy);
       setInitialRouteName(authLooksValid ? 'Tabs' : 'Login');
     } catch (e) {
-      console.error('[BOOTSTRAP][ERROR] Exception during bootstrap:', e);
+      error('[BOOTSTRAP][ERROR] Exception during bootstrap:', e);
       setInitialRouteName('Login');
     } finally {
-      console.log('[BOOTSTRAP][18] Bootstrap complete, setting bootstrapped=true');
+      debug('[BOOTSTRAP][18] Bootstrap complete, setting bootstrapped=true');
       setBootstrapping(false);
     }
   })();
 
     return () => {
-      console.log('[App][DEBUG] Cleaning up event listeners');
+      debug('[App][DEBUG] Cleaning up event listeners');
       bannerSub.remove();
       logoutSub.remove();
       try { unsubscribeFcm(); } catch {}
@@ -295,7 +296,7 @@ export default function App() {
               message={banner?.message || ''}
               photo={banner?.photo ?? null}
               onPress={async () => {
-                console.log('[App][DEBUG] Banner pressed, navigating to chat room if applicable');
+                debug('[App][DEBUG] Banner pressed, navigating to chat room if applicable');
                 try {
                   if (banner?.matchId && navigationRef.isReady()) {
                     let userIdToUse = banner?.userId;
@@ -325,7 +326,7 @@ export default function App() {
                 }
               }}
               onHide={() => {
-                console.log('[App][DEBUG] Banner hide triggered');
+                debug('[App][DEBUG] Banner hide triggered');
                 // Reset banner state
                 setBanner(prev => prev ? {...prev, visible: false} : null);
                 // Complete reset after animation

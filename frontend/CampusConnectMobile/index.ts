@@ -2,6 +2,16 @@ import { registerRootComponent } from 'expo';
 import notifee, { EventType } from '@notifee/react-native';
 import { handleNotificationPress } from './src/utils/notificationNavigation';
 
+// Silence verbose logs in production builds while keeping warn/error
+if (!__DEV__) {
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  console.log = () => {};
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  console.info = () => {};
+  // eslint-disable-next-line @typescript-eslint/no-empty-function
+  console.debug = () => {};
+}
+
 // Register Notifee background event handler at the top level
 notifee.onBackgroundEvent(async (event) => {
   console.log('[Notifee][BG] Background event received:', event);

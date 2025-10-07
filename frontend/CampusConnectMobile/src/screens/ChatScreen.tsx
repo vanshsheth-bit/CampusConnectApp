@@ -1,5 +1,6 @@
 // ChatScreen.tsx
 import React, { useEffect, useState, useRef, useCallback } from "react";
+import { debug, warn, error } from '../utils/logger';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, Image, StyleSheet, FlatList, ActivityIndicator, TouchableOpacity, Alert, DeviceEventEmitter, SafeAreaView, Modal } from "react-native";
 import api, { fetchBlockedUsers, clearChat, unmatch as unmatchApi, blockUser } from "../utils/api";
@@ -44,16 +45,16 @@ const ChatScreen = () => {
   const inFlightRef = useRef<boolean>(false);
 
   const fetchMatches = useCallback(async () => {
-    console.log('[ChatScreen] fetchMatches called');
+    debug('[ChatScreen] fetchMatches called');
     
     // Prevent concurrent fetches and enforce a minimum interval between calls
     if (inFlightRef.current) {
-      console.log('[ChatScreen] Fetch skipped (in-flight)');
+      debug('[ChatScreen] Fetch skipped (in-flight)');
       return;
     }
     const now = Date.now();
     if (now - lastFetchAtRef.current < 1200) {
-      console.log('[ChatScreen] Fetch request throttled (too soon)');
+      debug('[ChatScreen] Fetch request throttled (too soon)');
       return;
     }
     lastFetchAtRef.current = now;
@@ -63,7 +64,7 @@ const ChatScreen = () => {
     setLoading(prev => (matches.length === 0));
     try {
       const res = await api.get("/matching/matches/");
-      console.log('API /matching/matches/ response:', res.data.matches);
+      debug('API /matching/matches/ response:', res.data.matches);
       const matchesList = (res.data.matches || []).slice();
       // Sort by last_message_time desc to guarantee newest at top
       matchesList.sort((a: any, b: any) => {
@@ -72,11 +73,11 @@ const ChatScreen = () => {
         return tb - ta;
       });
       setMatches(matchesList);
-      console.log('[ChatScreen] setMatches called, matches length:', matchesList.length);
+      debug('[ChatScreen] setMatches called, matches length:', matchesList.length);
       // Calculate unreadChatUsersCount and update context
       const unreadUsers = matchesList.filter((m: any) => m.unread_count > 0).length;
       setUnreadChatUsersCount(unreadUsers);
-      console.log(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
+      debug(`[ChatScreen] Updated unreadChatUsersCount: ${unreadUsers}`);
       // Cache fresh list for instant next open with timestamp
       try { 
         await AsyncStorage.setItem('@cached_chat_list', JSON.stringify(matchesList));
@@ -156,11 +157,11 @@ const ChatScreen = () => {
             const cacheAge = cacheTime ? Date.now() - parseInt(cacheTime) : Infinity;
             
             if (cacheAge < 5 * 60 * 1000) { // 5 minutes
-              console.log('[ChatScreen] Using cached chat list (age:', Math.floor(cacheAge/1000), 'seconds)');
+              debug('[ChatScreen] Using cached chat list (age:', Math.floor(cacheAge/1000), 'seconds)');
               setMatches(parsed);
               setLoading(false);
             } else {
-              console.log('[ChatScreen] Cache too old, will fetch fresh');
+              debug('[ChatScreen] Cache too old, will fetch fresh');
             }
           }
         }
@@ -174,16 +175,16 @@ const ChatScreen = () => {
       const sub1 = DeviceEventEmitter.addListener('refreshAfterUnblock', () => { scheduleFetchMatches(); fetchBlocked(); });
       const sub2 = DeviceEventEmitter.addListener('refreshAfterBlock', () => { scheduleFetchMatches(); fetchBlocked(); });
       const sub3 = DeviceEventEmitter.addListener('refreshAfterReveal', () => { scheduleFetchMatches(); fetchBlocked(); });
-      const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); scheduleFetchMatches(); });
-      const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); scheduleFetchMatches(); });
-      const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { console.log('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); scheduleFetchMatches(); });
+      const sub4 = DeviceEventEmitter.addListener('refreshAfterSend', () => { debug('[ChatScreen][DeviceEventEmitter] refreshAfterSend event received'); scheduleFetchMatches(); });
+      const sub6 = DeviceEventEmitter.addListener('refreshChatList', () => { debug('[ChatScreen][DeviceEventEmitter] refreshChatList event received'); scheduleFetchMatches(); });
+      const sub5 = DeviceEventEmitter.addListener('refreshAfterRead', () => { debug('[ChatScreen][DeviceEventEmitter] refreshAfterRead event received'); scheduleFetchMatches(); });
       // Increment unread for a specific match instantly when notified by NotificationsContext
       const sub7 = DeviceEventEmitter.addListener('chatUnreadIncrement', async (evt: any) => {
         try {
           const matchId = evt?.matchId;
           if (!matchId) return;
           
-          console.log('[ChatScreen] Incrementing unread count for match:', matchId);
+          debug('[ChatScreen] Incrementing unread count for match:', matchId);
           
           // Update UI immediately
           setMatches(prev => {
@@ -215,7 +216,7 @@ const ChatScreen = () => {
           // CRITICAL FIX: Force refresh from API to get latest message preview
           scheduleFetchMatches();
         } catch (err) {
-          console.error('[ChatScreen] Error in chatUnreadIncrement:', err);
+          error('[ChatScreen] Error in chatUnreadIncrement:', err);
         }
       });
 
@@ -239,10 +240,10 @@ const ChatScreen = () => {
     React.useCallback(() => {
       const now = Date.now();
       if (now - lastFetchAtRef.current > 10000) {
-        console.log('[ChatScreen] useFocusEffect: stale (>10s), refreshing matches');
+        debug('[ChatScreen] useFocusEffect: stale (>10s), refreshing matches');
         scheduleFetchMatches();
       } else {
-        console.log('[ChatScreen] useFocusEffect: fresh, skipping refresh');
+        debug('[ChatScreen] useFocusEffect: fresh, skipping refresh');
       }
     }, [scheduleFetchMatches])
   );

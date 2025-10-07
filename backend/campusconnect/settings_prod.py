@@ -138,9 +138,9 @@ DATABASES = {
     )
 }
 
-# Increase Channels logging verbosity for diagnostics
-logging.getLogger('channels').setLevel(logging.DEBUG)
-logging.getLogger('channels.layers').setLevel(logging.DEBUG)
+# Reduce Channels logging verbosity in production
+logging.getLogger('channels').setLevel(logging.WARNING)
+logging.getLogger('channels.layers').setLevel(logging.WARNING)
 logger.info("Using PostgreSQL database")
 
 

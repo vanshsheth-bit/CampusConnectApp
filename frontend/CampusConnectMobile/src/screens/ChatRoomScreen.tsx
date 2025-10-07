@@ -32,6 +32,7 @@ import { useTheme } from '../context/ThemeContext';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import * as ImagePicker from 'expo-image-picker';
 import { ActionSheetIOS, Modal, TouchableWithoutFeedback } from 'react-native';
+import { debug, warn, error } from '../utils/logger';
 import { Portal, Modal as PaperModal, Button, Provider as PaperProvider, Menu, TextInput as PaperTextInput } from 'react-native-paper';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { API_BASE_URL } from '../utils/api';
@@ -79,10 +80,10 @@ const ChatRoomScreen: React.FC = () => {
   };
   // --- DEBUG LOGGING ---
   useEffect(() => {
-    console.log('[ChatRoom] route.params:', route.params);
-    console.log('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
-    AsyncStorage.getItem('user_id').then(id => console.log('[ChatRoom] currentUserId (AsyncStorage):', id));
-    SecureKV.get('@auth_token').then(token => console.log('[ChatRoom] currentToken (secure):', token ? 'present' : 'no-token'));
+    debug('[ChatRoom] route.params:', route.params);
+    debug('[ChatRoom] userId param type:', typeof userId, 'value:', userId);
+    AsyncStorage.getItem('user_id').then(id => debug('[ChatRoom] currentUserId (AsyncStorage):', id));
+    SecureKV.get('@auth_token').then(token => debug('[ChatRoom] currentToken (secure):', token ? 'present' : 'no-token'));
     // If you use auth context, log that too
     // console.log('[ChatRoom] currentAuth:', auth?.user?.id, auth?.token?.slice?.(0,10) ?? 'no-token');
   }, []);
@@ -90,28 +91,28 @@ const ChatRoomScreen: React.FC = () => {
   const { matchId, userId, username, photo } = route.params;
   // Debug: Track mount/unmount
   useEffect(() => {
-    console.log('ChatRoomScreen mounted');
+    debug('ChatRoomScreen mounted');
     // Debug: Log navigation params and trigger for every param change
-    console.log('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
+    debug('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
     // Fetch user profile and chat history when userId or matchId changes
     const fetchUserProfile = async () => {
-      console.log('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
+      debug('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
       try {
         const res = await api.get(`/users/profile/${userId}/`);
-        console.log('[ChatRoomScreen][DEBUG] Fetched user profile');
+        debug('[ChatRoomScreen][DEBUG] Fetched user profile');
         // Update local header identity state using tolerant fallbacks
         const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
         if (nameFromApi) setOtherUsername(nameFromApi);
         if (res.data?.photo) setOtherPhoto(res.data.photo);
       } catch (err: any) {
-        console.log('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
+        warn('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
       }
     };
     fetchUserProfile();
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
-      console.log('ChatRoomScreen unmounted');
+      debug('ChatRoomScreen unmounted');
       // Unset global.currentChatRoom on unmount
       global.currentChatRoom = null;
     };
@@ -382,7 +383,7 @@ useEffect(() => {
           const key = `@chat_history_${userId}`;
           await AsyncStorage.setItem(key, JSON.stringify({ messages: incoming }));
         } catch {}
-        console.log('Fetched messages'); // Debug log
+        debug('Fetched messages'); // Debug log
       } catch (err: any) {
         if (err.response && err.response.status === 403) {
           setIsBlockedByMe(err.response.data.is_blocked_by_me || false);
@@ -495,33 +496,33 @@ useEffect(() => {
 
       // Define stable handler references
       const onConnecting = () => {
-        console.log('[CHATROOM][WS][EVENT] CONNECTING');
+        debug('[CHATROOM][WS][EVENT] CONNECTING');
         setConnectionStatus('connecting');
       };
       const onOpen = () => {
-        console.log('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
+        debug('[CHATROOM][WS][EVENT] OPEN - Connected successfully');
         setWsConnected(true);
         setConnectionStatus('connected');
       };
       const onClose = () => {
-        console.log('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
+        debug('[CHATROOM][WS][EVENT] CLOSE - Disconnected');
         setWsConnected(false);
         setConnectionStatus('disconnected');
       };
       const onError = (err: any) => {
-        console.error('[CHATROOM][WS][EVENT] ERROR:', err);
+        error('[CHATROOM][WS][EVENT] ERROR:', err);
         setConnectionStatus('disconnected');
       };
       const onMessage = (data: any) => {
         try {
-          if (data?.type) console.log('[WebSocket][DEBUG] Received type:', data.type);
+          if (data?.type) debug('[WebSocket][DEBUG] Received type:', data.type);
           switch (data.type) {
             case 'connected':
-              console.log('[WebSocket] Server confirmed connection');
+              debug('[WebSocket] Server confirmed connection');
               break;
             case 'chat_message': {
               const t_before_setMessages = Date.now();
-              console.log(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
+              debug(`[CHATROOM][MSG] About to call setMessages at ${t_before_setMessages}`);
               setMessages(prev => {
                 const serverMsg = data.message;
                 const tempId = data.temp_id;
@@ -554,7 +555,7 @@ useEffect(() => {
               });
 
               const t_after_setMessages = Date.now();
-              console.log(
+              debug(
                 `[CHATROOM][MSG] setMessages call completed at ${t_after_setMessages} (took ${t_after_setMessages - t_before_setMessages}ms)`
               );
 
@@ -610,7 +611,7 @@ useEffect(() => {
               }
               break;
             case 'message_ack':
-              console.log('[WebSocket] Received message ACK for temp_id:', data.temp_id);
+              debug('[WebSocket] Received message ACK for temp_id:', data.temp_id);
               if (data.temp_id && data.message) {
                 setMessages(prev =>
                   prev.map(msg =>
@@ -620,14 +621,14 @@ useEffect(() => {
               }
               break;
             case 'error':
-              console.error('[WebSocket] Server error:', data.message);
+              error('[WebSocket] Server error:', data.message);
               Alert.alert('Chat Error', data.message);
               break;
             default:
-              console.log('[WebSocket] Unknown message type:', data.type);
+              debug('[WebSocket] Unknown message type:', data.type);
           }
         } catch (e) {
-          console.log('[WebSocket] message handler error', e);
+          error('[WebSocket] message handler error', e);
         }
       };
 
@@ -647,14 +648,14 @@ useEffect(() => {
       
 
       if (!manager.isReady()) {
-        console.log('[CHATROOM][WS][10] Starting WebSocket connection...');
-      await manager.start();
-        console.log('[CHATROOM][WS][11] WebSocket start() awaited');
+        debug('[CHATROOM][WS][10] Starting WebSocket connection...');
+        await manager.start();
+        debug('[CHATROOM][WS][11] WebSocket start() awaited');
       } else {
-        console.log('[CHATROOM][WS] Manager already connected');
+        debug('[CHATROOM][WS] Manager already connected');
       }
-    } catch (error) {
-      console.error('[CHATROOM][WS][ERROR] Exception during init:', error);
+    } catch (e) {
+      error('[CHATROOM][WS][ERROR] Exception during init:', e);
       wsInitializedRef.current = false;
     }
   };
@@ -662,7 +663,7 @@ useEffect(() => {
   initWebSocket();
 
   return () => {
-    console.log('[CHATROOM][WS][CLEANUP] Unmounting, not stopping manager (pool-managed)');
+    debug('[CHATROOM][WS][CLEANUP] Unmounting, not stopping manager (pool-managed)');
     isUnmounting.current = true;
     wsInitializedRef.current = false;
 
@@ -741,7 +742,7 @@ useEffect(() => {
     try {
       await api.post('/chat/mark-delivered/', { message_id: messageId });
     } catch (err) {
-      console.log('Error marking message as delivered:', err);
+      warn('Error marking message as delivered:', err);
     }
   };
 
