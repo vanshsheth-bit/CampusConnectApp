@@ -36,14 +36,14 @@
     },
     "extra": {
       "eas": {
-        "projectId": "f815ff99-919f-4d3f-91c1-7c85dc238c9a"
+        "projectId": "3d5249a1-574a-4b16-beb6-9fb5240c7d37"
       }
     },
     "plugins": [
       "expo-build-properties",
       "expo-secure-store"
     ],
-    "owner": "claude4"
+    "owner": "vansh_2808"
   },
   "env": {
     "EXPO_PUBLIC_API_URL": "https://campusconnect-backend-366k.onrender.com/api",
