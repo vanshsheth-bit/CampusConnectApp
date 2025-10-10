@@ -7,7 +7,7 @@ type LegalDocScreenProps = {
   navigation: any;
   route: {
     params: {
-      documentType: 'terms' | 'privacy' | 'guidelines';
+      documentType: 'terms' | 'privacy' | 'guidelines' | 'deletion';
     };
   };
 };
@@ -24,96 +24,89 @@ const LegalDocScreen: React.FC<LegalDocScreenProps> = ({ navigation, route }) =>
           title: 'Terms and Conditions',
           content: `# Terms and Conditions
 
-**Last Updated:** 2025-07-26
+Last Updated: 2025-07-26
 
-## 1. Acceptance of Terms
-By accessing and using Flingle, you accept and agree to be bound by the terms and provision of this agreement.
+1) Acceptance of Terms
+- By using Flingle, you agree to these terms.
 
-## 2. User Eligibility
-- You must be at least 18 years old to use Flingle
-- You must provide accurate and complete information
-- You are responsible for maintaining the security of your account
+2) User Eligibility
+- You must be 18+.
+- Provide accurate information and keep your account secure.
 
-## 3. User Conduct
-- Be respectful and treat others with kindness
-- Do not harass, bully, or discriminate against other users
-- Do not share inappropriate, offensive, or illegal content
-- Do not impersonate others or create fake profiles
-## 4. Privacy and Data
-- We collect and process your data as described in our Privacy Policy
-- You consent to our data practices by using the app
-- We implement security measures to protect your information
+3) User Conduct
+- Be respectful; no harassment or illegal content.
+- Do not impersonate others.
 
-## 5. Payments and XP
-- All payments are processed securely via Dodo Payments
-- XP points are earned through various activities
-- Payment terms and refunds are subject to our Refund Policy
+4) Privacy and Data
+- We process data as described in our Privacy Policy.
+- We apply security measures to protect your information.
 
-## 6. Intellectual Property
-- Flingle and its content are protected by copyright
-{{ ... }}
-**Last Updated:** 2025-07-26
+5) Payments and XP
+- XP points are earned via in-app activities.
+- Payments and refunds follow our Refund Policy.
 
-## Information We Collect
+6) Contact
+- Email: campusconnect200528@gmail.com
+`
+        };
+      case 'privacy':
+        return {
+          title: 'Privacy Policy',
+          content: `# Privacy Policy
 
-### Personal Information
-- Name, email, phone number
-- Profile information (photos, bio, preferences)
-- College and academic details
-- Payment information (processed securely via Dodo Payments)
+Last Updated: 2025-07-26
 
-### Usage Information
-- App usage patterns and interactions
-- Messages and communications
-- Location data (if permitted)
-{{ ... }}
-### We Share With
-- Other users (as part of the matching process)
-- Service providers (payment processors, hosting)
-- Legal authorities (when required by law)
+Information We Collect
+- Personal info (name, email, profile, college/year)
+- Usage data (app interactions, logs)
+- Payment status metadata (processed by Dodo Payments)
 
-### We Do Not Share
-- Your payment details (handled by Dodo Payments)
-- Private messages (unless required by law)
-- Personal information with third parties for marketing
+How We Use Information
+- To provide and improve the app
+- To enable matching, chat, notifications, and payments
 
-## Data Security
-- We implement industry-standard security measures
-{{ ... }}
-## Data Retention
-- We retain data while your account is active
-- Deleted accounts are permanently removed within 30 days
-- Some data may be retained for legal compliance
+Sharing
+- With service providers (hosting, payments) as needed
+- With authorities when required by law
 
-## Payment Security
-- Payment processing handled by Dodo Payments
-- We do not store payment card information
-- All transactions are encrypted and secure
+Security
+- We apply reasonable technical and organizational measures
 
-## Children's Privacy
-- Flingle is not intended for users under 18
-- Contact us if you believe we have collected child data
+Retention
+- We retain data while your account is active and for legal obligations
 
-## International Transfers
-- Data may be processed in different countries
-- We ensure adequate protection for international transfers
-- Compliance with applicable data protection laws
+Your Rights
+- Access, update, or delete your data per app features and law
 
-## Changes to Privacy Policy
-- We may update this policy from time to time
-- Significant changes will be notified to users
-- Continued use constitutes acceptance of changes
+Contact
+- Email: campusconnect200528@gmail.com
+`
+        };
+      case 'deletion':
+        return {
+          title: 'Account Deletion Policy',
+          content: `# Account Deletion Policy
 
-## Contact Us
-- **Email:** campusconnect200528@gmail.com
-- **Business:** Flingle
-- **Support:** Available through in-app chat`
+Last Updated: 2025-07-26
+
+How to Delete Your Account
+- Settings → Delete Account → Send OTP → Enter OTP → Confirm.
+
+What Happens When You Delete
+- Your account and profile data are permanently removed within 30 days.
+- Some records may be retained to comply with legal obligations.
+
+Restoration
+- Deletion is permanent. You can sign up again as a new account.
+
+Contact
+- Email: campusconnect200528@gmail.com
+`
         };
       case 'guidelines':
         return {
           title: 'Community Guidelines',
           content: `# Community Guidelines
-
 **Last Updated:** 2025-07-26
 
 Welcome to Flingle! To keep our community safe, respectful, and enjoyable for everyone, please follow these guidelines:

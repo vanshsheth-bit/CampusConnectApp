@@ -39,7 +39,7 @@ export type RootStackParamList = {
   XpHistory: undefined;
   Notifications: undefined;
   WhoLikedYou: { highlightUserId?: number };
-  LegalDoc: { documentType: 'terms' | 'privacy' | 'guidelines' };
+  LegalDoc: { documentType: 'terms' | 'privacy' | 'guidelines' | 'deletion' };
   Faq: undefined;
 };
 

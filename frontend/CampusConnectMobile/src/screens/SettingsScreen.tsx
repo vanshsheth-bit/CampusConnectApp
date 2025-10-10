@@ -6,15 +6,14 @@ import { Ionicons, MaterialIcons, Feather } from '@expo/vector-icons';
 import CollegeYearFilter from '../components/CollegeYearFilter';
 import DropDownPicker from 'react-native-dropdown-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import api, { API_BASE_URL } from '../utils/api';
+import api from '../utils/api';
 import { removeFcmTokenFromBackend } from '../utils/fcm-api';
 import { useTheme } from '../context/ThemeContext';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 import { Linking } from 'react-native';
 
-// TODO: Replace with your Flingle domain when ready; for now, use backend legal pages
-const LEGAL_BASE = 'https://campusconnect-backend-366k.onrender.com';
+// Legal docs are now rendered in-app via LegalDocScreen
 
 type SectionProps = {
   title: string;
@@ -567,15 +566,15 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           <Feather name="download" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Download My Data</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/terms`)}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'terms' })}>
           <Feather name="file-text" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Terms of Service</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/privacy`)}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'privacy' })}>
           <Feather name="shield" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Privacy Policy</Text>
         </TouchableOpacity>
-        <TouchableOpacity style={themedStyles.row} onPress={() => Linking.openURL(`${LEGAL_BASE}/deletion`)}>
+        <TouchableOpacity style={themedStyles.row} onPress={() => navigation.navigate('LegalDoc', { documentType: 'deletion' })}>
           <Feather name="trash-2" size={20} color="#4f46e5" style={themedStyles.icon} />
           <Text style={themedStyles.rowText}>Account Deletion Policy</Text>
         </TouchableOpacity>

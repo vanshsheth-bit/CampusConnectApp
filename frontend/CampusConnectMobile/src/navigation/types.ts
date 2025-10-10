@@ -16,7 +16,7 @@ export type RootStackParamList = {
   Notifications: undefined;
   WhoLikedYou: { highlightUserId?: number };
   LegalDoc: {
-    documentType: 'terms' | 'privacy' | 'guidelines';
+    documentType: 'terms' | 'privacy' | 'guidelines' | 'deletion';
   };
   Faq: undefined;
 };
