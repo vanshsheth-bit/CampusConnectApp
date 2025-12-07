@@ -162,7 +162,7 @@ api.interceptors.request.use(async (config) => {
     const fullUrl = isAbsoluteUrl(config.url || '') ? config.url : `${BASE_URL}${config.url}`;
     const safeData = isSensitiveEndpoint(config.url) ? '[REDACTED]' : redact(config.data);
     console.log("🚀 API Request:", {
-      url: config.url,
+      url: config.url, 
       fullUrl: fullUrl,
       method: config.method,
       hasAuth: Boolean(access || legacyToken),

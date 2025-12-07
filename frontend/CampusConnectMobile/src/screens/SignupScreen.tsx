@@ -356,6 +356,7 @@ export default function SignupScreen() {
                 value={formData.fullName}
                 onChangeText={(text) => handleChange("fullName", text)}
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               <TextInput
@@ -365,6 +366,7 @@ export default function SignupScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               <TouchableOpacity onPress={handleRequestOTP} style={styles.uploadButton}>
@@ -379,6 +381,7 @@ export default function SignupScreen() {
                 onChangeText={(text) => handleChange("otp", text)}
                 keyboardType="numeric"
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               <TouchableOpacity onPress={handleVerifyOTP} style={styles.uploadButton}>
@@ -466,6 +469,7 @@ export default function SignupScreen() {
                   value={formData.college_name}
                   onChangeText={(text) => handleChange("college_name", text)}
                   style={styles.input}
+                  placeholderTextColor="#9ca3af"
                 />
               )}
 
@@ -474,6 +478,7 @@ export default function SignupScreen() {
                 value={formData.referralCode}
                 onChangeText={(text) => handleChange("referralCode", text)}
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               {/** College ID upload disabled */}
@@ -491,6 +496,7 @@ export default function SignupScreen() {
                 onChangeText={(text) => handleChange("password", text)}
                 secureTextEntry
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
               <TextInput
                 placeholder="Confirm Password"
@@ -498,6 +504,7 @@ export default function SignupScreen() {
                 onChangeText={(text) => handleChange("confirmPassword", text)}
                 secureTextEntry
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               <TextInput
@@ -505,12 +512,14 @@ export default function SignupScreen() {
                 value={formData.year}
                 onChangeText={(text) => handleChange("year", text)}
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
               <TextInput
                 placeholder="Branch (e.g. CSE, ECE, IT)"
                 value={formData.branch}
                 onChangeText={(text) => handleChange("branch", text)}
                 style={styles.input}
+                placeholderTextColor="#9ca3af"
               />
 
               <TouchableOpacity
@@ -552,6 +561,7 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     fontSize: 16,
     marginBottom: 14,
+    color: "#111827",
   },
   dropdown: { backgroundColor: "#f5f5f5", borderRadius: 14, borderColor: "transparent", marginBottom: 16 },
   dropdownContainer: { borderRadius: 14, borderColor: "#ccc" },
