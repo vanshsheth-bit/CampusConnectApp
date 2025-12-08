@@ -1,15 +1,13 @@
 # Terms and Conditions
 
-**Last Updated:** 2025-07-26
+**Last Updated:** 2025-08-17
 
-**Effective Date:** 2025-07-26
-
-**App Name:** Frindle  
-**Developer:** Frindle Team  
+**App Name:** Flingle  
+**Developer:** Flingle Team  
 **Contact Email:** campusconnect200528@gmail.com
 
 ## 1. Acceptance of Terms
-By downloading, installing, or using CampusConnect, you agree to be bound by these Terms and Conditions.
+By downloading, installing, or using Flingle, you agree to be bound by these Terms and Conditions.
 
 ## 2. Eligibility
 - You must be 18 years or older to use this app
@@ -31,13 +29,13 @@ You agree not to:
 - You can request deletion of your data at any time
 
 ## 5. Payments and XP
-- All payments are processed securely via DODO Payments
+- All payments are processed securely via trusted payment gateways, including Razorpay, Cashfree, and Dodo Payments
 - XP credits are non-refundable once used
 - Unused XP can be refunded within 24 hours of purchase
 - Payment disputes should be reported within 7 days
 
 ## 6. Intellectual Property
-- The app and its content are owned by CampusConnect
+- The app and its content are owned by Flingle
 - You retain ownership of content you create and share
 - You grant us license to display and distribute your content within the app
 

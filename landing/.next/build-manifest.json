@@ -1,36 +1,62 @@
 {
   "polyfillFiles": [
-    "static/chunks/polyfills.js"
+    "static/chunks/polyfills-78c92fac7aa8fdd8.js"
   ],
-  "devFiles": [
-    "static/chunks/react-refresh.js"
-  ],
+  "devFiles": [],
   "ampDevFiles": [],
   "lowPriorityFiles": [
-    "static/development/_buildManifest.js",
-    "static/development/_ssgManifest.js"
+    "static/bcQhmZ06WXlSl-bTjwLLw/_buildManifest.js",
+    "static/bcQhmZ06WXlSl-bTjwLLw/_ssgManifest.js"
   ],
   "rootMainFiles": [],
   "pages": {
     "/": [
-      "static/chunks/webpack.js",
-      "static/chunks/main.js",
-      "static/chunks/pages/index.js"
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/index-8c270067603d6b8b.js"
     ],
     "/_app": [
-      "static/chunks/webpack.js",
-      "static/chunks/main.js",
-      "static/chunks/pages/_app.js"
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/css/0795d62fdb60fe06.css",
+      "static/chunks/pages/_app-f92a18824932dd33.js"
     ],
     "/_error": [
-      "static/chunks/webpack.js",
-      "static/chunks/main.js",
-      "static/chunks/pages/_error.js"
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/pages/_error-77823ddac6993d35.js"
+    ],
+    "/deletion": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/deletion-f1922e5f4b63af34.js"
+    ],
+    "/faq": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/faq-a5b6ca279dbf2476.js"
     ],
     "/privacy": [
-      "static/chunks/webpack.js",
-      "static/chunks/main.js",
-      "static/chunks/pages/privacy.js"
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/privacy-8c86545dcfe86685.js"
+    ],
+    "/terms": [
+      "static/chunks/webpack-8fa1640cc84ba8fe.js",
+      "static/chunks/framework-2c16ac744b6cdea6.js",
+      "static/chunks/main-ffa90730685af1e5.js",
+      "static/chunks/664-fe029c8b38e64ec1.js",
+      "static/chunks/pages/terms-4dcbb75881ec922b.js"
     ]
   },
   "ampFirstPages": []
