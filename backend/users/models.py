@@ -408,6 +408,7 @@ class CustomCollegeSubmission(models.Model):
         """Add the most common name from a group of similar submissions to the College model."""
         from collections import Counter
         from django.core.cache import cache
+        from .models import CustomUser  # local import to avoid circulars if any
 
         # Find the most common name in the group to use as the canonical name
         name_counts = Counter(s.college_name.strip().title() for s in similar_submissions)
@@ -423,8 +424,32 @@ class CustomCollegeSubmission(models.Model):
 
         # Get the IDs of all similar submissions to mark them as approved
         submission_ids_to_approve = [s.id for s in similar_submissions if s.id is not None]
-        cls.objects.filter(id__in=submission_ids_to_approve).update(is_approved=True)
-        logger.info(f"Approved {len(submission_ids_to_approve)} submissions related to {canonical_name}")
+        submissions_qs = cls.objects.filter(id__in=submission_ids_to_approve)
+        submissions_qs.update(is_approved=True)
+        logger.info(f"Approved {submissions_qs.count()} submissions related to {canonical_name}")
+
+        # Auto-link and auto-verify all submitter users for this college name.
+        # This makes previously "blocked" users (due to unverified domain) trusted
+        # once their college has been recognized and added to the main list.
+        submitter_ids = list(submissions_qs.values_list('submitted_by_id', flat=True))
+        if submitter_ids:
+            # Only touch users who actually submitted this custom college.
+            users_qs = CustomUser.objects.filter(id__in=submitter_ids)
+
+            # Update their college FK and college_name to the canonical name
+            # for all submitters (even if they have a gender conflict).
+            updated_count = users_qs.update(college=college, college_name=canonical_name)
+            logger.info(
+                f"Updated college field for {updated_count} user(s) linked to promoted college {canonical_name}"
+            )
+
+            # Auto-verify only users without a gender conflict, mirroring the
+            # registration rule: gender conflicts prevent automatic verification.
+            to_verify_qs = users_qs.filter(gender_conflict_flag=False)
+            verified_count = to_verify_qs.update(domain_not_verified=False, is_verified=True)
+            logger.info(
+                f"Auto-verified {verified_count} user(s) without gender conflict whose custom college was promoted to {canonical_name}"
+            )
 
         # Clear the cache to ensure the new college appears in the API
         cache.delete('college_list')
