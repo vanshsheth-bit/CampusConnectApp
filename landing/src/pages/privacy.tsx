@@ -42,11 +42,11 @@ export default function Privacy() {
           <h2>1. Information We Collect</h2>
           <ul>
             <li><strong>Account data</strong>: phone/email, name, age (18+), college, and authentication identifiers.</li>
-            <li><strong>Profile data</strong>: photos, prompts, interests, preferences, and optional verification data (e.g., college email).</li>
-            <li><strong>Usage data</strong>: app interactions, matches, likes, messages metadata, device info, and crash logs.</li>
+            <li><strong>Profile data</strong>: photos, prompts, interests, preferences, and optional verification data (e.g., college email or ID).</li>
+            <li><strong>Usage data</strong>: app interactions, matches, likes, basic message metadata (timestamps, delivery/read status), device info, and crash logs.</li>
             <li><strong>Device & logs</strong>: IP address, device model/OS, app version, timestamps, and diagnostic logs.</li>
             <li><strong>Communications</strong>: support emails and in‑app reports sent to us.</li>
-            <li><strong>Payments</strong>: if you purchase features, we receive transaction metadata from our payment partner; card/UPI details are handled by the processor.</li>
+            <li><strong>Payments</strong>: if you purchase features, our payment partners (including Razorpay, Cashfree, and Dodo Payments) process your payment details and share transaction metadata with us (status, amount, time). We do not store your full card or UPI credentials on our servers.</li>
           </ul>
 
           <h2>2. How We Use Your Information</h2>
@@ -60,18 +60,24 @@ export default function Privacy() {
           </ul>
 
           <h2>3. Legal Bases (EEA/UK)</h2>
-          <p>We process data under one or more of: performance of a contract, legitimate interests (e.g., safety, improvement), consent (e.g., notifications, location), and legal obligation.</p>
+          <p>We process data under one or more of: performance of a contract, legitimate interests (e.g., safety, improvement), consent (e.g., notifications), and legal obligation.</p>
 
           <h2>4. Sharing & Third Parties</h2>
+          <p>
+            We <strong>do not sell</strong> your personal information, and we <strong>do not share your chat content with advertisers</strong>.
+            We share limited information with trusted service providers who help us run {SITE.name}:
+          </p>
           <ul>
-            <li><strong>Service providers</strong>: hosting, analytics, content delivery, moderation, customer support, notifications.</li>
-            <li><strong>Payments</strong>: payment processors handle financial data and share transaction status and fraud signals with us.</li>
-            <li><strong>Safety & legal</strong>: we may disclose information to comply with law, enforce terms, or protect users.</li>
-            <li><strong>Business transfers</strong>: in a merger or acquisition, data may be transferred subject to this Policy.</li>
+            <li><strong>Service providers</strong>: hosting, analytics, content delivery, moderation, customer support, and push notification providers (for example, Firebase) who process data on our behalf.</li>
+            <li><strong>Payments</strong>: payment processors (including Razorpay, Cashfree, and Dodo Payments) handle your financial information and share transaction metadata and fraud signals with us so we can credit purchases and prevent abuse.</li>
+            <li><strong>Safety & legal</strong>: we may disclose information to comply with law, enforce our terms, or protect users and our rights.</li>
+            <li><strong>Business transfers</strong>: in a merger, acquisition, or similar event, data may be transferred as part of the transaction, subject to this Policy.</li>
           </ul>
 
           <h2>5. Data Retention</h2>
-          <p>We retain data for as long as needed to provide the Service and for legitimate purposes (e.g., safety, legal). You may request deletion at any time from in‑app settings or via email.</p>
+          <p>
+            We keep your account, profile, matches, messages, and related data for as long as your account is active and as needed to operate the Service and maintain safety. If you request account deletion from within the app, we delete your account and associated data (including matches and chat messages) from our active systems, subject to limited retention that may be required for legal, security, or accounting purposes.
+          </p>
 
           <h2>6. Security</h2>
           <p>We use industry‑standard safeguards, including encrypted transport (HTTPS), access controls, and regular monitoring. No method is 100% secure, but we work to protect your data.</p>
@@ -79,11 +85,11 @@ export default function Privacy() {
           <h2>7. Your Rights & Controls</h2>
           <ul>
             <li>Access, update, or delete your data in the app.</li>
-            <li>Export your data on request.</li>
-            <li>Withdraw consent for optional features (e.g., notifications, location) at any time.</li>
+            <li>Request export of your data where available.</li>
+            <li>Withdraw consent for optional features (e.g., notifications) at any time.</li>
             <li>Object to or restrict certain processing where applicable by law.</li>
           </ul>
-          <p>See our <Link href="/deletion">Account Deletion Policy</Link> for details.</p>
+          <p>See our <Link href="/deletion">Account Deletion Policy</Link> for step‑by‑step instructions on deleting your account.</p>
 
           <h2>8. Children & Age Requirements</h2>
           <p>{SITE.name} is for users aged 18+. We do not knowingly collect data from minors. If you believe a minor has provided data, contact us and we will take appropriate action.</p>

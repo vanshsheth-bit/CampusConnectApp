@@ -54,29 +54,37 @@ Last Updated: 2025-07-26
           title: 'Privacy Policy',
           content: `# Privacy Policy
 
-Last Updated: 2025-07-26
+Last Updated: 2025-08-17
 
 Information We Collect
-- Personal info (name, email, profile, college/year)
-- Usage data (app interactions, logs)
-- Payment status metadata (processed by Dodo Payments)
+- Personal info (name, email, phone, college)
+- Profile data (photos, bio, prompts, interests)
+- Usage data (matches, likes, basic message metadata, device info, logs)
+- Payment metadata (status, amount, time) from payment partners
 
 How We Use Information
-- To provide and improve the app
-- To enable matching, chat, notifications, and payments
+- To provide core features: discovery, likes/matches, chat, and notifications
+- To keep the community safe and enforce our guidelines
+- To process payments and manage XP
+- To improve performance and fix issues
 
 Sharing
-- With service providers (hosting, payments) as needed
-- With authorities when required by law
+- We do not sell your personal information
+- We do not share your chat content with advertisers
+- We use trusted service providers (hosting, analytics, push notifications) who process data on our behalf
+- Payment processors (including Razorpay, Cashfree, and Dodo Payments) handle your financial details and share transaction metadata with us
+- We may share information when required by law or to protect users
 
 Security
-- We apply reasonable technical and organizational measures
+- We use reasonable technical and organizational measures to protect your data, including encrypted connections and access controls
 
-Retention
-- We retain data while your account is active and for legal obligations
+Retention and Deletion
+- We keep your account, profile, matches, and messages while your account is active and as needed for safety and service operation
+- When you delete your account via Settings, we delete your account and related data from our active systems, subject to limited retention required for legal, security, or accounting reasons
 
 Your Rights
-- Access, update, or delete your data per app features and law
+- Access, update, or delete your data via app settings where available
+- Contact us for questions or additional requests
 
 Contact
 - Email: campusconnect200528@gmail.com

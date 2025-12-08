@@ -1,8 +1,6 @@
 # Privacy Policy
 
-**Last Updated:** 2025-07-26
-
-**Effective Date:** 2025-07-26
+**Last Updated:** 2025-08-17
 
 **App Name:** Flingle  
 **Developer:** Flingle Team  
@@ -13,26 +11,29 @@
 ### Personal Information
 - Name, email address, phone number
 - College/university details
-- Profile information (bio, interests, photos)
-- Payment information (processed securely via Dodo Payments)
+- Profile information (bio, interests, photos, prompts, interests, preferences)
+- Optional verification data (e.g., college email or ID)
 
 ### Usage Information
 - App usage patterns and preferences
-- Chat messages and media shared
+- Matches, likes, and basic message metadata (timestamps, delivery/read status)
 - Payment history and XP transactions
 - Device information and app performance data
 
 ### Technical Information
-- IP address and location data
+- IP address and approximate location based on IP
 - Device type and operating system
 - App version and crash reports
 - Network connection information
+
+### Payments
+- If you purchase features, our payment partners (including Razorpay, Cashfree, and Dodo Payments) process your payment details and share transaction metadata with us (status, amount, time). We do not store your full card or UPI credentials on our servers.
 
 ## How We Use Your Information
 
 ### Primary Uses
 - Provide and improve our services
-- Process payments and manage XP system
+- Process payments and manage the XP system
 - Enable chat and messaging features
 - Match you with other users
 - Send important notifications and updates
@@ -45,60 +46,61 @@
 
 ## Information Sharing
 
-### We Do Not Share
-- Your personal information with third parties
-- Your chat messages or private content
-- Your payment details (handled by Dodo Payments)
-- Your location data without consent
+We **do not sell** your personal information, and we **do not share your chat content with advertisers**.
 
-### We May Share
-- Aggregated, anonymous data for analytics
-- Information required by law enforcement
-- Data with your explicit consent
+We may share limited information in these situations:
+
+### Service Providers
+- With trusted third‑party service providers who help us operate the app (hosting, analytics, content delivery, push notifications, customer support, and moderation). They only process data on our behalf and under appropriate safeguards.
+
+### Payments
+- With payment processors (including Razorpay, Cashfree, and Dodo Payments) who handle your financial data securely and share transaction metadata and fraud signals with us so we can credit purchases and prevent abuse.
+
+### Legal and Safety
+- When required by law, regulation, legal process, or governmental request
+- To enforce our Terms and Community Guidelines
+- To protect the rights, property, or safety of users, us, or others
+
+### Aggregated Data
+- We may share anonymized or aggregated data that does not identify you personally (for example, for analytics or research).
 
 ## Data Security
 
 ### Protection Measures
-- All data is encrypted in transit and at rest
+- Encryption in transit (HTTPS)
 - Secure authentication and authorization
-- Regular security audits and updates
-- Limited access to personal information
+- Access controls limiting who can access personal information
+- Regular monitoring and updates to address security issues
 
 ### Payment Security
-- Payment processing handled by Dodo Payments
-- We do not store payment card details
-- All transactions are encrypted and secure
+- Payment processing handled by trusted payment gateways (Razorpay, Cashfree, and Dodo Payments)
+- We do not store your full payment card or UPI details
+- Transactions are transmitted over secure, encrypted channels
 
 ## Your Rights
 
 ### Access and Control
 - View and update your profile information
-- Delete your account and data
-- Opt out of non-essential communications
-- Request a copy of your data
-
-### Data Retention
-- Account data is retained while your account is active
-- Deleted accounts are permanently removed within 30 days
-- Payment records are retained for legal compliance
+- Delete your account and data from within the app
+- Opt out of non‑essential communications
+- Request a copy of your data where available
 
 ## Data Retention and Deletion
 
 ### How Long We Keep Your Data
-- **Account Data:** Retained while your account is active
-- **Chat Messages:** Stored for 2 years or until account deletion
-- **Profile Information:** Retained until account deletion
-- **Payment Records:** Retained for 7 years (legal requirement)
+- **Account, profile, matches, and messages:** Retained while your account is active and as needed to operate the Service and maintain safety.
+- **Technical logs and diagnostics:** Retained for a limited time to monitor performance, debug issues, and protect the Service.
+- **Payment‑related records:** Retained as needed for legitimate business and legal purposes (for example, accounting, fraud prevention, and dispute handling).
 
 ### Your Right to Delete
-You can delete your account and all associated data at any time:
-1. Go to Settings in the app
-2. Select "Delete Account"
-3. Confirm deletion
-4. All data will be permanently removed within 30 days
+You can delete your account and associated data at any time:
+
+1. Open the Settings section in the app
+2. Choose "Delete Account" and follow the OTP verification steps
+3. Once confirmed, your account and related data are deleted from our active systems, subject to limited retention required by law or for security/accounting purposes
 
 ## Children's Privacy
-This app is not intended for users under 18 years of age. We do not knowingly collect personal information from children under 18.
+This app is intended for users aged 18 years and older. We do not knowingly collect personal information from children under 18. If you believe that a minor has provided us with personal information, please contact us so we can take appropriate action.
 
 ## International Data Transfers
 Your data may be processed in countries other than your own. We ensure appropriate safeguards are in place to protect your data.
@@ -106,11 +108,10 @@ Your data may be processed in countries other than your own. We ensure appropria
 ## Contact Us
 - **Email:** campusconnect200528@gmail.com
 - **Business:** Flingle
-- **Support:** Available through in-app chat
-- **Data Protection Officer:** campusconnect200528@gmail.com
+- **Support:** Available through in‑app chat
 
-## Changes to Privacy Policy
-We may update this policy from time to time. You will be notified of significant changes via email or in-app notification.
+## Changes to This Privacy Policy
+We may update this policy from time to time. We will revise the "Last Updated" date and, where appropriate, notify you in the app or by email.
 
 ## Your Rights Under GDPR (EU Users)
 If you are in the European Union, you have the following rights:
