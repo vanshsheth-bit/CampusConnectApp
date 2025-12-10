@@ -1,6 +1,6 @@
 export const SITE = {
   name: "Flingle",
-  domain: "https://campusconnect.app", // TODO: update to Flingle domain when ready
+  domain: "https://flingle.clientsdemoarea.com/", // Updated to Flingle production domain
   supportEmail: "campusconnect200528@gmail.com", // Updated support email
   // TODO: Replace with real store URLs
   stores: {
