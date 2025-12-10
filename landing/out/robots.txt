@@ -1,0 +1,5 @@
+# robots.txt for CampusConnect
+User-agent: *
+Allow: /
+
+Sitemap: https://campusconnect.app/sitemap.xml

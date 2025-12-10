@@ -74,7 +74,7 @@ class DodoPaymentsInitiateView(APIView):
         }
         try:
             logger.info(f"[DodoPaymentsInitiate] Sending payload to Dodo: {payload}")
-            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
+            dodo_resp = requests.post("https://live.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
             dodo_data = dodo_resp.json()
         except Exception as e:
             logger.error(f"[DodoPaymentsInitiate] Dodo API request error: {e}")

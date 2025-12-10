@@ -74,7 +74,7 @@ class LikedByUnlockPaymentView(APIView):
             logger.info(f"[UNLOCK INITIATE] Created Payment: id={payment.id}, user={user.id}, session_id={payment_session_id}, like_id={like_id}")
             logger.info(f"[UNLOCK INITIATE] Payment count for session: {Payment.objects.filter(payment_session_id=payment_session_id).count()}")
             # 2. Then call Dodo API to get payment_url
-            dodo_resp = requests.post("https://test.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
+            dodo_resp = requests.post("https://live.dodopayments.com/payments", json=payload, headers=headers, timeout=15)
             dodo_data = dodo_resp.json()
             # Patch: update Payment.amount to match actual Dodo charged amount
             actual_amount = None

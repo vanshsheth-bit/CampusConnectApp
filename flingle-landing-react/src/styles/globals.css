@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light only;
+}
+
+html, body, #__next { height: 100%; }
+body { @apply bg-white text-gray-800 antialiased; }
+
+.container { @apply max-w-7xl mx-auto px-4; }
+
+.btn-primary { @apply inline-flex items-center gap-2 rounded-lg bg-brand-600 text-white px-5 py-3 font-semibold shadow hover:bg-brand-700 transition; }
+.btn-secondary { @apply inline-flex items-center gap-2 rounded-lg border border-gray-300 text-gray-700 px-5 py-3 font-semibold hover:bg-gray-50 transition; }
+
+.section { @apply py-16 sm:py-20; }
+.section-title { @apply text-2xl sm:text-3xl font-extrabold tracking-tight text-gray-900; }
+.section-subtitle { @apply mt-2 text-gray-600; }
