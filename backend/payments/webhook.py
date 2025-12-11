@@ -178,7 +178,8 @@ class DodoPaymentsWebhookView(APIView):
                             logger.warning(f"[DODO WEBHOOK] No Payment found for session_id={session_id}, creating new Payment!")
                             payment = Payment.objects.create(
                                 user=user,
-                                amount=amount_paid,
+                                # Dodo sends total_amount in paise; store amount in rupees
+                                amount=(amount_paid / 100.0) if isinstance(amount_paid, (int, float)) else amount_paid,
                                 payment_gateway='dodo',
                                 dodo_payment_id=payment_id,
                                 status='completed',
@@ -305,7 +306,8 @@ class DodoPaymentsWebhookView(APIView):
                 # Create payment record first (for idempotency)
                 payment = Payment.objects.create(
                     user=user,
-                    amount=amount_paid,
+                    # Dodo sends total_amount in paise; store amount in rupees
+                    amount=(amount_paid / 100.0) if isinstance(amount_paid, (int, float)) else amount_paid,
                     payment_gateway='dodo',
                     dodo_payment_id=payment_id,  # Store Dodo payment ID for idempotency
                     status='completed',
