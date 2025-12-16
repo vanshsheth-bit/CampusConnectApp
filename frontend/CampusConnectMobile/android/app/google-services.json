@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "480224681145",
-    "project_id": "campusconnect-545cb",
-    "storage_bucket": "campusconnect-545cb.firebasestorage.app"
+    "project_number": "756034466198",
+    "project_id": "flingle-dc10e",
+    "storage_bucket": "flingle-dc10e.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:480224681145:android:bf4b3a4200f53e1f240f68",
+        "mobilesdk_app_id": "1:756034466198:android:adf1f0e869ca10261e2db7",
         "android_client_info": {
-          "package_name": "com.campusconnect"
+          "package_name": "com.campusconnect.flingle"
         }
       },
       "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAuH9AhXqxm6R_SGAycOPfuS-dc5escJ0Y"
+          "current_key": "AIzaSyD7PxKGGUJe0j6XxNe10y8_YFzI8PVV7YA"
         }
       ],
       "services": {
