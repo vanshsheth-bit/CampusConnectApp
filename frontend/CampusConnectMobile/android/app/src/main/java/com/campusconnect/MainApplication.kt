@@ -1,4 +1,4 @@
-package com.campusconnect
+package com.campusconnect.flingle
 
 import android.app.Application
 import android.content.res.Configuration
