@@ -44,7 +44,7 @@ def serve_media_file(request, path):
     
     try:
         # Clean the path - remove any file:// prefixes that might come from mobile
-        clean_path = path.replace('file://', '').replace('/data/user/0/com.campusconnect/cache/ImagePicker/', '')
+        clean_path = path.replace('file://', '').replace('/data/user/0/com.campusconnect.flingle/cache/ImagePicker/', '')
         
         file_path = os.path.join(settings.MEDIA_ROOT, clean_path)
         logger.debug(f"Full file path: {file_path}")
