@@ -14,7 +14,7 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.flingle.app",
+      "bundleIdentifier": "com.campusconnect.flingle",
       "buildNumber": "6",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -28,7 +28,7 @@
       },
       "edgeToEdgeEnabled": true,
       "appName": "Flingle",
-      "package": "com.flingle.app",
+      "package": "com.campusconnect.flingle",
       "versionCode": 6
     },
     "web": {
