@@ -405,6 +405,7 @@ class BulkDeleteMessagesView(APIView):
             return Response({'error': 'message_ids (list) is required.'}, status=400)
         deleted_ids = []
         invalid_ids = []
+        match_ids_to_invalidate = set()
         for mid in message_ids:
             try:
                 mid_int = int(mid)
@@ -414,20 +415,22 @@ class BulkDeleteMessagesView(APIView):
             try:
                 msg = ChatMessage.objects.get(id=mid_int)
                 if msg.sender == user:
+                    # Track match_id before deleting so we can invalidate cache later
+                    if msg.match_id is not None:
+                        match_ids_to_invalidate.add(msg.match_id)
                     msg.delete()
                     deleted_ids.append(mid_int)
                 else:
                     invalid_ids.append(mid)
             except ChatMessage.DoesNotExist:
                 invalid_ids.append(mid)
-        # Invalidate cache for this match if we can resolve it from any deleted message
-        try:
-            if deleted_ids:
-                # Best-effort: get one msg (already deleted), fallback cannot determine
-                # Ideally the client passes match_id for bulk delete; if available, call invalidate here.
-                pass
-        except Exception:
-            pass
+        # Invalidate cache for any affected matches so cleared/deleted messages
+        # do not reappear from Redis on next chat open.
+        for mid in match_ids_to_invalidate:
+            try:
+                invalidate_cache(mid)
+            except Exception as _e:
+                logger.warning(f"[Cache] invalidate_cache failed during bulk delete for match_id={mid}: {_e}")
         return Response({
             'deleted_ids': deleted_ids,
             'invalid_ids': invalid_ids,
@@ -529,6 +532,13 @@ def clear_chat(request):
 
         # Delete all messages in the match
         deleted_count = ChatMessage.objects.filter(match_id=match_id).delete()[0]
+
+        # Invalidate chat cache so cleared messages do not reappear from Redis
+        try:
+            invalidate_cache(match_id)
+        except Exception as _e:
+            logger.warning(f"[Cache] invalidate_cache failed during clear_chat for match_id={match_id}: {_e}")
+
         return Response({'message': f'{deleted_count} messages deleted.'}, status=200)
     except Match.DoesNotExist:
         return Response({'error': 'Match not found.'}, status=404)
