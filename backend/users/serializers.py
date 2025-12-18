@@ -242,12 +242,13 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = [
             'id', 'username', 'email', 'phone', 'gender', 'intent', 'college', 'college_name',
+            'bio', 'hobbies',
             'profile_photo', 'college_id_photo', 'year', 'branch', 'date_joined', 'last_login',
             'is_verified', 'is_active', 'extra_photos', 'referral_code', 'referred_by',
             # add/remove fields as needed for privacy
         ]
     extra_photos = PhotoSerializer(many=True, read_only=True)
-    college_name = serializers.SerializerMethodField()
+    college_name = serializers.CharField(required=False, allow_blank=True)
     year = serializers.CharField(required=False, allow_blank=True)
     branch = serializers.CharField(required=False, allow_blank=True)
     
@@ -266,11 +267,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         if value.size > max_size:
             raise serializers.ValidationError('Profile photo must be 5MB or less.')
         return value
-
-    def get_college_name(self, obj):
-        if obj.college:
-            return obj.college.name
-        return obj.college_name or ""
 
     def to_representation(self, instance):
         """Custom representation to ensure proper URLs are returned"""
