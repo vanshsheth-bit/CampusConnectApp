@@ -22,7 +22,7 @@ export default function Privacy() {
             <li><strong>Usage data</strong>: app interactions, matches, likes, basic message metadata (timestamps, delivery/read status), device info, and crash logs.</li>
             <li><strong>Device & logs</strong>: IP address, device model/OS, app version, timestamps, and diagnostic logs.</li>
             <li><strong>Communications</strong>: support emails and in‑app reports sent to us.</li>
-            <li><strong>Payments</strong>: if you purchase features, our payment partners (including Razorpay, Cashfree, and Dodo Payments) process your payment details and share transaction metadata with us (status, amount, time). We do not store your full card or UPI credentials on our servers.</li>
+            <li><strong>Payments</strong>: if you purchase features, our payment partners (Dodo Payments) process your payment details and share transaction metadata with us (status, amount, time). We do not store your full card or UPI credentials on our servers.</li>
           </ul>
 
           <h2>2. How We Use Your Information</h2>
@@ -45,7 +45,7 @@ export default function Privacy() {
           </p>
           <ul>
             <li><strong>Service providers</strong>: hosting, analytics, content delivery, moderation, customer support, and push notification providers (for example, Firebase) who process data on our behalf.</li>
-            <li><strong>Payments</strong>: payment processors (including Razorpay, Cashfree, and Dodo Payments) handle your financial information and share transaction metadata and fraud signals with us so we can credit purchases and prevent abuse.</li>
+            <li><strong>Payments</strong>: payment processors ( Dodo Payments) handle your financial information and share transaction metadata and fraud signals with us so we can credit purchases and prevent abuse.</li>
             <li><strong>Safety & legal</strong>: we may disclose information to comply with law, enforce our terms, or protect users and our rights.</li>
             <li><strong>Business transfers</strong>: in a merger, acquisition, or similar event, data may be transferred as part of the transaction, subject to this Policy.</li>
           </ul>
@@ -70,22 +70,40 @@ export default function Privacy() {
           <h2>8. Children & Age Requirements</h2>
           <p>{SITE.name} is for users aged 18+. We do not knowingly collect data from minors. If you believe a minor has provided data, contact us and we will take appropriate action.</p>
 
-          <h2>9. International Transfers</h2>
+          <h2>9. Child Safety &amp; CSAE Policy</h2>
+          <p>
+            We have zero tolerance for child sexual abuse and exploitation ("CSAE") and child sexual abuse material ("CSAM").
+            You may not use {SITE.name} to groom, exploit, or endanger children, or to create, request, share, or store any content
+            involving minors in sexual contexts. Our Service is intended only for adults (18+), and any suspected CSAE or CSAM is
+            strictly prohibited.
+          </p>
+          <ul>
+            <li>We prohibit any attempt to contact minors for sexual purposes, including grooming, sextortion, or trafficking.</li>
+            <li>We prohibit uploading, sharing, or linking to CSAM or any content that sexually exploits or endangers children.</li>
+            <li>When we obtain actual knowledge of suspected CSAE or CSAM, we will remove the content, take account action (including suspension or termination), and may report to relevant authorities or hotlines as required by law.</li>
+            <li>Users should immediately report any suspected CSAE or CSAM using in‑app report/block tools or by emailing our safety team.</li>
+          </ul>
+          <p>
+            If you encounter content or behavior that may involve the sexual abuse or exploitation of a child, please contact us at
+            {' '}<a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a> and, in emergencies, contact local law enforcement.
+          </p>
+
+          <h2>10. International Transfers</h2>
           <p>Your data may be processed and stored in countries other than your own. Where required, we use appropriate safeguards for cross‑border transfers.</p>
 
-          <h2>10. App Permissions Summary</h2>
+          <h2>11. App Permissions Summary</h2>
           <ul>
             <li><strong>Camera & Photos</strong>: to add or update profile photos.</li>
             <li><strong>Notifications</strong>: to alert you about matches, messages, and account activity.</li>
           </ul>
 
-          <h2>11. Cookies & Similar Technologies</h2>
+          <h2>12. Cookies & Similar Technologies</h2>
           <p>We may use cookies and similar technologies on our website for essential functionality and basic diagnostics. You can control cookies via your browser settings.</p>
 
-          <h2>12. Changes to This Policy</h2>
+          <h2>13. Changes to This Policy</h2>
           <p>We may update this Policy from time to time. We will revise the “Last updated” date and, when appropriate, notify you in the app.</p>
 
-          <h2>13. Contact Us</h2>
+          <h2>14. Contact Us</h2>
           <p>
             Questions or requests? Email <a href={`mailto:${SITE.supportEmail}`}>{SITE.supportEmail}</a>.
           </p>

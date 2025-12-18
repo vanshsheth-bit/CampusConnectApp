@@ -313,8 +313,8 @@ const stylesDark = StyleSheet.create({
 
 type XPScreenNavigationProp = NativeStackNavigationProp<RootStackParamList>;
 
-// AdMob Test Unit ID for rewarded ads
-const REWARDED_AD_UNIT_ID = TestIds.REWARDED;
+// AdMob Rewarded Ad Unit ID (real)
+const REWARDED_AD_UNIT_ID = 'ca-app-pub-3247932382543944/6392193467';
 
 // Helper to format transaction time in user's local time zone
 function formatLocalTime(transaction: any): string {
