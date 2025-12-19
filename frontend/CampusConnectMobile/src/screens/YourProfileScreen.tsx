@@ -312,7 +312,9 @@ export default function YourProfileScreen() {
 
   const handleShareReferral = () => {
     if (referralCode) {
-      Share.share({ message: `Join me on Flingle! Use my referral code: ${referralCode}` });
+      Share.share({
+        message: `Join me on Flingle! Download the app here: https://play.google.com/store/apps/details?id=com.campusconnect.flingle\n\nUse my referral code during signup: ${referralCode}`,
+      });
     }
   };
 

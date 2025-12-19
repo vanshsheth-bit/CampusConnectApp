@@ -489,7 +489,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                   <TouchableOpacity onPress={() => { Clipboard.setString(referralCode); }} style={{ marginRight: 24 }}>
                     <Text style={{ color: theme === 'dark' ? '#a5b4fc' : '#3B82F6', fontWeight: 'bold' }}>Copy</Text>
                   </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on Flingle! Use my referral code: ${referralCode}` }); }}>
+                  <TouchableOpacity onPress={() => { Share.share({ message: `Join me on Flingle! Download the app here: https://play.google.com/store/apps/details?id=com.campusconnect.flingle\n\nUse my referral code during signup: ${referralCode}` }); }}>
                     <Text style={{ color: theme === 'dark' ? '#10B981' : '#10B981', fontWeight: 'bold' }}>Share</Text>
                   </TouchableOpacity>
                 </View>
