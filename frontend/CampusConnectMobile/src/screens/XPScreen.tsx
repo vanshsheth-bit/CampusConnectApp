@@ -1121,8 +1121,6 @@ const handleEarnAction = async (action: any) => {
         <Text style={themedStyles.transactionAction}>{transaction.action}</Text>
         <View style={themedStyles.transactionTimeContainer}>
           <Text style={themedStyles.transactionRelative}>{transaction.relative_time}</Text>
-          <Text style={themedStyles.transactionTimeSeparator}>•</Text>
-          <Text style={themedStyles.transactionTime}>{formatLocalTime(transaction)}</Text>
         </View>
       </View>
       <Text style={[

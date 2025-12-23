@@ -37,6 +37,7 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
   const [newPw, setNewPw] = useState('');
   const [changing, setChanging] = useState(false);
   const [userGender, setUserGender] = useState<'M'|'F'|'O'|null>(null);
+  const [personalIntent, setPersonalIntent] = useState<'DATING' | 'FRIEND' | 'STUDY' | 'ALL' | null>(null);
 
   // Theme and language state
   const { theme, toggleTheme, setTheme } = useTheme();
@@ -69,6 +70,9 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
           const res = await api.get('/users/profile/');
           if (res.data && res.data.gender) {
             setUserGender(res.data.gender);
+          }
+          if (res.data && res.data.intent) {
+            setPersonalIntent(res.data.intent);
           }
           if (res.data && res.data.college && res.data.college.id) {
             setPersonalCollegeId(res.data.college.id);
@@ -233,6 +237,9 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     if (tempFilterCollegeId) {
       await AsyncStorage.setItem('filter_college_id', tempFilterCollegeId.toString());
       setFilterCollegeId(tempFilterCollegeId);
+    } else {
+      await AsyncStorage.removeItem('filter_college_id');
+      setFilterCollegeId(null);
     }
     if (tempFilterYear && tempFilterYear !== 'all') {
       await AsyncStorage.setItem('filter_year', tempFilterYear);
@@ -246,6 +253,22 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
     setShowFilter(false);
     DeviceEventEmitter.emit('refreshSwipeFilters');
     Alert.alert('Saved', 'Filter preferences updated.');
+  };
+
+  const resetFilterPrefs = () => {
+    // Default gender: opposite for M/F, otherwise ALL
+    let defaultGender: 'M' | 'F' | 'O' | 'ALL' = 'ALL';
+    if (userGender === 'M') defaultGender = 'F';
+    else if (userGender === 'F') defaultGender = 'M';
+
+    const defaultIntent: 'DATING' | 'FRIEND' | 'STUDY' | 'ALL' =
+      (personalIntent as any) || 'ALL';
+
+    setTempFilterGender(defaultGender);
+    setTempFilterIntent(defaultIntent);
+    setTempFilterCollegeId(personalCollegeId ?? null);
+    // "All years" is represented by 'all' in the dropdown / null in storage
+    setTempFilterYear('all');
   };
 
   // When opening modal, sync temp state
@@ -409,6 +432,44 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
               searchPlaceholder="Search college..."
               zIndex={3000}
             />
+            <TouchableOpacity
+              onPress={() => setTempFilterCollegeId(null)}
+              style={{
+                alignSelf: 'flex-start',
+                marginBottom: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: theme === 'dark' ? '#444' : '#e5e7eb',
+                backgroundColor:
+                  tempFilterCollegeId === null
+                    ? (theme === 'dark' ? '#4f46e5' : '#e0e7ff')
+                    : 'transparent',
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              <Text
+                style={{
+                  color:
+                    tempFilterCollegeId === null
+                      ? (theme === 'dark' ? '#fff' : '#3730a3')
+                      : (theme === 'dark' ? '#f3f4f6' : '#1a1a2e'),
+                  fontWeight: tempFilterCollegeId === null ? 'bold' : 'normal',
+                }}
+              >
+                All Colleges
+              </Text>
+              {tempFilterCollegeId === null && (
+                <Feather
+                  name="check"
+                  size={16}
+                  color={theme === 'dark' ? '#fff' : '#3730a3'}
+                  style={{ marginLeft: 4 }}
+                />
+              )}
+            </TouchableOpacity>
             {/* Year Dropdown Filter */}
             <Text style={{ fontWeight: '600', marginBottom: 8, marginTop: 12, color: theme === 'dark' ? '#f3f4f6' : '#1a1a2e' }}>Year</Text>
             <DropDownPicker
@@ -454,7 +515,10 @@ const SettingsScreen = ({ navigation }: { navigation: any }) => {
                 );
               })}
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 16 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 16 }}>
+              <TouchableOpacity onPress={resetFilterPrefs} style={{}}>
+                <Text style={{ color: theme === 'dark' ? '#e5e7eb' : '#6b7280', fontWeight: 'bold' }}>Reset</Text>
+              </TouchableOpacity>
               <TouchableOpacity onPress={() => setShowFilter(false)} style={{ marginRight: 16 }}>
                 <Text style={{ color: '#ef4444', fontWeight: 'bold' }}>Cancel</Text>
               </TouchableOpacity>
