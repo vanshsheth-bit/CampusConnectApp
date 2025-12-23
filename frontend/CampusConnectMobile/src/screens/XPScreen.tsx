@@ -404,15 +404,26 @@ const XPScreen = () => {
     payment_session_id: string;
     initialXP: number;
   }
-  
+
   // Reference to track if a payment is in progress
   const paymentInProgressRef = useRef<PaymentInProgress | null>(null);
   const paymentPollTimerRef = useRef<NodeJS.Timeout | null>(null);
-  
+
+  // Rewarded AdMob refs (single preloaded instance per XPScreen mount)
+  const rewardedAdRef = useRef<RewardedAd | null>(null);
+  const rewardedAdLoadedRef = useRef<boolean>(false);
+  const rewardedAdLoadTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const rewardedAdLoadedUnsubRef = useRef<(() => void) | null>(null);
+  const rewardedAdEarnedUnsubRef = useRef<(() => void) | null>(null);
+  const rewardedAdClosedUnsubRef = useRef<(() => void) | null>(null);
+  const rewardedAdErrorUnsubRef = useRef<(() => void) | null>(null);
+  const pendingRewardedActionRef = useRef<any | null>(null);
+
   // Function to handle payment retry
   const handlePaymentRetry = (packId: number) => {
     // Find the pack by ID
     const packToSelect = xpPacks.find(pack => pack.id === packId);
+    // ...
     if (packToSelect) {
       setSelectedPack(packToSelect);
       setShowBuyXPModal(true);
@@ -609,6 +620,215 @@ useEffect(() => {
     return () => sub.remove();
   }, []);
 
+  // --- Rewarded AdMob lifecycle: single preloaded instance per XPScreen ---
+  const logRewardedError = (context: string, error: any) => {
+    const code = (error && (error.code || error.errorCode)) ?? 'UNKNOWN_CODE';
+    const message = (error && (error.message || error.errorMessage)) ?? 'Unknown AdMob error';
+    console.log('[AdMob][Rewarded][ERROR]', context, {
+      code,
+      message,
+      raw: error,
+    });
+  };
+
+  const clearRewardedAdListeners = () => {
+    if (rewardedAdLoadedUnsubRef.current) {
+      rewardedAdLoadedUnsubRef.current();
+      rewardedAdLoadedUnsubRef.current = null;
+    }
+    if (rewardedAdEarnedUnsubRef.current) {
+      rewardedAdEarnedUnsubRef.current();
+      rewardedAdEarnedUnsubRef.current = null;
+    }
+    if (rewardedAdClosedUnsubRef.current) {
+      rewardedAdClosedUnsubRef.current();
+      rewardedAdClosedUnsubRef.current = null;
+    }
+    if (rewardedAdErrorUnsubRef.current) {
+      rewardedAdErrorUnsubRef.current();
+      rewardedAdErrorUnsubRef.current = null;
+    }
+  };
+
+  const clearRewardedAdTimeout = () => {
+    if (rewardedAdLoadTimeoutRef.current) {
+      clearTimeout(rewardedAdLoadTimeoutRef.current);
+      rewardedAdLoadTimeoutRef.current = null;
+    }
+  };
+
+  const preloadRewardedAd = () => {
+    try {
+      console.log('[AdMob][Rewarded] Preloading rewarded ad...');
+      rewardedAdLoadedRef.current = false;
+
+      if (!rewardedAdRef.current) {
+        rewardedAdRef.current = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
+          requestNonPersonalizedAdsOnly: true,
+        });
+      }
+
+      const rewarded = rewardedAdRef.current;
+      if (!rewarded) {
+        console.log('[AdMob][Rewarded][ERROR] RewardedAd instance is null during preload');
+        return;
+      }
+
+      clearRewardedAdListeners();
+      clearRewardedAdTimeout();
+
+      rewardedAdLoadedUnsubRef.current = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
+        console.log('[AdMob][Rewarded] LOADED');
+        rewardedAdLoadedRef.current = true;
+        clearRewardedAdTimeout();
+
+        // If a user tapped "Watch Ad" while it was loading, show now
+        const pending = pendingRewardedActionRef.current;
+        if (pending && rewarded) {
+          try {
+            console.log('[AdMob][Rewarded] Showing rewarded ad after preload for pending action');
+            rewarded.show();
+          } catch (showErr) {
+            logRewardedError('Error calling rewarded.show() after preload', showErr);
+            setActionLoading(prev => ({ ...prev, [pending.id]: false }));
+            pendingRewardedActionRef.current = null;
+            Alert.alert('Ad Unavailable', 'No ads available right now. Please try again later.');
+          }
+        }
+      });
+
+      rewardedAdEarnedUnsubRef.current = rewarded.addAdEventListener(
+        RewardedAdEventType.EARNED_REWARD,
+        async (reward?: any) => {
+          if (__DEV__) console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
+          const currentAction = pendingRewardedActionRef.current;
+          try {
+            const res = await api.post('/users/xp/rewarded_ad/');
+            if (__DEV__) console.log('[AdMob][DEBUG] Rewarded ad API response');
+
+            // Update XP
+            setCurrentXP(res.data.new_xp);
+            DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
+
+            // Refresh transaction history to show the latest activity
+            await fetchXPData({ silent: true });
+
+            const xpEarned = res.data.xp_earned || 10;
+            const remainingAds = res.data.remaining_ads_today || 0;
+
+            let message = `You earned ${xpEarned} XP by watching an ad!`;
+            if (remainingAds > 0) {
+              message += `\n\nYou can watch ${remainingAds} more ad${remainingAds > 1 ? 's' : ''} today.`;
+            } else {
+              message += `\n\nYou've reached your daily limit. Come back tomorrow!`;
+            }
+
+            Alert.alert('Success', message);
+          } catch (err: any) {
+            if (__DEV__) console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
+            const errorMsg = err?.response?.data?.error;
+            if (errorMsg === '3 times done. Come back tomorrow') {
+              Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
+            } else {
+              Alert.alert('Error', errorMsg || 'Failed to earn XP.');
+            }
+          } finally {
+            if (currentAction) {
+              setActionLoading(prev => ({ ...prev, [currentAction.id]: false }));
+            }
+            pendingRewardedActionRef.current = null;
+            // After a successful watch, preload the next ad
+            preloadRewardedAd();
+          }
+        },
+      );
+
+      rewardedAdClosedUnsubRef.current = rewarded.addAdEventListener(AdEventType.CLOSED, () => {
+        console.log('[AdMob][Rewarded] CLOSED');
+        const currentAction = pendingRewardedActionRef.current;
+        if (currentAction) {
+          setActionLoading(prev => ({ ...prev, [currentAction.id]: false }));
+        }
+        pendingRewardedActionRef.current = null;
+        clearRewardedAdTimeout();
+        rewardedAdLoadedRef.current = false;
+        // Preload the next ad after close
+        preloadRewardedAd();
+      });
+
+      rewardedAdErrorUnsubRef.current = rewarded.addAdEventListener(AdEventType.ERROR, (error: any) => {
+        logRewardedError('Ad event: ERROR', error);
+        const currentAction = pendingRewardedActionRef.current;
+        if (currentAction) {
+          setActionLoading(prev => ({ ...prev, [currentAction.id]: false }));
+        }
+        pendingRewardedActionRef.current = null;
+        clearRewardedAdTimeout();
+        rewardedAdLoadedRef.current = false;
+        Alert.alert('Ad Unavailable', 'No ads available right now. Please try again later.');
+      });
+
+      // Add timeout for ad loading (no user-facing error; just log and reset state)
+      rewardedAdLoadTimeoutRef.current = setTimeout(() => {
+        logRewardedError('Ad load timeout after 30 seconds', { code: 'LOAD_TIMEOUT', message: 'Rewarded ad load timed out' });
+        clearRewardedAdListeners();
+        rewardedAdLoadedRef.current = false;
+        rewardedAdLoadTimeoutRef.current = null;
+        const currentAction = pendingRewardedActionRef.current;
+        if (currentAction) {
+          setActionLoading(prev => ({ ...prev, [currentAction.id]: false }));
+        }
+        pendingRewardedActionRef.current = null;
+      }, 30000);
+
+      console.log('[AdMob][Rewarded] Calling rewarded.load()');
+      rewarded.load();
+    } catch (err) {
+      logRewardedError('Exception in preloadRewardedAd', err);
+    }
+  };
+
+  useEffect(() => {
+    // Preload rewarded ad on mount
+    preloadRewardedAd();
+
+    // Cleanup on unmount
+    return () => {
+      clearRewardedAdTimeout();
+      clearRewardedAdListeners();
+      rewardedAdRef.current = null;
+      pendingRewardedActionRef.current = null;
+    };
+  }, []);
+
+  const showRewardedAdAndEarnXP = async (action: any) => {
+    if (__DEV__) console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called');
+
+    // Track which action is currently waiting for the rewarded flow
+    pendingRewardedActionRef.current = action;
+    setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
+
+    const rewarded = rewardedAdRef.current;
+
+    try {
+      if (rewarded && rewardedAdLoadedRef.current) {
+        console.log('[AdMob][Rewarded] Showing preloaded rewarded ad immediately');
+        rewarded.show();
+        return;
+      }
+
+      // If not yet loaded, ensure preload is running and keep the loading state
+      console.log('[AdMob][Rewarded] Rewarded ad not yet loaded, (re)starting preload and waiting');
+      preloadRewardedAd();
+      // When the ad finishes loading, LOADED handler will call rewarded.show()
+    } catch (err) {
+      logRewardedError('Exception while showing rewarded ad', err);
+      setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
+      pendingRewardedActionRef.current = null;
+      Alert.alert('Ad Unavailable', 'No ads available right now. Please try again later.');
+    }
+  };
+
   // Function to fetch referral code (cache-first + silent network refresh)
   const fetchReferralCode = async () => {
     // 1) Try cached value immediately
@@ -795,115 +1015,7 @@ useEffect(() => {
     }
   };
 
-  // Using the fetchReferralCode function defined earlier
-  // REWARDED_AD_UNIT_ID is already defined at the top of the file
-
-  const showRewardedAdAndEarnXP = async (action: any) => {
-    if (__DEV__) console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called');
-    setActionLoading((prev: any) => ({ ...prev, [action.id]: true }));
-
-    try {
-      const rewarded = RewardedAd.createForAdRequest(REWARDED_AD_UNIT_ID, {
-        requestNonPersonalizedAdsOnly: true,
-      });
-      if (__DEV__) console.log('[AdMob][DEBUG] Created RewardedAd instance');
-
-      let adLoadTimeout: NodeJS.Timeout;
-
-      const cleanup = () => {
-        if (adLoadTimeout) clearTimeout(adLoadTimeout);
-        setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-      };
-
-      const unsubscribeLoaded = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
-        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: LOADED');
-        clearTimeout(adLoadTimeout);
-        try {
-          rewarded.show();
-          if (__DEV__) console.log('[AdMob][DEBUG] Called rewarded.show()');
-        } catch (showErr) {
-          if (__DEV__) console.log('[AdMob][ERROR] Error calling rewarded.show():', showErr);
-          cleanup();
-          Alert.alert('Ad Error', 'Failed to show ad. Please try again later.');
-        }
-      });
-
-      const unsubscribeReward = rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, async (reward?: any) => {
-        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD');
-        try {
-          const res = await api.post('/users/xp/rewarded_ad/');
-          if (__DEV__) console.log('[AdMob][DEBUG] Rewarded ad API response');
-          
-          // Update XP
-          setCurrentXP(res.data.new_xp);
-          DeviceEventEmitter.emit('xpChanged', { xp: res.data.new_xp });
-          
-          // Refresh transaction history to show the latest activity
-          await fetchXPData({silent: true});
-          
-          const xpEarned = res.data.xp_earned || 10;
-          const remainingAds = res.data.remaining_ads_today || 0;
-          
-          let message = `You earned ${xpEarned} XP by watching an ad!`;
-          if (remainingAds > 0) {
-            message += `\n\nYou can watch ${remainingAds} more ad${remainingAds > 1 ? 's' : ''} today.`;
-          } else {
-            message += `\n\nYou've reached your daily limit. Come back tomorrow!`;
-          }
-          
-          Alert.alert('Success', message);
-        } catch (err: any) {
-          if (__DEV__) console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
-          const errorMsg = err?.response?.data?.error;
-          if (errorMsg === '3 times done. Come back tomorrow') {
-            Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
-          } else {
-            Alert.alert('Error', errorMsg || 'Failed to earn XP.');
-          }
-        }
-      });
-
-      const unsubscribeClosed = rewarded.addAdEventListener(AdEventType.CLOSED, () => {
-        if (__DEV__) console.log('[AdMob][DEBUG] Ad event: CLOSED');
-        unsubscribeLoaded();
-        unsubscribeReward();
-        unsubscribeClosed();
-        unsubscribeFailed();
-        cleanup();
-      });
-
-      const unsubscribeFailed = rewarded.addAdEventListener(AdEventType.ERROR, (error: any) => {
-        if (__DEV__) console.log('[AdMob][ERROR] Ad event: ERROR', error);
-        unsubscribeLoaded();
-        unsubscribeReward();
-        unsubscribeClosed();
-        unsubscribeFailed();
-        cleanup();
-        Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
-      });
-
-      // Add timeout for ad loading
-      adLoadTimeout = setTimeout(() => {
-        if (__DEV__) console.log('[AdMob][ERROR] Ad load timeout after 30 seconds');
-        unsubscribeLoaded();
-        unsubscribeReward();
-        unsubscribeClosed();
-        unsubscribeFailed();
-        cleanup();
-        Alert.alert('Ad Error', 'Ad loading timed out. Please try again later.');
-      }, 30000);
-
-      if (__DEV__) console.log('[AdMob][DEBUG] Calling rewarded.load()');
-      rewarded.load();
-
-    } catch (err: any) {
-      setActionLoading((prev: any) => ({ ...prev, [action.id]: false }));
-      if (__DEV__) console.log('[AdMob][ERROR] Exception in showRewardedAdAndEarnXP:', err);
-      Alert.alert('Ad Error', 'Failed to load ad. Please try again later.');
-    }
-  };
-
-const handleEarnAction = async (action: any) => {
+  const handleEarnAction = async (action: any) => {
     if (!action.available) {
       Alert.alert('Not Available', 'This action is not currently available.');
       return;
