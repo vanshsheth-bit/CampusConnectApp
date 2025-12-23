@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet, Dimensions } from 'react-native';
-import PhotoGallery from './PhotoGallery';
 import ImageModal from './ImageModal';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
@@ -50,8 +49,6 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
   // Main photo is always user.photos[0], gallery is the rest
   const mainPhoto = user.photos[0];
   const galleryPhotos = user.photos.slice(1);
-  const firstGalleryPhoto = galleryPhotos[0];
-  const remainingGalleryPhotos = galleryPhotos.slice(1);
 
   const openModal = (index: number) => {
     setModalPhotoIndex(index);
@@ -87,6 +84,20 @@ const SwipeCard: React.FC<SwipeCardProps> = ({ user, isVisible, zIndex, onSwipe 
         {/* About (one-liner like subtitle) */}
         <Text numberOfLines={2} style={themedStyles.subtitleExact}>{user.bio}</Text>
       </View>
+
+      {/* Inline vertical gallery for remaining photos (Hinge/Bumble style) */}
+      {galleryPhotos.length > 0 && (
+        <View style={themedStyles.galleryContainer}>
+          {galleryPhotos.map((photo, index) => (
+            <View key={index} style={themedStyles.galleryItemWrap}>
+              <Image
+                source={getProfileImageSource(photo) || require('../assets/placeholder-profile.png')}
+                style={themedStyles.galleryImage}
+              />
+            </View>
+          ))}
+        </View>
+      )}
 
       {/* Keep spacer for action buttons */}
       <View style={{ height: 24 }} />
@@ -145,6 +156,23 @@ const styles = StyleSheet.create({
   intentChip: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 10 },
   intentChipText: { color: '#111827', fontWeight: '600', fontSize: 13 },
   subtitleExact: { color: '#374151', fontSize: 14 },
+  galleryContainer: {
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    gap: 12,
+  },
+  galleryItemWrap: {
+    width: '100%',
+    aspectRatio: 3 / 4,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#f1f5f9',
+  },
+  galleryImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
 });
 
 const stylesDark = StyleSheet.create({
@@ -181,6 +209,23 @@ const stylesDark = StyleSheet.create({
   intentChip: { alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, marginBottom: 10, backgroundColor: '#23232b' },
   intentChipText: { color: '#f3f4f6', fontWeight: '600', fontSize: 13 },
   subtitleExact: { color: '#a1a1aa', fontSize: 14 },
+  galleryContainer: {
+    paddingHorizontal: 18,
+    paddingTop: 12,
+    gap: 12,
+  },
+  galleryItemWrap: {
+    width: '100%',
+    aspectRatio: 3 / 4,
+    borderRadius: 20,
+    overflow: 'hidden',
+    backgroundColor: '#18181b',
+  },
+  galleryImage: {
+    width: '100%',
+    height: '100%',
+    resizeMode: 'cover',
+  },
 });
 
 export default SwipeCard; 
