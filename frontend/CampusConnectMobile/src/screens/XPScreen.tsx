@@ -624,7 +624,7 @@ useEffect(() => {
   const logRewardedError = (context: string, error: any) => {
     const code = (error && (error.code || error.errorCode)) ?? 'UNKNOWN_CODE';
     const message = (error && (error.message || error.errorMessage)) ?? 'Unknown AdMob error';
-    console.log('[AdMob][Rewarded][ERROR]', context, {
+    console.error('[AdMob][Rewarded][ERROR]', context, {
       code,
       message,
       raw: error,
@@ -659,7 +659,7 @@ useEffect(() => {
 
   const preloadRewardedAd = () => {
     try {
-      console.log('[AdMob][Rewarded] Preloading rewarded ad...');
+      console.error('[AdMob][Rewarded] Preloading rewarded ad...');
       rewardedAdLoadedRef.current = false;
 
       if (!rewardedAdRef.current) {
@@ -670,7 +670,7 @@ useEffect(() => {
 
       const rewarded = rewardedAdRef.current;
       if (!rewarded) {
-        console.log('[AdMob][Rewarded][ERROR] RewardedAd instance is null during preload');
+        console.error('[AdMob][Rewarded][ERROR] RewardedAd instance is null during preload');
         return;
       }
 
@@ -678,7 +678,7 @@ useEffect(() => {
       clearRewardedAdTimeout();
 
       rewardedAdLoadedUnsubRef.current = rewarded.addAdEventListener(RewardedAdEventType.LOADED, () => {
-        console.log('[AdMob][Rewarded] LOADED');
+        console.error('[AdMob][Rewarded] LOADED');
         rewardedAdLoadedRef.current = true;
         clearRewardedAdTimeout();
 
@@ -686,7 +686,7 @@ useEffect(() => {
         const pending = pendingRewardedActionRef.current;
         if (pending && rewarded) {
           try {
-            console.log('[AdMob][Rewarded] Showing rewarded ad after preload for pending action');
+            console.error('[AdMob][Rewarded] Showing rewarded ad after preload for pending action');
             rewarded.show();
           } catch (showErr) {
             logRewardedError('Error calling rewarded.show() after preload', showErr);
@@ -700,11 +700,11 @@ useEffect(() => {
       rewardedAdEarnedUnsubRef.current = rewarded.addAdEventListener(
         RewardedAdEventType.EARNED_REWARD,
         async (reward?: any) => {
-          if (__DEV__) console.log('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
+          if (__DEV__) console.error('[AdMob][DEBUG] Ad event: EARNED_REWARD', reward);
           const currentAction = pendingRewardedActionRef.current;
           try {
             const res = await api.post('/users/xp/rewarded_ad/');
-            if (__DEV__) console.log('[AdMob][DEBUG] Rewarded ad API response');
+            if (__DEV__) console.error('[AdMob][DEBUG] Rewarded ad API response');
 
             // Update XP
             setCurrentXP(res.data.new_xp);
@@ -725,7 +725,7 @@ useEffect(() => {
 
             Alert.alert('Success', message);
           } catch (err: any) {
-            if (__DEV__) console.log('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
+            if (__DEV__) console.error('[AdMob][ERROR] Rewarded ad API error:', err?.response?.data);
             const errorMsg = err?.response?.data?.error;
             if (errorMsg === '3 times done. Come back tomorrow') {
               Alert.alert('Daily Limit Reached', '3 times done. Come back tomorrow');
@@ -744,7 +744,7 @@ useEffect(() => {
       );
 
       rewardedAdClosedUnsubRef.current = rewarded.addAdEventListener(AdEventType.CLOSED, () => {
-        console.log('[AdMob][Rewarded] CLOSED');
+        console.error('[AdMob][Rewarded] CLOSED');
         const currentAction = pendingRewardedActionRef.current;
         if (currentAction) {
           setActionLoading(prev => ({ ...prev, [currentAction.id]: false }));
@@ -781,7 +781,7 @@ useEffect(() => {
         pendingRewardedActionRef.current = null;
       }, 30000);
 
-      console.log('[AdMob][Rewarded] Calling rewarded.load()');
+      console.error('[AdMob][Rewarded] Calling rewarded.load()');
       rewarded.load();
     } catch (err) {
       logRewardedError('Exception in preloadRewardedAd', err);
@@ -802,7 +802,7 @@ useEffect(() => {
   }, []);
 
   const showRewardedAdAndEarnXP = async (action: any) => {
-    if (__DEV__) console.log('[AdMob][DEBUG] showRewardedAdAndEarnXP called');
+    if (__DEV__) console.error('[AdMob][DEBUG] showRewardedAdAndEarnXP called');
 
     // Track which action is currently waiting for the rewarded flow
     pendingRewardedActionRef.current = action;
@@ -812,13 +812,13 @@ useEffect(() => {
 
     try {
       if (rewarded && rewardedAdLoadedRef.current) {
-        console.log('[AdMob][Rewarded] Showing preloaded rewarded ad immediately');
+        console.error('[AdMob][Rewarded] Showing preloaded rewarded ad immediately');
         rewarded.show();
         return;
       }
 
       // If not yet loaded, ensure preload is running and keep the loading state
-      console.log('[AdMob][Rewarded] Rewarded ad not yet loaded, (re)starting preload and waiting');
+      console.error('[AdMob][Rewarded] Rewarded ad not yet loaded, (re)starting preload and waiting');
       preloadRewardedAd();
       // When the ad finishes loading, LOADED handler will call rewarded.show()
     } catch (err) {
