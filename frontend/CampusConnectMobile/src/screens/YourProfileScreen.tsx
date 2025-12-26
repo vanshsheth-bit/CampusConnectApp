@@ -272,12 +272,26 @@ export default function YourProfileScreen() {
       deletedPhotoIds.forEach(photoId => {
         form.append('delete_photo_ids', photoId.toString());
       });
+      // 1) Save profile on server. This is the source of truth for success.
       await api.put('/users/profile/', form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
-      // Clear cache and refresh profile state from server
-      await AsyncStorage.removeItem('profile_cache');
-      await fetchProfile();
+
+      // 2) Clear cache
+      try {
+        await AsyncStorage.removeItem('profile_cache');
+      } catch (cacheErr) {
+        console.warn('Failed to clear profile cache after save:', cacheErr);
+      }
+
+      // 3) Best-effort refetch. Failure here should not be treated as save failure.
+      try {
+        await fetchProfile();
+      } catch (refetchErr) {
+        console.warn('Profile refetch failed after successful save:', refetchErr);
+      }
+
+      // 4) If we reached here, PUT succeeded, so show success.
       Alert.alert(
         'Profile Updated! 🎉', 
         'Your profile has been saved successfully.',

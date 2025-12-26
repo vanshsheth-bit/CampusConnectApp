@@ -1137,83 +1137,91 @@ class UserProfileView(APIView):
 
     def put(self, request):
         """Update user profile information"""
+        from django.db import transaction
+
         user = request.user
         logger.debug(f"Profile update request for user id {user.id}")
         logger.debug(f"Profile update: files received: {list(request.FILES.keys())}")
         logger.debug(f"Profile update: data keys received: {list(request.data.keys())}")
-        
-        # Handle extra photos upload
-        extra_photos = request.FILES.getlist('extra_photos')
-        if extra_photos:
-            logger.debug(f"Processing {len(extra_photos)} extra photos for user id {user.id}")
-            # Validate each photo before proceeding
-            for photo in extra_photos:
-                try:
-                    validate_uploaded_image(photo)
-                except ValueError as ve:
-                    logger.warning(f"Rejected extra photo for user {user.id}: {ve}")
-                    return Response({'error': str(ve)}, status=status.HTTP_400_BAD_REQUEST)
-            max_order = Photo.objects.filter(user=user).aggregate(
-                models.Max('order')
-            )['order__max'] or 0
-            upload_errors = []
-            for i, photo_file in enumerate(extra_photos):
-                logger.debug(f"Saving extra photo {i+1} (filename redacted for privacy)")
-                try:
-                    photo = Photo.objects.create(
-                        user=user,
-                        image=photo_file,  # Field will handle the upload
-                        order=max_order + i + 1
-                    )
-                    logger.debug(f"Extra photo saved (URL redacted for privacy)")
-                    if CLOUDINARY_AVAILABLE:
-                        logger.debug(f"Extra photo URL type determined")
-                    else:
-                        logger.debug(f"Extra photo URL type: Local storage")
-                except Exception as e:
-                    logger.warning(f"Error saving extra photo: {e}")
-                    upload_errors.append(str(e))
-            if upload_errors:
-                return Response({
-                    'error': 'One or more photos could not be uploaded.',
-                    'details': upload_errors
-                }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Handle photo deletion
-        delete_photo_ids = request.data.getlist('delete_photo_ids')
-        if delete_photo_ids:
-            logger.debug(f"Deleting {len(delete_photo_ids)} photos (IDs redacted for privacy)")
-            
-            # Get photos to delete
-            photos_to_delete = Photo.objects.filter(user=user, id__in=delete_photo_ids)
-            
-            if CLOUDINARY_AVAILABLE:
-                # Delete from Cloudinary if available
-                for photo in photos_to_delete:
+
+        # Wrap the entire update in a transaction so we don't leave partial extra_photos
+        with transaction.atomic():
+            # Collect extra photos but do not create them yet
+            extra_photos = request.FILES.getlist('extra_photos')
+            if extra_photos:
+                logger.debug(f"Processing {len(extra_photos)} extra photos for user id {user.id}")
+                # Validate each photo before proceeding
+                for photo in extra_photos:
                     try:
-                        if photo.image and hasattr(photo.image, 'public_id'):
-                            # Delete from Cloudinary
-                            public_id = photo.image.public_id
-                            cloudinary.uploader.destroy(public_id)
-                            logger.debug(f"Deleted photo from Cloudinary (public_id redacted)")
-                    except Exception as e:
-                        logger.warning(f"Could not delete photo from Cloudinary: {e}")
-            
-            # Delete from database
-            photos_to_delete.delete()
-        
-        # Handle profile photo
-        if 'profile_photo' in request.FILES:
-            logger.debug(f"Processing profile photo (filename redacted for privacy)")
-        
-        # Update user profile
-        serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
-        
-        if serializer.is_valid():
+                        validate_uploaded_image(photo)
+                    except ValueError as ve:
+                        logger.warning(f"Rejected extra photo for user {user.id}: {ve}")
+                        return Response({'error': str(ve)}, status=status.HTTP_400_BAD_REQUEST)
+
+            # Handle photo deletion (inside the same transaction)
+            delete_photo_ids = request.data.getlist('delete_photo_ids')
+            if delete_photo_ids:
+                logger.debug(f"Deleting {len(delete_photo_ids)} photos (IDs redacted for privacy)")
+
+                photos_to_delete = Photo.objects.filter(user=user, id__in=delete_photo_ids)
+
+                if CLOUDINARY_AVAILABLE:
+                    for photo in photos_to_delete:
+                        try:
+                            if photo.image and hasattr(photo.image, 'public_id'):
+                                public_id = photo.image.public_id
+                                cloudinary.uploader.destroy(public_id)
+                                logger.debug(f"Deleted photo from Cloudinary (public_id redacted)")
+                        except Exception as e:
+                            logger.warning(f"Could not delete photo from Cloudinary: {e}")
+
+                photos_to_delete.delete()
+
+            # Handle profile photo
+            if 'profile_photo' in request.FILES:
+                logger.debug(f"Processing profile photo (filename redacted for privacy)")
+
+            # Update user profile first; only create extra photos if this succeeds
+            serializer = UserProfileSerializer(user, data=request.data, partial=True, context={'request': request})
+
+            if not serializer.is_valid():
+                logger.warning(f"Profile serializer errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
             logger.debug("Profile serializer is valid, saving...")
             user = serializer.save()
             logger.info("Profile saved successfully")
-            
+
+            # Now that the profile is valid and saved, create extra photos (if any)
+            if extra_photos:
+                max_order = Photo.objects.filter(user=user).aggregate(
+                    models.Max('order')
+                )['order__max'] or 0
+                upload_errors = []
+                for i, photo_file in enumerate(extra_photos):
+                    logger.debug(f"Saving extra photo {i+1} (filename redacted for privacy)")
+                    try:
+                        photo = Photo.objects.create(
+                            user=user,
+                            image=photo_file,
+                            order=max_order + i + 1
+                        )
+                        logger.debug("Extra photo saved (URL redacted for privacy)")
+                        if CLOUDINARY_AVAILABLE:
+                            logger.debug("Extra photo URL type determined")
+                        else:
+                            logger.debug("Extra photo URL type: Local storage")
+                    except Exception as e:
+                        logger.warning(f"Error saving extra photo: {e}")
+                        upload_errors.append(str(e))
+
+                if upload_errors:
+                    transaction.set_rollback(True)
+                    return Response({
+                        'error': 'One or more photos could not be uploaded.',
+                        'details': upload_errors
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
             # Debug: Check what was saved
             logger.debug("Profile photo after save (URL redacted for privacy)")
             if user.profile_photo:
@@ -1223,24 +1231,20 @@ class UserProfileView(APIView):
                     logger.debug("Profile photo URL type determined")
                 else:
                     logger.debug("Profile photo URL type: Local storage")
-            
-            # Debug: Check extra photos
-            extra_photos = Photo.objects.filter(user=user)
-            logger.debug(f"Extra photos count after save: {extra_photos.count()}")
-            for photo in extra_photos:
+
+            extra_photos_qs = Photo.objects.filter(user=user)
+            logger.debug(f"Extra photos count after save: {extra_photos_qs.count()}")
+            for photo in extra_photos_qs:
                 photo_url = str(photo.image.url)
                 logger.debug("Extra photo after save (URL redacted for privacy)")
                 if CLOUDINARY_AVAILABLE:
                     logger.debug("Extra photo URL type determined")
                 else:
                     logger.debug("Extra photo URL type: Local storage")
-            
+
             # Get fresh serialized data to ensure URLs are correct
             response_serializer = UserProfileSerializer(user, context={'request': request})
             return Response(response_serializer.data, status=status.HTTP_200_OK)
-        else:
-            logger.warning(f"Profile serializer errors: {serializer.errors}")
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 class GoogleLoginView(APIView):
     permission_classes = [AllowAny]
