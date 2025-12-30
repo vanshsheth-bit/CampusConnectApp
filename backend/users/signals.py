@@ -31,19 +31,33 @@ def backfill_user_college_on_domain_verified(sender, instance: CollegeDomain, cr
     backfill users' college FK by matching college_name to the College.
     """
     try:
-        if instance.is_verified and instance.college_name:
-            # Try to find a College with that name
-            try:
-                college = College.objects.get(name__iexact=instance.college_name.strip())
-            except College.DoesNotExist:
-                return
+        if instance.is_verified:
+            if instance.college_name:
+                try:
+                    college = College.objects.get(name__iexact=instance.college_name.strip())
+                except College.DoesNotExist:
+                    college = None
 
-            qs = CustomUser.objects.filter(college__isnull=True, college_name__iexact=college.name)
-            updated = qs.update(college=college)
-            if updated:
+                if college is not None:
+                    qs = CustomUser.objects.filter(college__isnull=True, college_name__iexact=college.name)
+                    updated = qs.update(college=college)
+                    if updated:
+                        logger.info(
+                            "Backfilled college FK for %s users via verified domain '%s' to college '%s' (id=%s)",
+                            updated, instance.domain, college.name, college.id
+                        )
+
+            users_qs = CustomUser.objects.filter(
+                email__iendswith='@' + instance.domain.lower().strip(),
+                email_verified=True,
+                gender_conflict_flag=False,
+                is_verified=False,
+            )
+            auto_verified = users_qs.update(domain_not_verified=False, is_verified=True)
+            if auto_verified:
                 logger.info(
-                    "Backfilled college FK for %s users via verified domain '%s' to college '%s' (id=%s)",
-                    updated, instance.domain, college.name, college.id
+                    "Auto-verified %s user(s) for now-verified domain '%s' based on OTP-verified emails",
+                    auto_verified, instance.domain
                 )
     except Exception as e:
         logger.error("Error backfilling on domain '%s': %s", instance.domain, e)
