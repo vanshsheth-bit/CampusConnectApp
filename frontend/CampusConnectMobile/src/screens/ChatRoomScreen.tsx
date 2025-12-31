@@ -16,7 +16,7 @@ import {
   BackHandler,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRoute, useNavigation } from '@react-navigation/native';
+import { useRoute, useNavigation, useIsFocused } from '@react-navigation/native';
 import { getProfileImageSource } from '../utils/imageUtils';
 import type { RouteProp } from '@react-navigation/native';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -89,26 +89,10 @@ const ChatRoomScreen: React.FC = () => {
   }, []);
   const route = useRoute<RouteProp<RootStackParamList, 'ChatRoom'>>();
   const { matchId, userId, username, photo } = route.params;
-  // Debug: Track mount/unmount
+  // Debug: Track mount/unmount and keep global currentChatRoom in sync
   useEffect(() => {
     debug('ChatRoomScreen mounted');
-    // Debug: Log navigation params and trigger for every param change
     debug('[ChatRoomScreen] useEffect triggered. Navigation params:', { userId, matchId });
-    // Fetch user profile and chat history when userId or matchId changes
-    const fetchUserProfile = async () => {
-      debug('[ChatRoomScreen][DEBUG] Fetching user profile from:', `/users/profile/${userId}/`);
-      try {
-        const res = await api.get(`/users/profile/${userId}/`);
-        debug('[ChatRoomScreen][DEBUG] Fetched user profile');
-        // Update local header identity state using tolerant fallbacks
-        const nameFromApi = res.data?.name ?? res.data?.username ?? res.data?.full_name;
-        if (nameFromApi) setOtherUsername(nameFromApi);
-        if (res.data?.photo) setOtherPhoto(res.data.photo);
-      } catch (err: any) {
-        warn('[ChatRoomScreen][DEBUG] Error fetching user profile:', err);
-      }
-    };
-    fetchUserProfile();
     // Set global.currentChatRoom on mount
     global.currentChatRoom = { matchId, userId };
     return () => {
@@ -322,6 +306,8 @@ useEffect(() => {
   const [selectedMessages, setSelectedMessages] = useState<number[]>([]);
   const [longPressedMessage, setLongPressedMessage] = useState<number | null>(null);
 
+  const isFocused = useIsFocused();
+
   
   // Get current user ID from AsyncStorage
   useEffect(() => {
@@ -396,8 +382,11 @@ useEffect(() => {
     fetchHistory();
   }, [userId]);
 
-  // Fetch online status of chat partner
+  // Fetch online status of chat partner only while screen is focused
   useEffect(() => {
+    if (!isFocused) {
+      return;
+    }
     let interval: NodeJS.Timeout;
     const fetchOnlineStatus = async () => {
       try {
@@ -409,9 +398,9 @@ useEffect(() => {
       }
     };
     fetchOnlineStatus();
-    interval = setInterval(fetchOnlineStatus, 10000); // Poll every 10s
+    interval = setInterval(fetchOnlineStatus, 15000); // Poll every 15s while focused
     return () => clearInterval(interval);
-  }, [userId]);
+  }, [userId, isFocused]);
 
   // Fetch block status from profile API
   useEffect(() => {
