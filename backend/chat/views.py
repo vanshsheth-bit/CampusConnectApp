@@ -48,36 +48,14 @@ class MessageHistoryView(APIView):
                 'has_blocked_me': has_blocked_me
             }, status=403)
 
-        # Try Redis last-N cache if match exists
+        # Resolve match for this chat pair (if any), used for cache priming only
         try:
             uid1, uid2 = sorted([user.id, int(partner_id)])
             match = Match.objects.filter(user1_id=uid1, user2_id=uid2).first()
         except Exception:
             match = None
 
-        if match is not None:
-            try:
-                cached = get_last_messages(match.id, limit=100)
-            except Exception as _e:
-                logger.warning(f"[Cache] get_last_messages failed: {_e}")
-                cached = None
-            if isinstance(cached, list) and len(cached) > 0:
-                # Defensive filter: drop any optimistic/transient entries accidentally cached
-                # Indicators: _isOptimistic flag or temp/opt id strings
-                filtered = []
-                for m in cached:
-                    try:
-                        mid = str(m.get('id'))
-                        if m.get('_isOptimistic') is True:
-                            continue
-                        if mid.startswith('temp-') or mid.startswith('opt-'):
-                            continue
-                        filtered.append(m)
-                    except Exception:
-                        filtered.append(m)
-                logger.info("MessageHistory - served from Redis cache, raw=%s filtered=%s", len(cached), len(filtered))
-                return Response(filtered, status=200)
-
+        # Always fetch full history from DB so older messages never disappear
         messages = ChatMessage.objects.filter(
             (models.Q(sender=user, receiver_id=partner_id) |
              models.Q(sender_id=partner_id, receiver=user))
