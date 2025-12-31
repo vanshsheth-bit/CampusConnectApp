@@ -26,6 +26,7 @@ const SwipeScreen: React.FC = () => {
   const { unreadCount } = useNotifications();
 
   const [currentProfile, setCurrentProfile] = useState<SwipeProfile | null>(null);
+  const [nextProfiles, setNextProfiles] = useState<SwipeProfile[]>([]); // queue of up to 2 upcoming profiles
   const [loading, setLoading] = useState(true);
   const [noMoreProfiles, setNoMoreProfiles] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,21 +38,32 @@ const SwipeScreen: React.FC = () => {
   const [isAnimating, setIsAnimating] = useState(false);
 
   useEffect(() => {
-    // Load cached current profile instantly (if any)
+    // Load cached current profile instantly (if any), then refresh from backend.
     (async () => {
+      let hadCached = false;
       try {
         const cached = await Cache.get<SwipeProfile | null>('@cache_swipe_current_profile');
         if (cached) {
           setCurrentProfile(cached);
           setNoMoreProfiles(false);
-          setLoading(false);
+          setLoading(false); // show card immediately without spinner
+          hadCached = true;
         }
       } catch {}
-      // Always fetch fresh next profile in background
-      fetchNextProfile();
+
+      // If no cached profile, show the loading spinner only for the very first fetch
+      if (!hadCached) {
+        setLoading(true);
+      }
+      try {
+        await fetchNextProfile();
+      } finally {
+        if (!hadCached) {
+          setLoading(false);
+        }
+      }
     })();
-    // fetchCollegeFilter();
-    // Listen for filter changes
+    // Listen for filter changes – just refresh profiles in background without spinner
     const sub = DeviceEventEmitter.addListener('refreshSwipeFilters', () => {
       fetchNextProfile();
     });
@@ -60,7 +72,6 @@ const SwipeScreen: React.FC = () => {
 
   const fetchNextProfile = async () => {
   try {
-    setLoading(true);
     // Read filter preferences
     let filterGender = await AsyncStorage.getItem('filter_gender');
     const filterIntent = await AsyncStorage.getItem('filter_intent');
@@ -97,14 +108,26 @@ const SwipeScreen: React.FC = () => {
     }
     if (response.data && response.data.user_id) {
       const mapped = mapSwipeResponseToProfile(response.data);
-      setCurrentProfile(mapped);
-      setNoMoreProfiles(false);
-      pan.setValue({ x: 0, y: 0 });
-      // Persist cache for quick next open (short TTL)
-      try { await Cache.set('@cache_swipe_current_profile', mapped, 10 * 60 * 1000); } catch {}
+      if (!currentProfile) {
+        // If we don't have a current profile yet, use this as current
+        setCurrentProfile(mapped);
+        setNoMoreProfiles(false);
+        pan.setValue({ x: 0, y: 0 });
+        // Persist the primary card in cache
+        try { await Cache.set('@cache_swipe_current_profile', mapped, 10 * 60 * 1000); } catch {}
+      } else {
+        // We already have a current card; append to prefetch queue (max length 2)
+        setNextProfiles(prev => {
+          if (prev.find(p => p.id === mapped.id)) return prev; // avoid duplicates
+          if (prev.length >= 2) return prev; // already have 2 prefetched
+          return [...prev, mapped];
+        });
+        setNoMoreProfiles(false);
+      }
       return true;
     } else {
       setCurrentProfile(null);
+      setNextProfiles([]);
       setNoMoreProfiles(true);
       try { await Cache.remove('@cache_swipe_current_profile'); } catch {}
       return false;
@@ -113,8 +136,6 @@ const SwipeScreen: React.FC = () => {
     // Only set noMoreProfiles for explicit 404, otherwise show error
     Alert.alert('Error', 'Failed to load profiles. Please try again.');
     return false;
-  } finally {
-    setLoading(false);
   }
 };
   // const fetchCollegeFilter = async () => {
@@ -148,13 +169,28 @@ const SwipeScreen: React.FC = () => {
 
   const submitSwipeAction = async (action: 'like' | 'pass') => {
     if (!currentProfile) return;
+
+    const swipedProfileId = currentProfile.id;
+
+    // Instantly advance to the next profile from the queue, if available
+    if (nextProfiles.length > 0) {
+      setCurrentProfile(nextProfiles[0]);
+      setNextProfiles(prev => prev.slice(1));
+      pan.setValue({ x: 0, y: 0 });
+    } else {
+      // Fallback: clear current profile; UI will reflect noMoreProfiles or next fetch
+      setCurrentProfile(null);
+    }
+
     try {
-      await swipeAPI.submitSwipeAction({ profile_id: currentProfile.id, action });
-      fetchNextProfile();
+      await swipeAPI.submitSwipeAction({ profile_id: swipedProfileId, action });
     } catch (error) {
       console.error('Error submitting swipe:', error);
       Alert.alert('Error', 'Failed to submit action. Please try again.');
       pan.setValue({ x: 0, y: 0 });
+    } finally {
+      // Refill prefetch queue (or currentProfile if it was empty)
+      fetchNextProfile();
     }
   };
 
