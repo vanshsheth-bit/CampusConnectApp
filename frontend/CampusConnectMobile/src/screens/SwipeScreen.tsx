@@ -177,9 +177,14 @@ const SwipeScreen: React.FC = () => {
       setCurrentProfile(nextProfiles[0]);
       setNextProfiles(prev => prev.slice(1));
       pan.setValue({ x: 0, y: 0 });
-    } else {
-      // Fallback: clear current profile; UI will reflect noMoreProfiles or next fetch
+    } else if (noMoreProfiles) {
+      // We already know there are no more profiles, so hide the last card immediately
       setCurrentProfile(null);
+    } else {
+      // Fallback: no prefetched card and we don't yet know if more profiles exist.
+      // Hide current card and show loader while backend decides.
+      setCurrentProfile(null);
+      setLoading(true);
     }
 
     try {
@@ -190,7 +195,12 @@ const SwipeScreen: React.FC = () => {
       pan.setValue({ x: 0, y: 0 });
     } finally {
       // Refill prefetch queue (or currentProfile if it was empty)
-      fetchNextProfile();
+      try {
+        await fetchNextProfile();
+      } finally {
+        // Ensure loader is turned off once network work is done
+        setLoading(false);
+      }
     }
   };
 
